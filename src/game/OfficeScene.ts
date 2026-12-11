@@ -84,6 +84,9 @@ export class OfficeScene {
   readonly avatars = new Map<string, Avatar>();
   private meId: string | null = null;
   private keys = new Set<string>();
+  /** 가상 조이스틱이 가리키는 화면 방향(-1/0/1). 키보드가 눌려 있으면 키보드가 먼저예요. */
+  private joy = { sx: 0, sy: 0 };
+  private resizeObs: ResizeObserver | null = null;
   private path: [number, number][] = [];
   private lastSent = { x: -1, y: -1, dir: "down" as Dir, moving: false, at: 0 };
   private lastSeatKey = "";
@@ -111,7 +114,7 @@ export class OfficeScene {
       background: "#fff3f7",
       antialias: false,
       // 아이소 뷰는 넓어서 화면에 보이는 크기 x 기기 배율만큼만 그려요(글자는 선명하게, 소프트웨어 렌더링도 가볍게).
-      resolution: Math.min(2, Math.max(1, ((host.clientWidth || VIEW_W) * (window.devicePixelRatio || 1)) / VIEW_W)),
+      resolution: this.targetResolution(host),
       autoDensity: true,
     });
     if (this.destroyed) {
@@ -122,6 +125,13 @@ export class OfficeScene {
     canvas.classList.add("office-canvas");
     canvas.setAttribute("aria-label", "오피스 맵. 방향키나 WASD로 움직이고 클릭하면 그곳으로 걸어가요.");
     host.appendChild(canvas);
+    // 화면 회전·창 크기 변경으로 맵이 보이는 크기가 크게 바뀌면 그릴 해상도도 맞춰요(CSS 크기는 그대로 100%).
+    this.resizeObs = new ResizeObserver(() => {
+      const r = this.targetResolution(host);
+      if (this.destroyed || !this.app.renderer || Math.abs(r - this.app.renderer.resolution) / this.app.renderer.resolution < 0.2) return;
+      this.app.renderer.resize(VIEW_W, VIEW_H, r);
+    });
+    this.resizeObs.observe(host);
 
     const bgTex = ownTex(drawBackground());
     this.shared.push(bgTex);
@@ -142,8 +152,22 @@ export class OfficeScene {
     this.app.ticker.add((t) => this.tick(t.deltaMS / 1000));
   }
 
+  /** 보이는 맵 폭 x 기기 배율만큼만 그려요(1~2배). */
+  private targetResolution(host: HTMLElement) {
+    return Math.min(2, Math.max(1, ((host.clientWidth || VIEW_W) * (window.devicePixelRatio || 1)) / VIEW_W));
+  }
+
+  /** 가상 조이스틱: 화면 방향 8방향(각 -1/0/1). 기존 이동 경로(stepMe)를 그대로 써서 서버 검증도 같아요. */
+  setJoystick(sx: number, sy: number) {
+    this.joy = { sx: Math.sign(sx), sy: Math.sign(sy) };
+    if (sx || sy) this.path = []; // 클릭 이동 중이어도 조이스틱이 먼저
+  }
+
   destroy() {
     this.destroyed = true;
+    this.resizeObs?.disconnect();
+    this.resizeObs = null;
+    this.joy = { sx: 0, sy: 0 };
     window.removeEventListener("keydown", this.onKeyDown);
     window.removeEventListener("keyup", this.onKeyUp);
     window.removeEventListener("blur", this.onBlur);
@@ -679,6 +703,10 @@ export class OfficeScene {
     if (k.has("arrowright") || k.has("d")) sx += 1;
     if (k.has("arrowup") || k.has("w")) sy -= 1;
     if (k.has("arrowdown") || k.has("s")) sy += 1;
+    if (sx === 0 && sy === 0) {
+      sx = this.joy.sx;
+      sy = this.joy.sy;
+    }
     vx = sx + sy;
     vy = sy - sx;
 

@@ -4,6 +4,8 @@ import { DEFAULT_HEARTBEAT, OfficeConnection, type Heartbeat } from "../game/net
 import { CHAT_MAX_LEN, STATUS_MIN_INTERVAL_MS, isValidRoomName, EMOTES, EMOTE_LABEL, STATUSES, STATUS_LABEL, type BoardPost, BOARD_MAX_POSTS, type ChatMessage, type ClientMsg, type Emote, type ServerMsg, type Status, type UserState } from "../shared/protocol";
 import { AvatarPreview } from "./AvatarPreview";
 import { BoardPanel } from "./Board";
+import { Joystick, isTouchDevice } from "./Joystick";
+import { isStandalone, useFullscreen } from "./useFullscreen";
 import { PomodoroPanel, usePomodoro, type PomodoroApi } from "./Pomodoro";
 import type { GuestProfile } from "../storage";
 
@@ -47,6 +49,22 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   const [nameTaken, setNameTaken] = useState(false);
   const [text, setText] = useState("");
   const logRef = useRef<HTMLOListElement>(null);
+  const rootRef = useRef<HTMLElement>(null);
+  const fs = useFullscreen(rootRef);
+  /** 터치 기기에서만 조이스틱·작은 화면용 패널 버튼을 보여요 */
+  const [touch] = useState(isTouchDevice);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const sheetRef = useRef(false);
+  sheetRef.current = sheetOpen;
+  const [chatUnread, setChatUnread] = useState(false);
+  const [tipHidden, setTipHidden] = useState(() => {
+    try {
+      return localStorage.getItem("mini-office:a2hs-tip") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const showTip = touch && !fs.supported && !isStandalone() && !tipHidden;
   const room = useMemo(roomFromUrl, []);
 
   const pomoRef = useRef<PomodoroApi | null>(null);
@@ -104,6 +122,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
         case "chat":
           scene.showBubble(m.msg.userId, m.msg.text);
           setChat((c) => [...c.slice(-99), m.msg]);
+          if (!sheetRef.current && m.msg.userId !== meRef.current) setChatUnread(true);
           break;
         case "board_post":
           setBoard((b) => [...b.filter((p) => p.id !== m.post.id), m.post].slice(-BOARD_MAX_POSTS));
@@ -259,7 +278,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   const myStatus = me ? users[me]?.status : undefined;
 
   return (
-    <main className="office">
+    <main ref={rootRef} className={`office${fs.fake ? " fake-fs" : ""}${fs.active ? " is-fs" : ""}`} data-testid="office-root" data-fs={fs.real ? "real" : fs.fake ? "fake" : "off"}>
       <header className="office-head">
         <div className="logo small">
           <span className="logo-dot" />
@@ -272,8 +291,15 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
           <AvatarPreview avatar={profile.avatar} scale={1} walk={false} />
           <span>{profile.name}</span>
         </div>
+        {!isStandalone() && (
+          <button className="btn btn-ghost fs-btn" onClick={fs.toggle} aria-pressed={fs.active} data-testid="fs-toggle" title={fs.active ? "전체화면 해제" : "전체화면"}>
+            <span aria-hidden>⛶</span>
+            <span className="hide-compact">{fs.active ? " 전체화면 해제" : " 전체화면"}</span>
+            <span className="sr-only">{fs.active ? "전체화면 해제" : "전체화면"}</span>
+          </button>
+        )}
         <button className="btn btn-ghost" onClick={onEdit} data-testid="edit-avatar">
-          미니미 꾸미기
+          <span className="hide-compact">미니미 </span>꾸미기
         </button>
         <button className="btn btn-ghost" onClick={onLogout}>
           나가기
@@ -284,6 +310,25 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
         <section className="map-wrap">
           <div className="map" ref={host} />
           <p className="hint">방향키 / WASD로 화면 방향대로 이동(두 키를 같이 누르면 바닥 줄을 따라 걸어요) · 바닥을 클릭하면 걸어가요 · 책상 의자에 앉으면 집중 중, 소파는 수다 가능 · 커피머신을 눌러 보세요</p>
+          {showTip && (
+            <div className="a2hs" role="note" data-testid="a2hs-tip">
+              <span>📲 주소창 없이 크게 보려면 공유 버튼 → <b>홈 화면에 추가</b>로 열어 보세요.</span>
+              <button
+                className="btn btn-ghost"
+                aria-label="안내 닫기"
+                onClick={() => {
+                  setTipHidden(true);
+                  try {
+                    localStorage.setItem("mini-office:a2hs-tip", "1");
+                  } catch {
+                    /* 저장 못 해도 이번엔 닫아요 */
+                  }
+                }}
+              >
+                ✕
+              </button>
+            </div>
+          )}
           {toast && (
             <div className="toast" role="status">
               {toast}
@@ -303,7 +348,14 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
           )}
         </section>
 
-        <aside className="side">
+        {sheetOpen && <div className="sheet-backdrop" data-testid="sheet-backdrop" onClick={() => setSheetOpen(false)} />}
+        <aside className={sheetOpen ? "side open" : "side"} data-testid="side-panel">
+          <div className="sheet-head">
+            <b>패널</b>
+            <button className="btn btn-ghost" data-testid="sheet-close" aria-label="패널 닫기" onClick={() => setSheetOpen(false)}>
+              ✕ 닫기
+            </button>
+          </div>
           <section className="card panel">
             <h2>
               접속자 <span className="count">{list.length}</span>
@@ -389,6 +441,21 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
           </section>
         </aside>
       </div>
+
+      {!sheetOpen && (
+        <button
+          className="btn btn-primary sheet-toggle"
+          data-testid="sheet-toggle"
+          onClick={() => {
+            setSheetOpen(true);
+            setChatUnread(false);
+          }}
+        >
+          💬 대화·접속자
+          {(chatUnread || boardUnread) && <span className="dot" data-testid="sheet-unread" aria-label="새 글" />}
+        </button>
+      )}
+      {touch && <Joystick onDir={(x, y) => sceneRef.current?.setJoystick(x, y)} />}
     </main>
   );
 }
