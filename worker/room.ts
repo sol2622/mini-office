@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { parseAvatar, validateName, type AvatarConfig } from "../src/shared/avatar";
-import { SPAWN_POINTS, WORLD_H, WORLD_W, walkable } from "../src/shared/map";
+import { SPAWN_POINTS, WORLD_H, WORLD_W, segmentWalkable, walkable } from "../src/shared/map";
 import {
   CHAT_HISTORY,
   CHAT_RATE,
@@ -10,6 +10,7 @@ import {
   ROOM_CAP,
   STATUSES,
   cleanChat,
+  maxMoveDistance,
   type ChatMessage,
   type ClientMsg,
   type ServerMsg,
@@ -143,8 +144,15 @@ export class OfficeRoom extends DurableObject {
         if (!DIRS.includes(dir)) return;
         const nx = Math.round(Math.min(Math.max(x, 0), WORLD_W));
         const ny = Math.round(Math.min(Math.max(y, 0), WORLD_H));
-        // 순간이동 방지: 한 번에 너무 멀리 못 가요. 벽/가구 안으로도 못 들어가요.
-        if (Math.hypot(nx - user.x, ny - user.y) > 160 || !walkable(nx, ny, 1)) return;
+        // 과속·순간이동 방지: 지난 이동 이후 시간만큼만 갈 수 있어요(MOVE_SPEED 기준 + 여유).
+        // 벽·가구 통과 방지: 지난 위치 → 새 위치 선분을 발 상자가 쓸고 지나가도 막힌 타일이 없어야 해요.
+        const dist = Math.hypot(nx - user.x, ny - user.y);
+        if (dist > maxMoveDistance(now - a.lastMoveAt) || !walkable(nx, ny, 1) || !segmentWalkable(user.x, user.y, nx, ny, 2)) {
+          a.lastMoveAt = now;
+          ws.serializeAttachment(a);
+          this.send(ws, { t: "correct", x: user.x, y: user.y });
+          return;
+        }
         user.x = nx;
         user.y = ny;
         user.dir = dir;
