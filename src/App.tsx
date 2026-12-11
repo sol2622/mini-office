@@ -4,7 +4,12 @@ import { CharacterCreator } from "./components/CharacterCreator";
 import { Office } from "./components/Office";
 import { clearProfile, loadProfile, saveProfile, type GuestProfile } from "./storage";
 
-type Screen = { kind: "entry" } | { kind: "create"; name: string; editing: boolean } | { kind: "office" };
+type Screen =
+  | { kind: "entry" }
+  | { kind: "create"; name: string; editing: boolean }
+  /** 이름이 겹쳐 거절됐을 때: 저장된 미니미는 그대로 두고 이름만 다시 받아요 */
+  | { kind: "rename"; taken: string }
+  | { kind: "office" };
 
 export default function App() {
   const [profile, setProfile] = useState<GuestProfile | null>(() => loadProfile());
@@ -13,6 +18,19 @@ export default function App() {
 
   if (screen.kind === "entry" || !profile && screen.kind === "office") {
     return <EntryScreen onGuest={(name) => setScreen({ kind: "create", name, editing: false })} />;
+  }
+  if (screen.kind === "rename" && profile) {
+    return (
+      <EntryScreen
+        rename={{ taken: screen.taken, avatar: profile.avatar }}
+        onGuest={(name) => {
+          const next = { name, avatar: profile.avatar };
+          saveProfile(next);
+          setProfile(next);
+          setScreen({ kind: "office" });
+        }}
+      />
+    );
   }
   if (screen.kind === "create") {
     return (
@@ -38,6 +56,7 @@ export default function App() {
         setProfile(null);
         setScreen({ kind: "entry" });
       }}
+      onRename={(taken) => setScreen({ kind: "rename", taken })}
     />
   );
 }

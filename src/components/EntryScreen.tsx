@@ -1,7 +1,11 @@
 import { useState, type FormEvent } from "react";
-import { NAME_MAX, NAME_MIN, validateName } from "../shared/avatar";
+import { NAME_MAX, NAME_MIN, validateName, type AvatarConfig } from "../shared/avatar";
+import { AvatarPreview } from "./AvatarPreview";
 
-export function EntryScreen({ onGuest }: { onGuest: (name: string) => void }) {
+/**
+ * rename이 있으면 "이름이 겹쳐서 이름만 다시 받는" 화면이에요. 저장된 미니미는 그대로 두고 보여 줘요.
+ */
+export function EntryScreen({ onGuest, rename }: { onGuest: (name: string) => void; rename?: { taken: string; avatar: AvatarConfig } }) {
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -24,24 +28,38 @@ export function EntryScreen({ onGuest }: { onGuest: (name: string) => void }) {
         </div>
         <p className="tagline">미니미로 출근해서, 다 같이 일하는 작은 사무실</p>
 
-        <button className="btn btn-google" disabled aria-disabled="true" title="준비 중이에요">
-          <span className="g-icon" aria-hidden>
-            G
-          </span>
-          Google로 로그인
-          <span className="badge">준비 중</span>
-        </button>
+        {rename ? (
+          <div className="rename-intro" data-testid="rename-intro">
+            <AvatarPreview avatar={rename.avatar} scale={4} walk={false} />
+            <p>
+              '{rename.taken}' 이름은 이 방에서 이미 쓰고 있어요.
+              <br />
+              미니미는 그대로 두고 이름만 다시 정해 주세요.
+            </p>
+          </div>
+        ) : (
+          <>
+            <button className="btn btn-google" disabled aria-disabled="true" title="준비 중이에요">
+              <span className="g-icon" aria-hidden>
+                G
+              </span>
+              Google로 로그인
+              <span className="badge">준비 중</span>
+            </button>
 
-        <div className="divider">
-          <span>또는</span>
-        </div>
+            <div className="divider">
+              <span>또는</span>
+            </div>
+          </>
+        )}
 
         <form onSubmit={submit} className="guest-form" noValidate>
           <label htmlFor="guest-name" className="label">
-            게스트로 입장
+            {rename ? "새 이름" : "게스트로 입장"}
           </label>
           <input
             id="guest-name"
+            autoFocus={!!rename}
             className="input"
             value={name}
             maxLength={NAME_MAX + 4}
@@ -55,10 +73,10 @@ export function EntryScreen({ onGuest }: { onGuest: (name: string) => void }) {
             aria-describedby="guest-help"
           />
           <p id="guest-help" className={error ? "help error" : "help"}>
-            {error ?? "이름만 정하면 바로 미니미를 만들 수 있어요."}
+            {error ?? (rename ? "이 이름으로 바로 입장해요." : "이름만 정하면 바로 미니미를 만들 수 있어요.")}
           </p>
           <button className="btn btn-primary" type="submit">
-            다음: 미니미 만들기
+            {rename ? "이 이름으로 입장하기" : "다음: 미니미 만들기"}
           </button>
         </form>
       </div>

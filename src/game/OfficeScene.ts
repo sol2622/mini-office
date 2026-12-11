@@ -1,12 +1,12 @@
 // PixiJS로 아이소메트릭 오피스 맵과 미니미를 그리고, 내 이동(키보드/클릭)과 다른 사람 보간을 처리해요.
 // 위치·충돌·길찾기·서버 검증은 모두 바닥 좌표(타일 x 32px)로 하고, 그릴 때만 iso.ts로 화면에 투영해요.
-import { Application, Container, Graphics, Rectangle, Sprite, Text, Texture, type FederatedPointerEvent } from "pixi.js";
+import { Application, CanvasSource, Container, Graphics, Rectangle, Sprite, Text, Texture, type FederatedPointerEvent } from "pixi.js";
 import type { AvatarConfig } from "../shared/avatar";
 import { FURNITURE, TILE, planPath, seatAt, tileBlocked, walkable, type Furniture } from "../shared/map";
 import { MOVE_MAX_STEP_PX, MOVE_MIN_INTERVAL_MS, MOVE_SPEED, STATUS_LABEL, type Dir, type Emote, type Status, type UserState } from "../shared/protocol";
 import { DIR_ROWS, FRAME_H, FRAME_W, WALK_CYCLE, buildAvatarSheet } from "../avatar/draw";
 import { FURNITURE_ART } from "../assets/manifest";
-import { ART_RES, drawBackground, drawFurniture } from "./art";
+import { ART_RES, cachedFurnitureArt, drawBackground } from "./art";
 import { VIEW_H, VIEW_W, depthOf, toFloor, toScreen } from "./iso";
 import { CLAP_FRAME_SEC, CLAP_SCALE, clapFrames, emoteCanvas } from "./emotes";
 import { canvasMeasure, wrapWords } from "./textwrap";
@@ -14,15 +14,18 @@ import { canvasMeasure, wrapWords } from "./textwrap";
 const SPEED = MOVE_SPEED; // 바닥 px/s (서버 과속 검증과 같은 값)
 const CHAR_SCALE = 1.5;
 const SEND_INTERVAL = 100; // 초당 10회
+const STEP_MARGIN_PX = 3; // 서버 한도(MOVE_MAX_STEP_PX)에서 반올림·여유로 남겨 두는 거리
 const BUBBLE_MS = 5000;
 const FONT = '"Gothic A1", "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
 const SIT_LIFT = 9; // 앉으면 방석 높이만큼 올려 그려요
 const STATUS_COLOR: Record<Status, number> = { focus: 0xff6b6b, away: 0x9aa3b2, chat: 0x3ccf7a };
 
-function nearestTex(canvas: HTMLCanvasElement): Texture {
-  const t = Texture.from(canvas);
-  t.source.scaleMode = "nearest";
-  return t;
+/**
+ * 캔버스마다 새 텍스처 소스를 만들어요(Texture.from은 같은 캔버스를 공유해서 한쪽이 destroy하면 다른 쪽도 깨져요).
+ * 이 함수가 만든 텍스처의 주인은 호출한 쪽이라, 쓰고 나면 직접 destroy(true)로 GPU 메모리를 돌려줘야 해요.
+ */
+function ownTex(canvas: HTMLCanvasElement): Texture {
+  return new Texture({ source: new CanvasSource({ resource: canvas, scaleMode: "nearest" }) });
 }
 
 interface Avatar {
@@ -36,7 +39,11 @@ interface Avatar {
   moving: boolean;
   status: Status;
   animT: number;
-  frames: Texture[][]; // [dirRow][frame]
+  frames: Texture[][]; // [dirRow][frame] (시트 한 장을 잘라 쓰는 하위 텍스처)
+  /** 아바타 시트 원본 텍스처. 이 아바타가 주인이라 나가거나 다시 그릴 때 destroy해요. */
+  sheet: Texture;
+  /** 지금 그려진 모양(바뀌었는지 비교용) */
+  avatarKey: string;
   sprite: Sprite;
   overlay: Container;
   nameTag: Text;
@@ -47,7 +54,7 @@ interface Avatar {
   /** 테스트용: 지금 배지가 보여 주는 상태 */
   badgeStatus: Status;
   bubble?: { node: Container; until: number; h: number; lines: string[] };
-  emotes: { node: Sprite; t: number; frames?: Texture[] }[];
+  emotes: { node: Sprite; t: number; frames?: Texture[] }[]; // frames는 씬이 공유하는 텍스처라 스프라이트가 destroy하지 않아요
 }
 
 const BUBBLE_FONT_SIZE = 12;
@@ -80,6 +87,13 @@ export class OfficeScene {
   private coffee = FURNITURE.find((f) => f.interactive === "coffee")!;
   private coffeeSprite: Sprite | null = null;
   private cb: SceneCallbacks;
+  /** 씬이 주인인 공유 텍스처(배경·가구·이모트). 씬이 destroy될 때 한 번에 정리해요. */
+  private shared: Texture[] = [];
+  private furnitureTex = new Map<string, Texture>();
+  private emoteTex = new Map<Emote, Texture[]>();
+  /** 테스트용: 만들어진/해제된 아바타 시트 수 */
+  private sheetsMade = 0;
+  private sheetsFreed = 0;
 
   constructor(cb: SceneCallbacks) {
     this.cb = cb;
@@ -92,7 +106,7 @@ export class OfficeScene {
       background: "#fff3f7",
       antialias: false,
       // 아이소 뷰는 넓어서 화면에 보이는 크기 x 기기 배율만큼만 그려요(글자는 선명하게, 소프트웨어 렌더링도 가볍게).
-      resolution: Math.min(3, Math.max(1, ((host.clientWidth || VIEW_W) * (window.devicePixelRatio || 1)) / VIEW_W)),
+      resolution: Math.min(2, Math.max(1, ((host.clientWidth || VIEW_W) * (window.devicePixelRatio || 1)) / VIEW_W)),
       autoDensity: true,
     });
     if (this.destroyed) {
@@ -104,7 +118,9 @@ export class OfficeScene {
     canvas.setAttribute("aria-label", "오피스 맵. 방향키나 WASD로 움직이고 클릭하면 그곳으로 걸어가요.");
     host.appendChild(canvas);
 
-    const bg = new Sprite(nearestTex(drawBackground()));
+    const bgTex = ownTex(drawBackground());
+    this.shared.push(bgTex);
+    const bg = new Sprite(bgTex);
     bg.scale.set(1 / ART_RES);
     this.app.stage.addChild(bg);
     this.world.sortableChildren = true;
@@ -131,6 +147,46 @@ export class OfficeScene {
     } catch {
       /* init 전이면 무시 */
     }
+    // 스프라이트는 텍스처를 파괴하지 않으니(공유 텍스처) 주인인 씬이 직접 해제해요.
+    for (const a of this.avatars.values()) this.freeAvatarTextures(a);
+    this.avatars.clear();
+    for (const t of this.shared) t.destroy(true);
+    this.shared = [];
+    this.furnitureTex.clear();
+    this.emoteTex.clear();
+  }
+
+  /** 테스트용: 텍스처 수명 상태 */
+  textureStats() {
+    return {
+      avatarSheetsLive: this.sheetsMade - this.sheetsFreed,
+      avatarSheetsMade: this.sheetsMade,
+      avatarSheetsFreed: this.sheetsFreed,
+      emoteKinds: this.emoteTex.size,
+      furnitureTextures: this.furnitureTex.size,
+    };
+  }
+
+  /** 공유 텍스처를 한 번만 만들어 돌려줘요. */
+  private furnitureTexture(key: string, canvas: HTMLCanvasElement): Texture {
+    let t = this.furnitureTex.get(key);
+    if (!t) {
+      t = ownTex(canvas);
+      this.furnitureTex.set(key, t);
+      this.shared.push(t);
+    }
+    return t;
+  }
+
+  /** 이모트 텍스처(박수는 2프레임). 종류마다 한 번만 만들고 모든 아바타가 같이 써요. */
+  private emoteTextures(e: Emote): Texture[] {
+    let hit = this.emoteTex.get(e);
+    if (!hit) {
+      hit = (e === "clap" ? clapFrames() : [emoteCanvas(e)]).map((c) => ownTex(c));
+      this.emoteTex.set(e, hit);
+      this.shared.push(...hit);
+    }
+    return hit;
   }
 
   private addFurniture(it: Furniture) {
@@ -146,10 +202,11 @@ export class OfficeScene {
       sprite.y = corner.y - (override.offsetY ?? 0);
       layers.push({ sprite, z: depth });
     } else {
-      const art = drawFurniture(it);
-      if (!art) return;
-      const place = (c: HTMLCanvasElement) => {
-        const sp = new Sprite(nearestTex(c));
+      const cached = cachedFurnitureArt(it);
+      if (!cached) return;
+      const { key, art } = cached;
+      const place = (c: HTMLCanvasElement, layer: string) => {
+        const sp = new Sprite(this.furnitureTexture(`${key}:${layer}`, c));
         sp.scale.set(1 / ART_RES);
         sp.x = corner.x - art.anchorX;
         sp.y = corner.y - art.anchorY;
@@ -157,8 +214,8 @@ export class OfficeScene {
       };
       // 앉는 자리: 방석은 앉은 사람 뒤, 등받이는 앞
       const seat = it.kind === "chair" || it.kind === "sofa";
-      layers.push({ sprite: place(art.canvas), z: depth + (art.depthBias ?? 0) - (seat ? 1 : 0) });
-      if (art.front) layers.push({ sprite: place(art.front), z: depth + 1 });
+      layers.push({ sprite: place(art.canvas, "base"), z: depth + (art.depthBias ?? 0) - (seat ? 1 : 0) });
+      if (art.front) layers.push({ sprite: place(art.front, "front"), z: depth + 1 });
     }
     for (const { sprite, z } of layers) {
       sprite.zIndex = z;
@@ -198,9 +255,10 @@ export class OfficeScene {
     if (existing) {
       this.setRemoteTarget(u.id, u.x, u.y, u.dir, u.moving);
       this.setStatus(u.id, u.status);
+      this.redrawAvatar(existing, u.avatar);
       return;
     }
-    const frames = this.makeFrames(u.avatar);
+    const { sheet, frames } = this.makeFrames(u.avatar);
     const sprite = new Sprite(frames[0][0]);
     sprite.anchor.set(0.5, 1);
     sprite.scale.set(CHAR_SCALE);
@@ -233,6 +291,8 @@ export class OfficeScene {
       status: u.status,
       animT: 0,
       frames,
+      sheet,
+      avatarKey: JSON.stringify(u.avatar),
       sprite,
       overlay,
       nameTag,
@@ -247,18 +307,43 @@ export class OfficeScene {
     if (a.isMe) this.lastSent = { x: a.x, y: a.y, dir: a.dir, moving: false, at: 0 };
   }
 
-  private makeFrames(cfg: AvatarConfig): Texture[][] {
-    const base = nearestTex(buildAvatarSheet(cfg));
-    return DIR_ROWS.map((_, row) =>
-      [0, 1, 2].map((f) => new Texture({ source: base.source, frame: new Rectangle(f * FRAME_W, row * FRAME_H, FRAME_W, FRAME_H) })),
+  private makeFrames(cfg: AvatarConfig): { sheet: Texture; frames: Texture[][] } {
+    const sheet = ownTex(buildAvatarSheet(cfg));
+    this.sheetsMade++;
+    const frames = DIR_ROWS.map((_, row) =>
+      [0, 1, 2].map((f) => new Texture({ source: sheet.source, frame: new Rectangle(f * FRAME_W, row * FRAME_H, FRAME_W, FRAME_H) })),
     );
+    return { sheet, frames };
+  }
+
+  /** 아바타 시트와 거기서 자른 프레임 텍스처를 모두 해제해요(소스는 시트가 주인). */
+  private freeAvatarTextures(a: Avatar) {
+    for (const row of a.frames) for (const t of row) t.destroy(false);
+    a.sheet.destroy(true);
+    this.sheetsFreed++;
+  }
+
+  /** 모양(파츠)이 바뀐 사람은 새 시트로 다시 그리고 예전 텍스처를 해제해요. */
+  private redrawAvatar(a: Avatar, cfg: AvatarConfig) {
+    const key = JSON.stringify(cfg);
+    if (key === a.avatarKey) return;
+    const old = { sheet: a.sheet, frames: a.frames };
+    const next = this.makeFrames(cfg);
+    a.frames = next.frames;
+    a.sheet = next.sheet;
+    a.avatarKey = key;
+    a.sprite.texture = next.frames[DIR_ROWS.indexOf(a.dir) >= 0 ? DIR_ROWS.indexOf(a.dir) : 0][0];
+    for (const row of old.frames) for (const t of row) t.destroy(false);
+    old.sheet.destroy(true);
+    this.sheetsFreed++;
   }
 
   removeUser(id: string) {
     const a = this.avatars.get(id);
     if (!a) return;
-    a.sprite.destroy();
+    a.sprite.destroy(); // 텍스처는 따로 해제
     a.overlay.destroy({ children: true });
+    this.freeAvatarTextures(a);
     this.avatars.delete(id);
   }
 
@@ -350,14 +435,14 @@ export class OfficeScene {
     if (!a) return;
     if (e === "clap") {
       // 박수: 손 벌림 ↔ 짝(충격선) 프레임을 번갈아 보여 줘요
-      const frames = clapFrames().map((c) => Texture.from(c));
+      const frames = this.emoteTextures("clap");
       const s = new Sprite(frames[0]);
       s.anchor.set(0.5, 1);
       s.scale.set(CLAP_SCALE);
       a.overlay.addChild(s);
       a.emotes.push({ node: s, t: 0, frames });
     } else {
-      const s = new Sprite(nearestTex(emoteCanvas(e)));
+      const s = new Sprite(this.emoteTextures(e)[0]);
       s.anchor.set(0.5, 1);
       s.scale.set(1.6);
       a.overlay.addChild(s);
@@ -416,6 +501,8 @@ export class OfficeScene {
   private onKeyDown = (e: KeyboardEvent) => {
     const t = e.target as HTMLElement | null;
     if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+    // Ctrl/Cmd/Alt 조합은 브라우저·OS 단축키(새로고침, 뒤로 가기 등)예요. 가로채지도, 움직이지도 않아요.
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key.toLowerCase();
     if (["arrowup", "arrowdown", "arrowleft", "arrowright", "w", "a", "s", "d"].includes(k)) {
       e.preventDefault();
@@ -563,6 +650,17 @@ export class OfficeScene {
       const len = Math.hypot(vx, vy);
       const sx = (vx / len) * SPEED * dt;
       const sy = (vy / len) * SPEED * dt;
+      // 프레임이 밀려 한 걸음이 커져도 서버가 받아 주는 한 메시지 이동 거리(MOVE_MAX_STEP_PX)를 넘지 않게,
+      // 이번 걸음이 마지막 전송 위치에서 그 한도에 닿으면 먼저 지금 위치를 보내요.
+      // 보낼 수 있는 간격이 안 됐으면 이번 프레임은 쉬어요(서버가 거절하고 되돌리는 것보다 낫죠).
+      const L0 = this.lastSent;
+      if (Math.hypot(Math.round(me.x + sx) - L0.x, Math.round(me.y + sy) - L0.y) > MOVE_MAX_STEP_PX - STEP_MARGIN_PX) {
+        if (now - L0.at >= SEND_INTERVAL) this.sendMove(me, now);
+        if (Math.hypot(Math.round(me.x + sx) - this.lastSent.x, Math.round(me.y + sy) - this.lastSent.y) > MOVE_MAX_STEP_PX - STEP_MARGIN_PX) {
+          me.moving = true;
+          return;
+        }
+      }
       // 클라이언트 예측 이동 + 축별 충돌
       if (walkable(me.x + sx, me.y)) me.x += sx;
       if (walkable(me.x, me.y + sy)) me.y += sy;
@@ -587,10 +685,12 @@ export class OfficeScene {
     // 서버는 한 메시지에 MOVE_MAX_STEP_PX 넘게 움직이면 거절해요. 프레임이 밀려 전송이 늦어졌으면
     // 간격을 기다리지 않고 바로 보내서 한 번에 보내는 거리가 커지지 않게 해요.
     const farFromSent = Math.hypot(Math.round(me.x) - L.x, Math.round(me.y) - L.y) >= MOVE_MAX_STEP_PX / 2;
-    if (changed && (now - L.at >= SEND_INTERVAL || (farFromSent && now - L.at >= MOVE_MIN_INTERVAL_MS))) {
-      this.lastSent = { x: Math.round(me.x), y: Math.round(me.y), dir: me.dir, moving: me.moving, at: now };
-      this.cb.onMove(this.lastSent.x, this.lastSent.y, me.dir, me.moving);
-    }
+    if (changed && (now - L.at >= SEND_INTERVAL || (farFromSent && now - L.at >= MOVE_MIN_INTERVAL_MS))) this.sendMove(me, now);
+  }
+
+  private sendMove(me: Avatar, now: number) {
+    this.lastSent = { x: Math.round(me.x), y: Math.round(me.y), dir: me.dir, moving: me.moving, at: now };
+    this.cb.onMove(this.lastSent.x, this.lastSent.y, me.dir, me.moving);
   }
 }
 

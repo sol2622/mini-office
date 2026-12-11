@@ -18,7 +18,7 @@ const ok = (c, m) => {
   console.log(c ? "ok  " : "FAIL", m);
 };
 
-const browser = await puppeteer.launch({ executablePath: CHROME, headless: "new", args: ["--no-sandbox", "--use-gl=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await puppeteer.launch({ executablePath: CHROME, headless: "new", protocolTimeout: 90000, args: ["--no-sandbox", "--use-gl=swiftshader", "--enable-unsafe-swiftshader"] });
 const errors = [];
 async function newPage(label) {
   const ctx = await browser.createBrowserContext();
@@ -115,6 +115,37 @@ const dd = Math.hypot(d1.x - d0.x, d1.y - d0.y);
 ok(d1.x - d0.x > 20 && Math.abs(d1.y - d0.y) < 6 && d1.dir === "right", `대각선(두 키) 이동: 바닥 +x로 ${Math.round(d1.x - d0.x)}px, dy ${Math.round(d1.y - d0.y)}, 방향 ${d1.dir}(기대 right)`);
 ok(dd < 120 * 0.5 * 1.25, `대각선 속도 정규화 (${Math.round(dd)}px / 0.5s)`);
 
+// Ctrl/Cmd/Alt 조합 키: 브라우저 단축키를 가로채지(preventDefault) 않고 움직이지도 않아요. 그냥 키는 가로채고 움직여요.
+{
+  await sleep(300);
+  const p0 = await posOf(A, aId);
+  const keyEv = (init) =>
+    A.evaluate((init) => {
+      const e = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });
+      window.dispatchEvent(e);
+      return e.defaultPrevented;
+    }, init);
+  const prevented = { ctrl: await keyEv({ key: "d", ctrlKey: true }), meta: await keyEv({ key: "a", metaKey: true }), alt: await keyEv({ key: "ArrowRight", altKey: true }), ctrlArrow: await keyEv({ key: "ArrowDown", ctrlKey: true }) };
+  await sleep(500);
+  const p1 = await posOf(A, aId);
+  ok(!Object.values(prevented).some(Boolean) && Math.hypot(p1.x - p0.x, p1.y - p0.y) < 1, `Ctrl/Cmd/Alt 조합 키는 preventDefault도 이동도 없음 ${JSON.stringify(prevented)} (이동 ${Math.round(Math.hypot(p1.x - p0.x, p1.y - p0.y))}px)`);
+  await A.keyboard.down("Control");
+  await A.keyboard.down("KeyW");
+  await sleep(400);
+  await A.keyboard.up("KeyW");
+  await A.keyboard.up("Control");
+  const p2 = await posOf(A, aId);
+  ok(Math.hypot(p2.x - p0.x, p2.y - p0.y) < 1, "실제 Ctrl+W 키 입력(누른 채)에도 움직이지 않음");
+  const plain = await A.evaluate(() => {
+    const e = new KeyboardEvent("keydown", { key: "s", bubbles: true, cancelable: true });
+    window.dispatchEvent(e);
+    window.dispatchEvent(new KeyboardEvent("keyup", { key: "s", bubbles: true }));
+    return e.defaultPrevented;
+  });
+  ok(plain, "조합 없는 이동 키는 기존처럼 처리(preventDefault)");
+  ok((await A.evaluate(() => window.__office.scene.app.renderer.resolution)) <= 2, "렌더 resolution 상한 2 이하");
+}
+
 // 클릭 이동 (B): 타일 (12,12) 클릭. 아이소 투영이라 장면에서 타일 가운데의 화면 위치(0~1 비율)를 받아 클릭해요.
 const clickTile = async (p, tx, ty) => {
   const r = await p.$eval(".office-canvas", (c) => { const b = c.getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height }; });
@@ -154,6 +185,49 @@ await sleep(450);
 await B.click('[data-emote="clap"]');
 ok(await waitFor(() => A.evaluate((id) => window.__office.scene.avatars.get(id).emotes.some((e) => e.frames?.length === 2), bId), 2000, 50), "B 박수 이모트(짝짝 애니메이션)가 A 화면에 뜸");
 
+// 이모트 텍스처는 종류마다 한 번만 만들어 공유해요(같은 이모트 여러 개 = 같은 텍스처, 스프라이트가 사라져도 텍스처는 살아 있음)
+{
+  await sleep(1600);
+  await B.click('[data-emote="heart"]');
+  ok(await waitFor(() => A.evaluate((id) => window.__office.scene.avatars.get(id).emotes.length >= 1, bId), 2000, 50), "하트 #1 표시");
+  await sleep(550);
+  await B.click('[data-emote="heart"]');
+  ok(await waitFor(() => A.evaluate((id) => window.__office.scene.avatars.get(id).emotes.length >= 2, bId), 2000, 50), "하트 #2 표시");
+  const shared = await A.evaluate((id) => {
+    const em = window.__office.scene.avatars.get(id).emotes.filter((e) => !e.frames);
+    const clap = window.__office.scene.avatars.get(id).emotes.filter((e) => e.frames);
+    return { n: em.length, same: em.length >= 2 && em[0].node.texture === em[1].node.texture, clapShared: clap.length === 0 || clap[0].frames.every((f) => !f.destroyed), stats: window.__office.scene.textureStats() };
+  }, bId);
+  ok(shared.same, "같은 이모트(하트) 스프라이트들이 하나의 텍스처를 공유");
+  await sleep(1800);
+  const alive = await A.evaluate(() => {
+    const t = [...window.__office.scene.avatars.values()].flatMap((a) => a.emotes.map((e) => e.node.texture));
+    return { sprites: t.length, stats: window.__office.scene.textureStats() };
+  });
+  ok(alive.stats.emoteKinds <= 4 && alive.sprites === 0, `이모트 스프라이트가 사라져도 공유 텍스처는 유지, 종류 ${alive.stats.emoteKinds}개 ≤ 4`);
+  await B.click('[data-emote="heart"]');
+  ok(await waitFor(() => A.evaluate((id) => window.__office.scene.avatars.get(id).emotes.some((e) => !e.node.destroyed && !e.node.texture.destroyed), bId), 2000, 50), "스프라이트가 사라진 뒤에도 하트가 다시 정상적으로 그려짐(텍스처 살아 있음)");
+}
+
+// 아바타 텍스처: 모양이 바뀌어 다시 그리면 예전 시트를 해제
+{
+  const r = await A.evaluate((id) => {
+    const sc = window.__office.scene;
+    const av = sc.avatars.get(id);
+    const oldSheet = av.sheet;
+    const oldSrc = av.sheet.source;
+    const oldFrames = av.frames.flat();
+    const cfg = JSON.parse(av.avatarKey);
+    cfg.hairColor = cfg.hairColor === "#ff0000" ? "#00aa00" : "#ff0000";
+    const before = sc.textureStats();
+    sc.upsertUser({ id, name: "x", avatar: cfg, x: av.x, y: av.y, dir: av.dir, moving: av.moving, status: av.status });
+    const after = sc.textureStats();
+    return { changed: av.sheet !== oldSheet, oldSheetDestroyed: oldSheet.destroyed, oldSrcDestroyed: oldSrc.destroyed, oldFramesDestroyed: oldFrames.every((f) => f.destroyed), newAlive: !av.sheet.destroyed && !av.sheet.source.destroyed, live: after.avatarSheetsLive, avatars: sc.avatars.size, freedDelta: after.avatarSheetsFreed - before.avatarSheetsFreed, same: (() => { const k = av.avatarKey; sc.upsertUser({ id, name: "x", avatar: JSON.parse(k), x: av.x, y: av.y, dir: av.dir, moving: av.moving, status: av.status }); return sc.textureStats().avatarSheetsMade === after.avatarSheetsMade; })() };
+  }, bId);
+  ok(r.changed && r.oldSheetDestroyed && r.oldSrcDestroyed && r.oldFramesDestroyed && r.newAlive && r.freedDelta === 1 && r.live === r.avatars, `아바타를 다시 그리면 예전 시트·프레임 텍스처 해제 ${JSON.stringify(r)}`);
+  ok(r.same, "같은 모양으로 다시 받으면 다시 그리지 않음");
+}
+
 // 상태: 수동 변경
 await clickText(A, ".status-picker .chip", "자리 비움");
 ok(await waitFor(async () => /진우[^\n]*\n?[^\n]*자리 비움/.test(await listText(B))), "A 상태(자리 비움)가 B 목록에 반영");
@@ -183,7 +257,9 @@ if (FULL) {
 
   // 커피머신
   await B.evaluate(() => window.__office.scene.walkToTile(19, 3));
-  await waitFor(async () => { const p = await posOf(B, bId); return p.x === 19 * 32 + 16 && p.y === 3 * 32 + 16; }, 8000);
+  const corrCoffee = await B.evaluate(() => window.__office.scene.corrections);
+  const arrivedCoffee = await waitFor(async () => { const p = await posOf(B, bId); return p.x === 19 * 32 + 16 && p.y === 3 * 32 + 16; }, 15000, 50);
+  ok(arrivedCoffee, `B가 커피머신 앞 타일(19,3)에 도착 (서버 보정 ${(await B.evaluate(() => window.__office.scene.corrections)) - corrCoffee}회, 현재 ${JSON.stringify(await posOf(B, bId))})`);
   await clickTile(B, 19, 2);
   ok(await waitFor(async () => (await B.$(".toast")) && (await B.$eval(".toast", (e) => e.innerText)).includes("커피")), "커피머신 클릭 → 반응 토스트");
   ok(await waitFor(() => A.evaluate((id) => window.__office.scene.avatars.get(id).emotes.length > 0, bId), 2000, 50), "커피 반응이 A 화면에도 보임");
@@ -208,16 +284,37 @@ if (FULL) {
   ok(await waitFor(async () => (await listText(A)).includes("세번째")), "A 목록에 세번째 입장");
   ok(await waitFor(async () => /세번째[^\n]*\n?[^\n]*자리 비움/.test(await listText(A)), 6000), "세번째 입력 없음 → 자동 자리 비움");
   ok(await waitFor(() => A.evaluate((id) => window.__office.scene.avatars.get(id)?.badgeStatus === "away", cId)), "A 화면 세번째 상태 배지 = 자리 비움");
+  await A.evaluate((id) => {
+    const a = window.__office.scene.avatars.get(id);
+    window.__cLeave = { src: a.sheet.source, sheet: a.sheet, frames: a.frames.flat() };
+  }, cId);
   await C.browserContext().close();
   ok(await waitFor(async () => !(await listText(A)).includes("세번째"), 5000), "세번째 나가면 A 목록에서 사라짐");
+  ok(
+    await A.evaluate((id) => {
+      const c = window.__cLeave;
+      const st = window.__office.scene.textureStats();
+      return !window.__office.scene.avatars.has(id) && c.sheet.destroyed && c.src.destroyed && c.frames.every((f) => f.destroyed) && st.avatarSheetsLive === window.__office.scene.avatars.size;
+    }, cId),
+    "아바타가 나가면 시트·프레임 텍스처가 해제되고 살아 있는 시트 수 = 아바타 수",
+  );
 
   // 재방문: 저장된 게스트는 바로 오피스, 미니미 다시 꾸미기
   // 오피스가 바로 열리면 WebSocket이 붙어서 networkidle0이 오지 않을 수 있어요. load 후 웰컴을 기다려요.
   await A.reload({ waitUntil: "load" });
   ok(await waitFor(() => me(A)), "A 새로고침 → 저장된 프로필로 바로 오피스");
   ok(!(await A.$("#guest-name")), "재방문 시 입장 화면 건너뜀");
+  await A.evaluate(() => {
+    const sc = window.__office.scene;
+    window.__oldScene = sc;
+    window.__oldSheets = [...sc.avatars.values()].map((a) => ({ sheet: a.sheet, src: a.sheet.source }));
+  });
   await A.click('[data-testid="edit-avatar"]');
   ok(!!(await A.waitForSelector(".custom-card", { timeout: 3000 })), "미니미 꾸미기 화면 다시 열림");
+  ok(
+    await A.evaluate(() => window.__oldSheets.length > 0 && window.__oldSheets.every((t) => t.sheet.destroyed && t.src.destroyed) && window.__oldScene.textureStats().avatarSheetsLive === 0),
+    "씬이 파괴되면 아바타 시트 텍스처도 모두 해제",
+  );
   await clickText(A, ".chip", "안경");
   await A.click('[data-testid="save-avatar"]');
   ok(await waitFor(() => me(A)), "꾸미고 저장 → 오피스 복귀");
@@ -262,7 +359,7 @@ if (FULL) {
   const hAsset = jsPath ? await hdr(jsPath) : {};
   ok(hRoot["x-content-type-options"] === "nosniff" && hRoot["referrer-policy"] === "strict-origin-when-cross-origin" && hRoot["strict-transport-security"] === "max-age=31536000; includeSubDomains", "보안 헤더(nosniff, Referrer-Policy, HSTS)가 / 응답에 있음");
   const csp = hRoot["content-security-policy-report-only"] ?? "";
-  ok(csp.includes("default-src 'self'") && csp.includes("script-src 'self' 'unsafe-eval'") && csp.includes("connect-src 'self' wss://office.hubcloud.cloud") && !hRoot["content-security-policy"], "CSP Report-Only 헤더가 있고 강제 CSP는 없음");
+  ok(csp.includes("default-src 'self'") && csp.includes("script-src 'self' 'unsafe-eval' https://static.cloudflareinsights.com") && csp.includes("connect-src 'self' wss://office.hubcloud.cloud https://cloudflareinsights.com") && !hRoot["content-security-policy"], "CSP Report-Only 헤더가 있고 강제 CSP는 없음");
   ok(hAsset["cache-control"] === "public, max-age=31536000, immutable", `/assets/* 는 장기 캐시 (${jsPath}: ${hAsset["cache-control"]})`);
 
   // 허용되지 않은 방 이름: 400, 소켓도 못 열림
@@ -274,7 +371,7 @@ if (FULL) {
       ws.onerror = () => resolve(null);
     });
   // 진짜 웹소켓 핸드셰이크를 http로 직접 보내 상태 코드를 봐요(101이면 열림). 기본 Origin은 허용된 테스트 출처.
-  const handshakeStatus = (path, origin = new URL(BASE).origin) =>
+  const handshakeStatusOnce = (path, origin = new URL(BASE).origin) =>
     new Promise((resolve, reject) => {
       const u = new URL(path, BASE);
       const headers = { Upgrade: "websocket", Connection: "Upgrade", "Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": Buffer.from(String(Math.random())).toString("base64").slice(0, 22) + "==" };
@@ -285,6 +382,11 @@ if (FULL) {
       req.on("error", () => resolve("error"));
       req.end();
     });
+  // 로컬 서버가 잠깐 연결을 끊는 일(error)이 있으면 한 번 더 시도해요.
+  const handshakeStatus = async (...args) => {
+    const first = await handshakeStatusOnce(...args);
+    return first === "error" ? handshakeStatusOnce(...args) : first;
+  };
   const httpStatus = handshakeStatus;
 
   // Origin 검사: 허용된 Origin(운영 도메인, localhost/127.0.0.1)만 연결되고, 나쁜 Origin·Origin 없음은 403
@@ -408,6 +510,65 @@ if (FULL) {
   } else {
     console.log(`skip 빈 방 정리 확인: EMPTY_ROOM_TTL_MS=${lim.emptyRoomTtlMs} (npm run dev:test 로 짧게 띄우면 확인해요)`);
   }
+  // ---------- 하트비트(ping/pong) · 같은 탭 재접속 ----------
+  // "ping"은 서버 런타임이 DO를 깨우지 않고 자동으로 "pong" 응답: 속도 제한·잘못된 메시지 벌점에 걸리지 않아요.
+  const hbRes = await R.evaluate(async () => {
+    const room = `hb2-${Date.now().toString(36)}`;
+    // join 하기 전에도 ping에는 pong이 와요
+    const pre = await window.__raw.open(room);
+    const preRaw = [];
+    pre.ws.addEventListener("message", (e) => preRaw.push(e.data));
+    pre.ws.send("ping");
+    await window.__raw.sleep(300);
+    const prePong = preRaw.includes("pong");
+    pre.ws.close();
+    const c = await window.__raw.join(room, "핑퐁");
+    const pongs = [];
+    c.ws.addEventListener("message", (e) => { if (e.data === "pong") pongs.push(1); });
+    // 토큰 버킷(40개)·벌점 한도보다 훨씬 많은 ping을 한꺼번에
+    for (let i = 0; i < 300; i++) c.ws.send("ping");
+    await window.__raw.sleep(800);
+    const out = { prePong, pongs: pongs.length, openAfterPings: c.ws.readyState === 1, rateLimited: c.msgs.some((m) => m.t === "error") };
+    // 속도 제한 버킷이 비지 않았는지: 바로 이어서 채팅·이동이 정상 처리되는지
+    c.ws.send(JSON.stringify({ t: "chat", text: "핑 이후 채팅" }));
+    await window.__raw.sleep(300);
+    out.chatAfter = c.msgs.some((m) => m.t === "chat" && m.msg.text === "핑 이후 채팅");
+    out.openEnd = c.ws.readyState === 1;
+    return out;
+  });
+  ok(hbRes.prePong && hbRes.pongs === 300 && hbRes.openAfterPings && !hbRes.rateLimited && hbRes.chatAfter && hbRes.openEnd, `ping 300개 연타도 모두 pong, 연결·속도 제한에 영향 없음 ${JSON.stringify(hbRes)}`);
+  {
+    const stampH = Date.now().toString(36);
+    const sid = await R.evaluate(async (room, avatar) => {
+      const wsUrl = `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/ws?room=${room}`;
+      const join = (name, sid) =>
+        new Promise((resolve) => {
+          const ws = new WebSocket(wsUrl);
+          const c = { ws, msgs: [], code: null };
+          ws.addEventListener("message", (e) => { if (e.data !== "pong") c.msgs.push(JSON.parse(e.data)); });
+          ws.addEventListener("close", (e) => (c.code = e.code));
+          ws.addEventListener("open", async () => {
+            const j = { t: "join", name, avatar };
+            if (sid !== undefined) j.sid = sid;
+            ws.send(JSON.stringify(j));
+            for (let i = 0; i < 40 && !c.msgs.some((m) => m.t === "welcome" || m.t === "error"); i++) await window.__raw.sleep(50);
+            c.welcome = c.msgs.find((m) => m.t === "welcome");
+            c.error = c.msgs.find((m) => m.t === "error");
+            resolve(c);
+          });
+        });
+      const first = await join("재접속", "sid-aaaaaaaa-1111");
+      const same = await join("재접속", "sid-aaaaaaaa-1111"); // 같은 탭이 다시 붙음 → 옛 연결을 대신
+      await window.__raw.sleep(300);
+      const other = await join("재접속", "sid-bbbbbbbb-2222"); // 다른 탭 → 거부
+      const none = await join("재접속"); // sid 없음 → 거부
+      const junk = await join("재접속", "x"); // 형식이 이상한 sid → 없는 것과 같음 → 거부
+      const peopleLeft = same.msgs.filter((m) => m.t === "left").length;
+      const users = same.welcome?.users.filter((u) => u.name === "재접속").length;
+      return { firstWelcome: !!first.welcome, sameWelcome: !!same.welcome, firstClosed: first.code, other: other.error?.code, none: none.error?.code, junk: junk.error?.code, users, peopleLeft, sameOpen: same.ws.readyState === 1 };
+    }, `sid-${stampH}`, avatarJson);
+    ok(sid.firstWelcome && sid.sameWelcome && sid.firstClosed === 4004 && sid.users === 1 && sid.other === "name_taken" && sid.none === "name_taken" && sid.junk === "name_taken" && sid.sameOpen, `같은 sid 재접속은 옛 연결(4004)을 대신하고, 다른 sid·없는 sid는 name_taken ${JSON.stringify(sid)}`);
+  }
   await R.browserContext().close();
 }
 
@@ -522,6 +683,130 @@ if (FULL) {
   await B.keyboard.up("ArrowUp");
   await sleep(500);
   ok((await B.evaluate(() => window.__office.scene.corrections)) === corrBefore, "브라우저 실제 이동(클릭 경로·대각선)에서 correct 0건");
+}
+
+if (FULL) {
+  // ---------- 클라이언트 리소스·안정성 ----------
+  const stampU = Date.now().toString(36);
+  const quickEnter = async (p, room, name, extraQuery = "") => {
+    await p.goto(`${BASE}?room=${room}${extraQuery}`, { waitUntil: "networkidle0" });
+    await p.type("#guest-name", name);
+    await p.click(".guest-form button[type=submit]");
+    await p.waitForSelector(".preset-grid");
+    await p.click(".preset");
+    await p.click('[data-testid="save-avatar"]');
+  };
+
+  // 운영 빌드에는 window.__office 훅이 없어요(개발 모드에서만). e2e는 dev 서버라 훅이 있어요.
+  {
+    const origin8787 = "http://127.0.0.1:8787";
+    const html = await (await fetch(`${origin8787}/`)).text();
+    const scripts = [...html.matchAll(/src="(\/assets\/[^"]+\.js)"/g)].map((m) => m[1]);
+    const chunks = new Set(scripts);
+    for (const sc of scripts) {
+      const js = await (await fetch(origin8787 + sc)).text();
+      for (const m of js.matchAll(/["'`](?:\.\/)?([\w.-]+\.js)["'`]/g)) if (!m[1].includes("/")) chunks.add(`/assets/${m[1]}`);
+    }
+    let found = 0;
+    let checked = 0;
+    for (const c of chunks) {
+      const r = await fetch(origin8787 + c);
+      if (!r.ok) continue;
+      checked++;
+      if ((await r.text()).includes("__office")) found++;
+    }
+    ok(scripts.length > 0 && checked > 0 && found === 0, `프로덕션 빌드(dist) 번들 ${checked}개에 __office 훅 없음`);
+    ok(await A.evaluate(() => typeof window.__office?.scene === "object"), "개발 서버에서는 __office 훅이 있음(e2e가 사용)");
+  }
+
+  // 렌더 resolution 상한: devicePixelRatio 3 화면에서도 2까지만
+  {
+    const Q = await newPage("Q");
+    await Q.setViewport({ width: 1280, height: 820, deviceScaleFactor: 3 });
+    await quickEnter(Q, `res-${stampU}`, "고해상도");
+    ok(await waitFor(() => me(Q), 15000), "고해상도(DPR 3) 화면 입장");
+    const res = await Q.evaluate(() => window.__office.scene.app.renderer.resolution);
+    ok(res === 2, `devicePixelRatio 3에서도 렌더 resolution은 2로 제한 (${res})`);
+    await Q.browserContext().close();
+  }
+
+  // 하트비트: 클라이언트가 주기적으로 ping → pong, 응답이 끊기면 죽은 연결로 보고 다시 붙음(이름 충돌 없이)
+  {
+    const room = `hbe-${stampU}`;
+    const H = await newPage("H");
+    await quickEnter(H, room, "하트비트", "&hb=400,700");
+    ok(await waitFor(() => me(H)), "하트비트 확인용 사용자 입장");
+    const G = await newPage("G");
+    await quickEnter(G, room, "관찰자");
+    ok(await waitFor(() => me(G), 15000), "관찰자 입장");
+    ok(await waitFor(async () => { const c = await H.evaluate(() => ({ ...window.__office.conn() })); return c.pings >= 3 && c.pongs >= 3 && c.opens === 1; }, 6000), "클라이언트 하트비트: ping을 보내고 pong을 받음");
+    await H.evaluate(() => {
+      const orig = WebSocket.prototype.send;
+      window.__origSend = orig;
+      WebSocket.prototype.send = function (d) { if (d === "ping") return; return orig.call(this, d); };
+    });
+    const id0 = await me(H);
+    ok(await waitFor(async () => { const c = await H.evaluate(() => ({ ...window.__office.conn() })); return c.deadReconnects >= 1 && c.opens >= 2; }, 8000), "pong이 안 오면 죽은 연결로 보고 다시 붙음");
+    await H.evaluate(() => { WebSocket.prototype.send = window.__origSend; });
+    ok(await waitFor(async () => { const id = await me(H); return id && id !== id0; }, 5000), "다시 붙은 뒤 새로 입장(이름 충돌 없이)");
+    ok(await waitFor(async () => { const t = await listText(G); return (t.match(/하트비트/g) ?? []).length === 1; }, 5000), "관찰자 목록에 '하트비트'가 한 명만 보임");
+    ok(!(await H.$('[data-testid="fatal"]')), "재접속 후 이름 충돌 안내가 뜨지 않음");
+    await H.browserContext().close();
+    await G.browserContext().close();
+  }
+
+  // 중복 이름: 저장된 미니미 프로필은 지우지 않고 이름만 다시 받아요
+  {
+    const room = `dupui-${stampU}`;
+    const U1 = await newPage("U1");
+    const U2 = await newPage("U2");
+    await quickEnter(U1, room, "중복이름");
+    ok(await waitFor(() => me(U1)), "먼저 들어온 사용자 입장");
+    await quickEnter(U2, room, "중복이름");
+    ok(!!(await U2.waitForSelector('[data-testid="fatal"]', { timeout: 6000 }).catch(() => null)), "같은 이름으로 들어오면 안내가 뜸");
+    ok((await U2.$eval('[data-testid="fatal"]', (e) => e.innerText)).includes("이미"), "중복 이름 안내 문구");
+    await U2.screenshot({ path: `${SHOTS}/5-name-taken.png` });
+    const saved = await U2.evaluate(() => localStorage.getItem("mini-office:guest:v1"));
+    ok(!!saved && JSON.parse(saved).name === "중복이름", "중복으로 거절돼도 저장된 프로필은 그대로");
+    await U2.click('[data-testid="rename"]');
+    ok(!!(await U2.waitForSelector("#guest-name", { timeout: 3000 }).catch(() => null)) && !!(await U2.$('[data-testid="rename-intro"]')), "버튼 → 이름 입력 화면(기존 미니미 미리보기 포함)");
+    ok(!(await U2.$(".btn-google")) && !(await U2.$(".preset-grid")), "이름만 다시 받음(로그인 버튼·미니미 만들기 없음)");
+    ok((await U2.evaluate(() => localStorage.getItem("mini-office:guest:v1"))) === saved, "이름 입력 화면에서도 프로필은 그대로 저장돼 있음");
+    await U2.screenshot({ path: `${SHOTS}/6-name-retry.png` });
+    await U2.type("#guest-name", "새이름");
+    await U2.click(".guest-form button[type=submit]");
+    ok(await waitFor(() => me(U2), 6000), "새 이름으로 바로 입장(미니미 만들기 단계 없음)");
+    const after = JSON.parse(await U2.evaluate(() => localStorage.getItem("mini-office:guest:v1")));
+    ok(after.name === "새이름" && JSON.stringify(after.avatar) === JSON.stringify(JSON.parse(saved).avatar), "프로필: 이름만 바뀌고 미니미 파츠는 그대로");
+    ok(await waitFor(async () => { const t = await listText(U1); return t.includes("새이름") && t.includes("중복이름"); }, 5000), "상대 목록에 두 사람이 보임");
+    await sleep(300);
+    await U2.screenshot({ path: `${SHOTS}/7-name-retry-office.png` });
+    await U1.browserContext().close();
+    await U2.browserContext().close();
+  }
+
+  // 프레임이 밀려도(긴 메인 스레드 정지) 걷기 중 서버 보정(correct)이 없어야 해요: 한 메시지 이동 한도(24px)를 지키며 보냄
+  {
+    const room = `jank-${stampU}`;
+    const J = await newPage("J");
+    await quickEnter(J, room, "버벅임");
+    ok(await waitFor(() => me(J)), "프레임 지연 테스트 사용자 입장");
+    await J.evaluate(() => {
+      window.__jank = setInterval(() => {
+        const end = performance.now() + 70 + Math.random() * 90;
+        while (performance.now() < end);
+      }, 260);
+    });
+    const jc0 = await J.evaluate(() => window.__office.scene.corrections);
+    let jankOk = true;
+    for (const [tx, ty] of [[19, 3], [6, 7], [17, 6], [3, 12], [19, 3]]) {
+      await J.evaluate((tx, ty) => window.__office.scene.walkToTile(tx, ty), tx, ty);
+      jankOk = (await waitFor(async () => { const p = await posOf(J, await me(J)); return p.x === tx * 32 + 16 && p.y === ty * 32 + 16; }, 20000, 100)) && jankOk;
+    }
+    const jc1 = await J.evaluate(() => window.__office.scene.corrections);
+    ok(jankOk && jc1 === jc0, `프레임이 밀리는 상태(50~160ms 정지)에서도 5개 경로 모두 도착, 서버 보정 ${jc1 - jc0}회`);
+    await J.browserContext().close();
+  }
 }
 
 const real = errors.filter((e) => !/favicon/.test(e));
