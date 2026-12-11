@@ -51,8 +51,8 @@ async function waitFor(fn, ms = 5000, step = 100) {
   return false;
 }
 
-async function enterAsGuest(p, name, preset, tweak, shot) {
-  await p.goto(url, { waitUntil: "networkidle0" });
+async function enterAsGuest(p, name, preset, tweak, shot, extra = "") {
+  await p.goto(url + extra, { waitUntil: "networkidle0" });
   ok(await p.$eval(".btn-google", (b) => b.disabled), `${name}: Google 로그인 버튼은 준비 중(비활성)`);
   if (shot) await p.screenshot({ path: `${SHOTS}/1-entry.png` });
   await p.type("#guest-name", "a");
@@ -102,6 +102,18 @@ const a1 = await posOf(A, aId);
 ok(a1.x > a0.x + 30, `A 키보드 이동(내 화면) ${a0.x}→${a1.x}`);
 ok(await waitFor(async () => Math.abs((await posOf(B, aId)).x - a1.x) < 2 && (await posOf(B, aId)).x > aOnB0.x + 30), "A 이동이 B 화면에 실시간 반영(보간)");
 
+// 두 키 동시(→+↓) = 화면 오른쪽 아래 대각선 = 바닥 +x 방향, 속도 정규화(√2배 빨라지지 않음)
+const d0 = await posOf(A, aId);
+await A.keyboard.down("ArrowRight");
+await A.keyboard.down("ArrowDown");
+await sleep(500);
+await A.keyboard.up("ArrowRight");
+await A.keyboard.up("ArrowDown");
+const d1 = await posOf(A, aId);
+const dd = Math.hypot(d1.x - d0.x, d1.y - d0.y);
+ok(d1.x - d0.x > 20 && Math.abs(d1.y - d0.y) < 3 && d1.dir === "right", `대각선(두 키) 이동: 바닥 +x로 ${Math.round(d1.x - d0.x)}px, 방향 SE`);
+ok(dd < 120 * 0.5 * 1.25, `대각선 속도 정규화 (${Math.round(dd)}px / 0.5s)`);
+
 // 클릭 이동 (B): 타일 (12,12) 클릭. 아이소 투영이라 장면에서 타일 가운데의 화면 위치(0~1 비율)를 받아 클릭해요.
 const clickTile = async (p, tx, ty) => {
   const r = await p.$eval(".office-canvas", (c) => { const b = c.getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height }; });
@@ -124,6 +136,10 @@ await A.type('[data-testid="chat-input"]', "안녕하세요! 같이 일해요 <b
 await A.keyboard.press("Enter");
 ok(await waitFor(async () => (await B.$eval('[data-testid="chat-log"]', (e) => e.innerText)).includes("<b>굵게</b>")), "B 채팅 로그에 A 메시지(HTML은 글자 그대로)");
 ok(await waitFor(() => B.evaluate((id) => !!window.__office.scene.avatars.get(id).bubble, aId)), "B 화면에 A 말풍선");
+{
+  const lines = await B.evaluate((id) => window.__office.scene.avatars.get(id).bubble.lines, aId);
+  ok(lines.join(" ") === "안녕하세요! 같이 일해요 <b>굵게</b>", `말풍선 단어 단위 줄바꿈 ${JSON.stringify(lines)}`);
+}
 await B.type('[data-testid="chat-input"]', "반가워요 ☕ 커피 한 잔?");
 await B.keyboard.press("Enter");
 await sleep(600);
@@ -133,15 +149,33 @@ await B.screenshot({ path: `${SHOTS}/4-office-user-b.png` });
 // 이모트
 await B.click('[data-emote="heart"]');
 ok(await waitFor(() => A.evaluate((id) => window.__office.scene.avatars.get(id).emotes.length > 0, bId), 2000, 50), "B 하트 이모트가 A 화면에 뜸");
+await sleep(450);
+await B.click('[data-emote="clap"]');
+ok(await waitFor(() => A.evaluate((id) => window.__office.scene.avatars.get(id).emotes.some((e) => e.frames?.length === 2), bId), 2000, 50), "B 박수 이모트(짝짝 애니메이션)가 A 화면에 뜸");
 
 // 상태: 수동 변경
 await clickText(A, ".status-picker .chip", "자리 비움");
 ok(await waitFor(async () => /진우[^\n]*\n?[^\n]*자리 비움/.test(await listText(B))), "A 상태(자리 비움)가 B 목록에 반영");
+ok(await waitFor(() => B.evaluate((id) => window.__office.scene.avatars.get(id).badgeStatus === "away", aId)), "B 화면 A 머리 위 상태 배지 = 자리 비움");
 
 if (FULL) {
   // 상태: 의자에 앉으면 집중 중
   await A.evaluate(() => window.__office.scene.walkToTile(6, 5));
   ok(await waitFor(async () => /진우[^\n]*\n?[^\n]*집중 중/.test(await listText(B)), 8000), "A 책상 의자에 앉음 → 집중 중");
+  ok(await waitFor(() => B.evaluate((id) => window.__office.scene.avatars.get(id).badgeStatus === "focus", aId)), "B 화면 A 상태 배지 = 집중 중");
+
+  // 서버 이동 검증: 책상 너머로 넘어가기(가구 통과), 먼 곳으로 순간이동(과속)은 거절되고 원위치로 되돌림
+  const seat = { x: 6 * 32 + 16, y: 5 * 32 + 16 };
+  await waitFor(async () => { const p = await posOf(A, aId); return p.x === seat.x && p.y === seat.y; });
+  await sleep(700);
+  const corr0 = await A.evaluate(() => window.__office.scene.corrections);
+  await A.evaluate(() => window.__office.send({ t: "move", x: 6 * 32 + 16, y: 3 * 32 + 16, dir: "up", moving: false }));
+  await sleep(700);
+  await A.evaluate(() => window.__office.send({ t: "move", x: 12 * 32 + 16, y: 7 * 32 + 16, dir: "right", moving: false }));
+  await sleep(700);
+  const aOnB = await posOf(B, aId);
+  ok(aOnB.x === seat.x && aOnB.y === seat.y, `서버: 가구 통과·과속 이동 거절 (B가 보는 A ${aOnB.x},${aOnB.y})`);
+  ok((await A.evaluate(() => window.__office.scene.corrections)) - corr0 >= 2, "서버 거절 → A에게 위치 보정(correct) 2번");
   // 소파 → 수다 가능
   await A.evaluate(() => window.__office.scene.walkToTile(17, 11));
   ok(await waitFor(async () => /진우[^\n]*\n?[^\n]*수다 가능/.test(await listText(B)), 10000), "A 소파에 앉음 → 수다 가능");
@@ -167,9 +201,12 @@ if (FULL) {
 
   // 새로 들어온 사람은 최근 대화를 받음, 나가면 목록에서 사라짐
   const C = await newPage("C");
-  await enterAsGuest(C, "세번째", "캐주얼");
+  await enterAsGuest(C, "세번째", "캐주얼", null, false, "&idle=1500");
+  const cId = await me(C);
   ok(await waitFor(async () => (await C.$eval('[data-testid="chat-log"]', (e) => e.innerText)).includes("같이 일해요")), "새 입장자에게 최근 대화 기록");
   ok(await waitFor(async () => (await listText(A)).includes("세번째")), "A 목록에 세번째 입장");
+  ok(await waitFor(async () => /세번째[^\n]*\n?[^\n]*자리 비움/.test(await listText(A)), 6000), "세번째 입력 없음 → 자동 자리 비움");
+  ok(await waitFor(() => A.evaluate((id) => window.__office.scene.avatars.get(id)?.badgeStatus === "away", cId)), "A 화면 세번째 상태 배지 = 자리 비움");
   await C.browserContext().close();
   ok(await waitFor(async () => !(await listText(A)).includes("세번째"), 5000), "세번째 나가면 A 목록에서 사라짐");
 

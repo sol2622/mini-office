@@ -15,6 +15,15 @@ export const ROOM_CAP = 30;
 export const CHAT_MAX_LEN = 200;
 export const CHAT_HISTORY = 100;
 export const MOVE_MIN_INTERVAL_MS = 80; // 초당 약 10~12회
+/** 걷는 속도(바닥 px/s). 클라이언트 이동과 서버 과속 검증이 같이 써요. */
+export const MOVE_SPEED = 120;
+/** 서버가 받아 주는 이동 거리 = MOVE_SPEED x min(경과시간, MOVE_MAX_DT_MS) x MOVE_SLACK + MOVE_SLACK_PX */
+export const MOVE_MAX_DT_MS = 500;
+export const MOVE_SLACK = 1.3;
+export const MOVE_SLACK_PX = 12;
+export function maxMoveDistance(dtMs: number): number {
+  return (MOVE_SPEED * Math.min(Math.max(dtMs, 0), MOVE_MAX_DT_MS) * MOVE_SLACK) / 1000 + MOVE_SLACK_PX;
+}
 export const CHAT_RATE = { count: 5, windowMs: 5000 };
 
 export interface UserState {
@@ -50,6 +59,8 @@ export type ServerMsg =
   | { t: "welcome"; you: string; users: UserState[]; chat: ChatMessage[] }
   | { t: "joined"; user: UserState }
   | { t: "moved"; id: string; x: number; y: number; dir: Dir; moving: boolean }
+  /** 서버가 이동을 거절했을 때(과속·벽 통과) 보낸 사람에게만: 서버가 아는 마지막 위치로 되돌려요 */
+  | { t: "correct"; x: number; y: number }
   | { t: "chat"; msg: ChatMessage }
   | { t: "status"; id: string; status: Status }
   | { t: "emote"; id: string; emote: Emote }

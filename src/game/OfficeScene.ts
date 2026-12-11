@@ -2,15 +2,16 @@
 // 위치·충돌·길찾기·서버 검증은 모두 바닥 좌표(타일 x 32px)로 하고, 그릴 때만 iso.ts로 화면에 투영해요.
 import { Application, Container, Graphics, Rectangle, Sprite, Text, Texture, type FederatedPointerEvent } from "pixi.js";
 import type { AvatarConfig } from "../shared/avatar";
-import { FURNITURE, TILE, findPath, seatAt, tileBlocked, walkable, type Furniture } from "../shared/map";
-import type { Dir, Emote, Status, UserState } from "../shared/protocol";
+import { FURNITURE, TILE, planPath, seatAt, tileBlocked, walkable, type Furniture } from "../shared/map";
+import { MOVE_SPEED, STATUS_LABEL, type Dir, type Emote, type Status, type UserState } from "../shared/protocol";
 import { DIR_ROWS, FRAME_H, FRAME_W, WALK_CYCLE, buildAvatarSheet } from "../avatar/draw";
 import { FURNITURE_ART } from "../assets/manifest";
 import { ART_RES, drawBackground, drawFurniture } from "./art";
 import { VIEW_H, VIEW_W, depthOf, toFloor, toScreen } from "./iso";
-import { emoteCanvas } from "./emotes";
+import { CLAP_FRAME_SEC, CLAP_SCALE, clapFrames, emoteCanvas } from "./emotes";
+import { canvasMeasure, wrapWords } from "./textwrap";
 
-const SPEED = 120; // px/s
+const SPEED = MOVE_SPEED; // 바닥 px/s (서버 과속 검증과 같은 값)
 const CHAR_SCALE = 1.5;
 const SEND_INTERVAL = 100; // 초당 10회
 const BUBBLE_MS = 5000;
@@ -39,10 +40,23 @@ interface Avatar {
   sprite: Sprite;
   overlay: Container;
   nameTag: Text;
-  dot: Graphics;
-  bubble?: { node: Container; until: number };
-  emotes: { node: Sprite; t: number }[];
+  /** 이름표 줄(상태 배지 + 이름). 머리 위에 떠요. */
+  nameRow: Container;
+  nameBg: Graphics;
+  badge: Graphics;
+  /** 테스트용: 지금 배지가 보여 주는 상태 */
+  badgeStatus: Status;
+  bubble?: { node: Container; until: number; h: number; lines: string[] };
+  emotes: { node: Sprite; t: number; frames?: Texture[] }[];
 }
+
+const BUBBLE_FONT_SIZE = 12;
+const BUBBLE_LINE_H = 17;
+const BUBBLE_MAX_W = 168; // 글자 영역 최대 폭
+const BUBBLE_MAX_LINES = 6;
+const BUBBLE_PAD_X = 9;
+const BUBBLE_PAD_Y = 6;
+const BUBBLE_TAIL = 7;
 
 export interface SceneCallbacks {
   onMove(x: number, y: number, dir: Dir, moving: boolean): void;
@@ -160,7 +174,12 @@ export class OfficeScene {
 
   /** 테스트용: 타일 가운데(바닥)가 캔버스에서 어디인지 0~1 비율로 */
   tileToCanvas(tx: number, ty: number) {
-    const p = toScreen((tx + 0.5) * TILE, (ty + 0.5) * TILE);
+    return this.floorToCanvas((tx + 0.5) * TILE, (ty + 0.5) * TILE);
+  }
+
+  /** 테스트용: 바닥 좌표(px)가 캔버스에서 어디인지 0~1 비율로 */
+  floorToCanvas(fx: number, fy: number) {
+    const p = toScreen(fx, fy);
     return { x: p.x / VIEW_W, y: p.y / VIEW_H };
   }
 
@@ -189,14 +208,17 @@ export class OfficeScene {
     sprite.x = sp.x;
     sprite.y = sp.y + 3;
     const overlay = new Container();
+    // 머리 위 이름표 줄: [상태 배지][이름] (반투명 흰 알약 위)
+    const nameRow = new Container();
+    const nameBg = new Graphics();
+    const badge = new Graphics();
     const nameTag = new Text({
       text: u.name,
-      style: { fontFamily: FONT, fontSize: 12, fontWeight: "700", fill: 0x2a1f2e, stroke: { color: 0xffffff, width: 3 } },
+      style: { fontFamily: FONT, fontSize: 11, fontWeight: "700", fill: 0x2a1f2e },
     });
-    nameTag.anchor.set(0.5, 0);
-    nameTag.y = 6;
-    const dot = new Graphics();
-    overlay.addChild(nameTag, dot);
+    nameTag.anchor.set(0, 0.5);
+    nameRow.addChild(nameBg, badge, nameTag);
+    overlay.addChild(nameRow);
     this.world.addChild(sprite);
     this.ui.addChild(overlay);
     const a: Avatar = {
@@ -214,11 +236,14 @@ export class OfficeScene {
       sprite,
       overlay,
       nameTag,
-      dot,
+      nameRow,
+      nameBg,
+      badge,
+      badgeStatus: u.status,
       emotes: [],
     };
     this.avatars.set(u.id, a);
-    this.drawDot(a);
+    this.drawBadge(a);
     if (a.isMe) this.lastSent = { x: a.x, y: a.y, dir: a.dir, moving: false, at: 0 };
   }
 
@@ -254,46 +279,90 @@ export class OfficeScene {
     const a = this.avatars.get(id);
     if (!a) return;
     a.status = s;
-    this.drawDot(a);
+    this.drawBadge(a);
   }
 
-  private drawDot(a: Avatar) {
-    const w = a.nameTag.width;
-    a.dot.clear();
-    a.dot.circle(-w / 2 - 7, 14, 4).fill(STATUS_COLOR[a.status]).stroke({ width: 1.5, color: 0xffffff });
+  /** 상태 배지(아이콘)와 이름표 알약을 다시 그려요. 중심(0,0) 기준 가로 가운데 정렬. */
+  private drawBadge(a: Avatar) {
+    const R = 7;
+    const gap = 4;
+    const padX = 4;
+    const h = 18;
+    const w = padX + R * 2 + gap + a.nameTag.width + padX + 2;
+    const x0 = -w / 2;
+    const col = STATUS_COLOR[a.status];
+    a.nameBg.clear();
+    a.nameBg.roundRect(x0, -h / 2, w, h, h / 2).fill({ color: 0xffffff, alpha: 0.92 }).stroke({ width: 1.5, color: col });
+    const cx = x0 + padX + R;
+    const g = a.badge;
+    g.clear();
+    g.circle(cx, 0, R).fill(col);
+    if (a.status === "focus") {
+      // 집중 중: 과녁
+      g.circle(cx, 0, 4.2).stroke({ width: 1.4, color: 0xffffff });
+      g.circle(cx, 0, 1.6).fill(0xffffff);
+    } else if (a.status === "away") {
+      // 자리 비움: 초승달
+      g.circle(cx - 0.6, 0.2, 4.2).fill(0xffffff);
+      g.circle(cx + 1.4, -1.4, 3.6).fill(col);
+    } else {
+      // 수다 가능: 말풍선 + 점 세 개
+      g.roundRect(cx - 4.5, -3.6, 9, 6.2, 2.4).fill(0xffffff);
+      g.poly([cx - 2.6, 2.4, cx - 0.4, 2.4, cx - 3.2, 4.6]).fill(0xffffff);
+      for (const dx of [-2.4, 0, 2.4]) g.circle(cx + dx, -0.5, 0.8).fill(col);
+    }
+    a.nameTag.x = cx + R + gap;
+    a.nameTag.y = 0;
+    a.badgeStatus = a.status;
+    a.nameRow.label = `${a.nameTag.text} ${STATUS_LABEL[a.status]}`;
   }
 
+  private measureBubble = canvasMeasure(`400 ${BUBBLE_FONT_SIZE}px ${FONT}`);
+
+  /** 말풍선: 한국어 단어 단위 줄바꿈, 글자에 맞춘 크기. 꼬리 끝이 (0,0)이에요. */
   showBubble(id: string, text: string) {
     const a = this.avatars.get(id);
     if (!a) return;
     a.bubble?.node.destroy({ children: true });
+    const lines = wrapWords(text, BUBBLE_MAX_W, this.measureBubble, BUBBLE_MAX_LINES);
     const node = new Container();
     const label = new Text({
-      text,
-      style: { fontFamily: FONT, fontSize: 12, fill: 0x2a1f2e, wordWrap: true, wordWrapWidth: 150, breakWords: true, lineHeight: 16 },
+      text: lines.join("\n"),
+      style: { fontFamily: FONT, fontSize: BUBBLE_FONT_SIZE, fill: 0x2a1f2e, lineHeight: BUBBLE_LINE_H, wordWrap: false },
     });
-    const pad = 7;
-    const w = Math.max(label.width + pad * 2, 30);
-    const h = label.height + pad * 2;
+    const textW = Math.max(...lines.map((l) => this.measureBubble(l)));
+    const w = Math.max(Math.ceil(textW) + BUBBLE_PAD_X * 2, 34);
+    const h = lines.length * BUBBLE_LINE_H + BUBBLE_PAD_Y * 2;
+    const top = -h - BUBBLE_TAIL;
     const g = new Graphics();
-    g.roundRect(-w / 2, -h - 8, w, h, 8).fill(0xffffff).stroke({ width: 2, color: 0x2a1f2e });
-    g.poly([-6, -10, 6, -10, 0, -2]).fill(0xffffff);
-    g.moveTo(-6, -9).lineTo(0, -2).lineTo(6, -9).stroke({ width: 2, color: 0x2a1f2e });
-    label.x = -w / 2 + pad;
-    label.y = -h - 8 + pad;
+    g.roundRect(-w / 2, top, w, h, Math.min(10, h / 2)).fill(0xffffff).stroke({ width: 2, color: 0x2a1f2e });
+    g.poly([-6, -BUBBLE_TAIL - 1, 6, -BUBBLE_TAIL - 1, 0, 0]).fill(0xffffff);
+    g.moveTo(-6, -BUBBLE_TAIL).lineTo(0, 0).lineTo(6, -BUBBLE_TAIL).stroke({ width: 2, color: 0x2a1f2e });
+    label.x = -w / 2 + BUBBLE_PAD_X;
+    label.y = top + BUBBLE_PAD_Y;
     node.addChild(g, label);
     a.overlay.addChild(node);
-    a.bubble = { node, until: performance.now() + BUBBLE_MS };
+    a.bubble = { node, until: performance.now() + BUBBLE_MS, h: h + BUBBLE_TAIL, lines };
   }
 
   showEmote(id: string, e: Emote) {
     const a = this.avatars.get(id);
     if (!a) return;
-    const s = new Sprite(nearestTex(emoteCanvas(e)));
-    s.anchor.set(0.5, 1);
-    s.scale.set(1.6);
-    a.overlay.addChild(s);
-    a.emotes.push({ node: s, t: 0 });
+    if (e === "clap") {
+      // 박수: 손 벌림 ↔ 짝(충격선) 프레임을 번갈아 보여 줘요
+      const frames = clapFrames().map((c) => Texture.from(c));
+      const s = new Sprite(frames[0]);
+      s.anchor.set(0.5, 1);
+      s.scale.set(CLAP_SCALE);
+      a.overlay.addChild(s);
+      a.emotes.push({ node: s, t: 0, frames });
+    } else {
+      const s = new Sprite(nearestTex(emoteCanvas(e)));
+      s.anchor.set(0.5, 1);
+      s.scale.set(1.6);
+      a.overlay.addChild(s);
+      a.emotes.push({ node: s, t: 0 });
+    }
     if (e === "coffee") this.puffSteam();
   }
 
@@ -319,10 +388,28 @@ export class OfficeScene {
   walkToTile(tx: number, ty: number): boolean {
     const me = this.me();
     if (!me) return false;
-    const p = findPath(Math.floor(me.x / TILE), Math.floor(me.y / TILE), tx, ty);
+    const p = planPath(me.x, me.y, tx, ty);
     if (!p) return false;
-    this.path = p.slice(1);
+    this.path = p;
     return true;
+  }
+
+  /** 테스트용: 지금 걸어갈 경유점(px) */
+  getPath(): [number, number][] {
+    return this.path.map(([x, y]) => [x, y]);
+  }
+
+  /** 서버가 이동을 거절했을 때 서버가 아는 위치로 되돌려요. */
+  /** 테스트용: 서버 보정 받은 횟수 */
+  corrections = 0;
+  correctMe(x: number, y: number) {
+    const me = this.me();
+    if (!me) return;
+    this.corrections++;
+    me.x = x;
+    me.y = y;
+    this.path = [];
+    this.lastSent = { x: Math.round(x), y: Math.round(y), dir: me.dir, moving: me.moving, at: performance.now() };
   }
 
   // ---------- 입력 ----------
@@ -397,16 +484,24 @@ export class OfficeScene {
       a.overlay.x = Math.round(sp.x);
       a.overlay.y = Math.round(sp.y);
 
-      const head = -FRAME_H * CHAR_SCALE;
+      // 머리 위 세로 배치: 머리 → 이름표(상태 배지) → 말풍선 → 이모트 (겹치지 않게 아래부터 쌓아요)
+      let y = -FRAME_H * CHAR_SCALE + 2;
+      a.nameRow.y = y - 10;
+      y -= 21;
       if (a.bubble) {
         if (now > a.bubble.until) {
           a.bubble.node.destroy({ children: true });
           a.bubble = undefined;
-        } else a.bubble.node.y = head;
+        } else {
+          a.bubble.node.y = y;
+          y -= a.bubble.h + 2;
+        }
       }
+      const emoteBase = y;
       a.emotes = a.emotes.filter((em) => {
         em.t += dt;
-        em.node.y = head - 4 - em.t * 26 - (a.bubble ? a.bubble.node.height : 0);
+        if (em.frames) em.node.texture = em.frames[Math.floor(em.t / CLAP_FRAME_SEC) % em.frames.length];
+        em.node.y = emoteBase - 2 - em.t * 22;
         em.node.x = Math.sin(em.t * 6) * 3;
         em.node.alpha = Math.max(0, 1 - Math.max(0, em.t - 1.1) / 0.5);
         if (em.t > 1.6) {
@@ -449,9 +544,7 @@ export class OfficeScene {
     vy = sy - sx;
 
     if (vx === 0 && vy === 0 && this.path.length) {
-      const [tx, ty] = this.path[0];
-      const gx = tx * TILE + TILE / 2;
-      const gy = ty * TILE + TILE / 2;
+      const [gx, gy] = this.path[0];
       const dx = gx - me.x;
       const dy = gy - me.y;
       const d = Math.hypot(dx, dy);
@@ -504,12 +597,28 @@ export class OfficeScene {
  * 직전 방향을 참고해 앞/뒤 또는 좌/우를 유지해요.
  */
 export function isoDir(vx: number, vy: number, prev: Dir): Dir {
-  const sdx = vx - vy; // 화면 x
-  const sdy = vx + vy; // 화면 y(아래가 +)
-  const back = prev === "up" || prev === "left";
-  const rightSide = prev === "up" || prev === "right";
-  if (Math.abs(sdy) < 1e-6) return sdx > 0 ? (back ? "up" : "right") : back ? "left" : "down";
-  if (Math.abs(sdx) < 1e-6) return sdy < 0 ? (rightSide ? "up" : "left") : rightSide ? "right" : "down";
-  if (sdy < 0) return sdx > 0 ? "up" : "left";
-  return sdx > 0 ? "right" : "down";
+  // 화면에서 본 이동 벡터와 네 아이소 방향(화면 기울기 2:1) 중 각도가 가장 가까운 것.
+  const sx = vx - vy;
+  const sy = (vx + vy) / 2;
+  const len = Math.hypot(sx, sy);
+  if (len < 1e-9) return prev;
+  let best: Dir = prev;
+  let bestDot = -Infinity;
+  for (const [d, [dx, dy]] of ISO_DIR_VEC) {
+    const dot = (sx * dx + sy * dy) / len;
+    // 거의 같은 거리면(화면 수평/수직 이동) 직전 방향을 유지해 깜빡이지 않게
+    if (dot > bestDot + 1e-6 || (Math.abs(dot - bestDot) <= 1e-6 && d === prev)) {
+      best = d;
+      bestDot = dot;
+    }
+  }
+  return best;
 }
+
+const N = Math.hypot(1, 0.5);
+const ISO_DIR_VEC: [Dir, [number, number]][] = [
+  ["right", [1 / N, 0.5 / N]], // SE
+  ["down", [-1 / N, 0.5 / N]], // SW
+  ["up", [1 / N, -0.5 / N]], // NE
+  ["left", [-1 / N, -0.5 / N]], // NW
+];

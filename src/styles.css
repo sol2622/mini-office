@@ -99,7 +99,7 @@ h2 { font-size: 15px; }
 .map { width: 100%; max-width: calc((100vh - 120px) * 704 / 480); border: 3px solid var(--ink); border-radius: 14px; overflow: hidden; box-shadow: 6px 6px 0 #f3c5d6; background: #fbd5df; line-height: 0; }
 .office-canvas { width: 100% !important; height: auto !important; display: block; touch-action: none; }
 .hint { margin: 0; font-size: 12px; color: var(--muted); text-align: center; }
-.toast { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); background: #fff; border: 2px solid var(--ink); border-radius: 999px; padding: 8px 16px; font-weight: 700; box-shadow: 3px 3px 0 var(--pink); animation: pop .2s ease-out; }
+.toast { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); width: max-content; max-width: min(86%, 340px); text-align: center; line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere; background: #fff; border: 2px solid var(--ink); border-radius: 18px; padding: 8px 18px; font-weight: 700; box-shadow: 3px 3px 0 var(--pink); animation: pop .2s ease-out; }
 .fatal { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(255,247,251,.85); font-weight: 800; font-size: 18px; }
 @keyframes pop { from { transform: translate(-50%, -6px); opacity: 0; } }
 
@@ -124,7 +124,7 @@ h2 { font-size: 15px; }
 .emote-btn:hover { border-color: var(--ink); background: #fff0f5; }
 .chat { grid-template-rows: auto 1fr auto; }
 .log { list-style: none; margin: 0; padding: 0; overflow: auto; display: grid; align-content: start; gap: 6px; min-height: 120px; }
-.log li { font-size: 14px; line-height: 1.4; display: grid; grid-template-columns: auto 1fr auto; gap: 6px; align-items: baseline; word-break: break-word; }
+.log li { font-size: 14px; line-height: 1.4; display: grid; grid-template-columns: auto 1fr auto; gap: 6px; align-items: baseline; word-break: keep-all; overflow-wrap: anywhere; }
 .log li.mine b { color: var(--pink-d); }
 .log time { font-size: 11px; color: var(--muted); }
 .log .empty { color: var(--muted); display: block; }

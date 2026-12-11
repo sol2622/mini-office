@@ -9,7 +9,8 @@
 | 기본 미니미 8종 | `src/avatar/presets.ts` | 이 저장소에서 직접 만듦 |
 | 아이소메트릭 바닥(2:1 마름모 마루)·뒤쪽 벽 두 면·러그·벽걸이(창문, 화이트보드, 액자, 시계) | `src/game/art.ts` (`drawBackground`), 좌표 변환 `src/game/iso.ts` | 이 저장소에서 직접 그림(Canvas 2D 다각형) |
 | 아이소 가구(책상, 의자, 소파, 커피테이블, 카운터, 커피머신, 화분, 책장). 의자·소파는 방석(사람 뒤)과 등받이(사람 앞) 두 층 | `src/game/art.ts` (`drawFurniture`) | 이 저장소에서 직접 그림(Canvas 2D 다각형) |
-| 이모트 아이콘(손 흔들기, 하트, 박수, 커피) | `src/game/emotes.ts` | 이 저장소에서 직접 그림 |
+| 이모트 아이콘(손 흔들기, 하트, 커피: 픽셀맵 / 박수: 두 손바닥이 마주치는 2프레임 애니메이션 + 충격선, Canvas 2D 벡터) | `src/game/emotes.ts` | 이 저장소에서 직접 그림 |
+| 상태 배지 아이콘(집중 중=과녁, 자리 비움=초승달, 수다 가능=말풍선) | `src/game/OfficeScene.ts` (`drawBadge`, Pixi Graphics) | 이 저장소에서 직접 그림 |
 | 글꼴 | 시스템 글꼴(Gothic A1 / Noto Sans KR / Apple SD Gothic Neo / 맑은 고딕) | 웹폰트 파일을 포함하지 않음 |
 
 ## 그림 바꿔 끼우기

@@ -141,11 +141,45 @@ export const SPAWN_POINTS: [number, number][] = [
   [12, 12],
 ].map(([x, y]) => [x * TILE + TILE / 2, y * TILE + TILE / 2]);
 
-/** 타일 단위 A* 길찾기 (4방향). 도착 불가면 null. */
+/**
+ * 두 점 사이를 발 상자(FOOT_HALF_W x FOOT_HALF_H)가 쓸고 지나갈 때 막힌 타일이 없는지.
+ * 2px 간격으로 검사해요. 클라이언트 경로 다듬기와 서버 이동 검증(벽·가구 통과 방지)이 같이 써요.
+ */
+export function segmentWalkable(x0: number, y0: number, x1: number, y1: number, shrink = 0): boolean {
+  const d = Math.hypot(x1 - x0, y1 - y0);
+  const steps = Math.max(1, Math.ceil(d / 2));
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    if (!walkable(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, shrink)) return false;
+  }
+  return true;
+}
+
+const SQRT2 = Math.SQRT2;
+const NEIGHBORS: [number, number, number][] = [
+  [1, 0, 1],
+  [-1, 0, 1],
+  [0, 1, 1],
+  [0, -1, 1],
+  [1, 1, SQRT2],
+  [1, -1, SQRT2],
+  [-1, 1, SQRT2],
+  [-1, -1, SQRT2],
+];
+
+/**
+ * 타일 단위 A* 길찾기 (8방향). 대각선은 양옆 두 칸이 모두 열려 있을 때만 가서
+ * 모서리를 비집고 지나가지 않아요. 도착 불가면 null.
+ */
 export function findPath(sx: number, sy: number, gx: number, gy: number): [number, number][] | null {
   if (tileBlocked(gx, gy)) return null;
   const key = (x: number, y: number) => y * COLS + x;
-  const open: { x: number; y: number; g: number; f: number }[] = [{ x: sx, y: sy, g: 0, f: Math.abs(gx - sx) + Math.abs(gy - sy) }];
+  const h = (x: number, y: number) => {
+    const dx = Math.abs(gx - x);
+    const dy = Math.abs(gy - y);
+    return Math.max(dx, dy) + (SQRT2 - 1) * Math.min(dx, dy);
+  };
+  const open: { x: number; y: number; g: number; f: number }[] = [{ x: sx, y: sy, g: 0, f: h(sx, sy) }];
   const came = new Map<number, number>();
   const gScore = new Map<number, number>([[key(sx, sy), 0]]);
   const closed = new Set<number>();
@@ -164,23 +198,42 @@ export function findPath(sx: number, sy: number, gx: number, gy: number): [numbe
     }
     if (closed.has(ck)) continue;
     closed.add(ck);
-    for (const [dx, dy] of [
-      [1, 0],
-      [-1, 0],
-      [0, 1],
-      [0, -1],
-    ]) {
+    for (const [dx, dy, cost] of NEIGHBORS) {
       const nx = cur.x + dx;
       const ny = cur.y + dy;
       if (tileBlocked(nx, ny)) continue;
+      if (dx && dy && (tileBlocked(cur.x + dx, cur.y) || tileBlocked(cur.x, cur.y + dy))) continue; // 모서리 자르기 금지
       const nk = key(nx, ny);
-      const g = cur.g + 1;
+      const g = cur.g + cost;
       if (g < (gScore.get(nk) ?? Infinity)) {
         gScore.set(nk, g);
         came.set(nk, ck);
-        open.push({ x: nx, y: ny, g, f: g + Math.abs(gx - nx) + Math.abs(gy - ny) });
+        open.push({ x: nx, y: ny, g, f: g + h(nx, ny) });
       }
     }
   }
   return null;
+}
+
+/**
+ * 현재 위치(px)에서 목표 타일 가운데까지 걸어갈 경유점(px).
+ * 8방향 A* 결과를 line-of-sight로 다듬어서(발 상자가 쓸고 지나가도 안 막히는 가장 먼 점으로 바로 가기)
+ * 지그재그 없이 자연스럽게 가요. 마지막 점은 항상 목표 타일 가운데예요.
+ */
+export function planPath(px: number, py: number, gx: number, gy: number): [number, number][] | null {
+  const tiles = findPath(Math.floor(px / TILE), Math.floor(py / TILE), gx, gy);
+  if (!tiles) return null;
+  const pts = tiles.map(([x, y]) => [x * TILE + TILE / 2, y * TILE + TILE / 2] as [number, number]);
+  const out: [number, number][] = [];
+  let ax = px;
+  let ay = py;
+  let i = 0;
+  while (i < pts.length) {
+    let j = pts.length - 1;
+    while (j > i && !segmentWalkable(ax, ay, pts[j][0], pts[j][1])) j--;
+    out.push(pts[j]);
+    [ax, ay] = pts[j];
+    i = j + 1;
+  }
+  return out;
 }
