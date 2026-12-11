@@ -1,0 +1,65 @@
+import type { AvatarConfig } from "./avatar";
+
+export type Status = "focus" | "away" | "chat";
+export const STATUSES: readonly Status[] = ["focus", "away", "chat"];
+export const STATUS_LABEL: Record<Status, string> = { focus: "집중 중", away: "자리 비움", chat: "수다 가능" };
+
+export type Emote = "wave" | "heart" | "clap" | "coffee";
+export const EMOTES: readonly Emote[] = ["wave", "heart", "clap", "coffee"];
+export const EMOTE_LABEL: Record<Emote, string> = { wave: "손 흔들기", heart: "하트", clap: "박수", coffee: "커피" };
+
+export type Dir = "down" | "up" | "left" | "right";
+export const DIRS: readonly Dir[] = ["down", "up", "left", "right"];
+
+export const ROOM_CAP = 30;
+export const CHAT_MAX_LEN = 200;
+export const CHAT_HISTORY = 100;
+export const MOVE_MIN_INTERVAL_MS = 80; // 초당 약 10~12회
+export const CHAT_RATE = { count: 5, windowMs: 5000 };
+
+export interface UserState {
+  id: string;
+  name: string;
+  avatar: AvatarConfig;
+  x: number;
+  y: number;
+  dir: Dir;
+  moving: boolean;
+  status: Status;
+}
+
+export interface ChatMessage {
+  id: string;
+  userId: string;
+  name: string;
+  text: string;
+  ts: number;
+}
+
+// 클라이언트 → 서버
+export type ClientMsg =
+  | { t: "join"; name: string; avatar: AvatarConfig }
+  | { t: "move"; x: number; y: number; dir: Dir; moving: boolean }
+  | { t: "chat"; text: string }
+  | { t: "status"; status: Status }
+  | { t: "emote"; emote: Emote }
+  | { t: "leave" };
+
+// 서버 → 클라이언트
+export type ServerMsg =
+  | { t: "welcome"; you: string; users: UserState[]; chat: ChatMessage[] }
+  | { t: "joined"; user: UserState }
+  | { t: "moved"; id: string; x: number; y: number; dir: Dir; moving: boolean }
+  | { t: "chat"; msg: ChatMessage }
+  | { t: "status"; id: string; status: Status }
+  | { t: "emote"; id: string; emote: Emote }
+  | { t: "left"; id: string }
+  | { t: "error"; code: "full" | "bad_join" | "rate_limited" | "bad_message"; message: string };
+
+/** 채팅 정리: 제어문자 제거, 공백 정리, 길이 제한. 비면 null. */
+export function cleanChat(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const text = raw.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").replace(/\s+/g, " ").trim();
+  if (!text) return null;
+  return [...text].slice(0, CHAT_MAX_LEN).join("");
+}
