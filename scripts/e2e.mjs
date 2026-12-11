@@ -1253,6 +1253,227 @@ if (FULL) {
   await BA.browserContext().close();
 }
 
+
+// ---------- 모바일: 반응형 레이아웃 · 가상 조이스틱 · 전체화면 (PR 3) ----------
+if (FULL) {
+  console.log("--- 모바일 ---");
+  const MSHOTS = SHOTS;
+  const roomM = `mobile-${Date.now().toString(36)}`;
+  const enterM = async (p, name, extra = "") => {
+    await p.goto(`${BASE}?room=${roomM}${extra}`, { waitUntil: "networkidle0" });
+    await p.type("#guest-name", name);
+    await p.click(".guest-form button[type=submit]");
+    await p.waitForSelector(".preset-grid");
+    await p.click(".preset");
+    await p.click('[data-testid="save-avatar"]');
+    await waitFor(() => me(p), 15000);
+  };
+  const PORTRAIT = { width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+  const LANDSCAPE = { width: 844, height: 390, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+  const rectOf = (p, sel) => p.$eval(sel, (e) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return { x: r.x, y: r.y, w: r.width, h: r.height, r: r.right, b: r.bottom, vis: cs.visibility, disp: cs.display }; });
+  const noHScroll = (p) => p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1 && document.body.scrollWidth <= window.innerWidth + 1);
+
+  // 데스크톱(마우스) 대조: 조이스틱·패널 버튼 없음, 오른쪽 패널이 그대로
+  const D = await newPage("D");
+  await enterM(D, "데스크톱");
+  ok(!(await D.$('[data-testid="joystick"]')), "데스크톱(터치 없음)에서는 조이스틱을 만들지 않음");
+  ok((await rectOf(D, '[data-testid="sheet-toggle"]')).disp === "none", "데스크톱에서는 패널 열기 버튼이 안 보임");
+  const dSide = await rectOf(D, '[data-testid="side-panel"]');
+  const dMap = await rectOf(D, ".map");
+  ok(dSide.vis === "visible" && dSide.x >= dMap.r - 1 && dSide.r <= 1280 + 1, `데스크톱: 오른쪽 패널이 맵 옆에 그대로 (패널 x=${Math.round(dSide.x)}, 맵 오른쪽=${Math.round(dMap.r)})`);
+  ok(await noHScroll(D), "데스크톱: 가로 스크롤 없음");
+
+  // 매니페스트·메타(CSP·보안 헤더는 그대로)
+  const manifest = await (await fetch(new URL("/manifest.webmanifest", "http://127.0.0.1:8787"))).json().catch(() => null);
+  ok(manifest && manifest.display === "standalone" && manifest.icons?.length >= 3, `manifest: display=${manifest?.display}, 아이콘 ${manifest?.icons?.length}개`);
+  const iconRes = await Promise.all((manifest?.icons ?? []).map((i) => fetch(new URL(i.src, "http://127.0.0.1:8787"))));
+  ok(iconRes.length > 0 && iconRes.every((r) => r.ok && (r.headers.get("content-type") ?? "").includes("image/png")), "manifest 아이콘이 모두 PNG로 열림");
+  const mHdr = await new Promise((resolve, reject) => { const req = http.request(new URL("/", "http://127.0.0.1:8787"), { method: "HEAD" }, (res) => { res.resume(); resolve(res.headers); }); req.on("error", reject); req.end(); });
+  ok(!!mHdr["content-security-policy-report-only"] && !mHdr["content-security-policy"] && mHdr["x-content-type-options"] === "nosniff" && !!mHdr["strict-transport-security"], "CSP Report-Only·기존 보안 헤더 유지");
+  const meta = await D.evaluate(() => ({ vp: document.querySelector('meta[name="viewport"]')?.content, man: document.querySelector('link[rel="manifest"]')?.getAttribute("href"), apple: !!document.querySelector('link[rel="apple-touch-icon"]') }));
+  ok(/viewport-fit=cover/.test(meta.vp) && !/user-scalable=no|maximum-scale/.test(meta.vp) && meta.man === "/manifest.webmanifest" && meta.apple, `viewport meta(cover, 확대 허용)·manifest·apple-touch-icon (${meta.vp})`);
+
+  // 세로 폰
+  const M = await newPage("M");
+  await M.setViewport(PORTRAIT);
+  await enterM(M, "모바일");
+  const mid = await me(M);
+  await sleep(800);
+  ok(!!(await M.$('[data-testid="joystick"]')), "터치 기기에서는 조이스틱이 보임");
+  const pMap = await rectOf(M, ".map");
+  const pJoy = await rectOf(M, '[data-testid="joystick"]');
+  const pSide = await rectOf(M, '[data-testid="side-panel"]');
+  ok(await noHScroll(M), "세로: 가로 스크롤 없음");
+  ok(pMap.x >= 0 && pMap.r <= 390 && pMap.w >= 390 * 0.9 && pMap.b <= 844, `세로: 맵이 화면 폭에 맞고 안 잘림 (맵 ${Math.round(pMap.w)}x${Math.round(pMap.h)})`);
+  ok(pJoy.x >= 0 && pJoy.r <= 390 && pJoy.b <= 844 && pJoy.y > pMap.b - 1, `세로: 조이스틱이 맵 아래 빈 공간에 있음 (조이스틱 y=${Math.round(pJoy.y)}, 맵 아래=${Math.round(pMap.b)})`);
+  ok(pSide.vis === "hidden", "세로: 접속자·대화 패널은 접혀 있음");
+  const cv = await M.$eval(".office-canvas", (c) => ({ cw: c.getBoundingClientRect().width, ch: c.getBoundingClientRect().height, iw: c.width, ih: c.height }));
+  ok(Math.abs(cv.cw / cv.ch - 1072 / 692) < 0.02 && cv.iw >= cv.cw * 0.9, `세로: 캔버스 비율 유지(${(cv.cw / cv.ch).toFixed(3)}) · 내부 해상도 ${cv.iw}px >= 표시 ${Math.round(cv.cw)}px`);
+  await M.screenshot({ path: `${MSHOTS}/1-mobile-portrait.png` });
+
+  // 패널 시트: 다른 사람 채팅이 오면 알림 점 → 열면 대화가 보임
+  await D.type('[data-testid="chat-input"]', "안녕 모바일");
+  await D.keyboard.press("Enter");
+  ok(await waitFor(() => M.$('[data-testid="sheet-unread"]').then(Boolean), 4000, 50), "시트가 닫혀 있을 때 새 대화 알림 점");
+  await M.tap('[data-testid="sheet-toggle"]');
+  await sleep(400);
+  const sOpen = await rectOf(M, '[data-testid="side-panel"]');
+  ok(sOpen.vis === "visible" && sOpen.r <= 390 + 1 && sOpen.b <= 844 + 1 && sOpen.y > 60 && sOpen.h < 844 * 0.8, `세로: 패널이 아래에서 시트로 열림 (y=${Math.round(sOpen.y)}, h=${Math.round(sOpen.h)})`);
+  ok((await M.$eval('[data-testid="chat-log"]', (e) => e.innerText)).includes("안녕 모바일"), "시트 안에서 대화가 보임");
+  ok(!(await M.$('[data-testid="sheet-unread"]')), "열면 알림 점이 사라짐");
+  const sMetrics = await M.evaluate(() => ({ fs: parseFloat(getComputedStyle(document.querySelector('[data-testid="chat-input"]')).fontSize) }));
+  ok(sMetrics.fs >= 16, `입력창 글자 ${sMetrics.fs}px (iOS 자동 확대 방지 16px 이상)`);
+  await M.screenshot({ path: `${MSHOTS}/2-mobile-portrait-panel.png` });
+  await M.tap('[data-testid="sheet-close"]');
+  await sleep(400);
+  ok((await rectOf(M, '[data-testid="side-panel"]')).vis === "hidden", "닫기 버튼으로 시트가 접힘");
+
+  // 조이스틱 이동: 서버 검증 경로 그대로(다른 사람 화면에도 같은 위치, 교정 없음)
+  const joyCenter = async () => { const r = await rectOf(M, '[data-testid="joystick"]'); return { x: r.x + r.w / 2, y: r.y + r.h / 2 }; };
+  const corr0 = await M.evaluate(() => window.__office.scene.corrections);
+  const p0 = await posOf(M, mid);
+  const jc = await joyCenter();
+  const touch = await M.touchscreen.touchStart(jc.x, jc.y);
+  await touch.move(jc.x + 40, jc.y); // 화면 오른쪽 → 바닥 (+x, -y)
+  await sleep(150);
+  ok((await M.$eval('[data-testid="joystick"]', (e) => e.dataset.dir)) === "1,0", "조이스틱 오른쪽 → 8방향 (1,0)");
+  await M.screenshot({ path: `${MSHOTS}/3-mobile-joystick.png` });
+  await sleep(1000);
+  const p1 = await posOf(M, mid);
+  ok(p1.x - p0.x > 25 && p0.y - p1.y > 25, `조이스틱으로 연속 이동 (dx=${Math.round(p1.x - p0.x)}, dy=${Math.round(p1.y - p0.y)})`);
+  // 8방향 스냅: 대각선·위·아래·왼쪽, 데드존
+  const dirs = [];
+  for (const [dx, dy] of [[30, 30], [0, 40], [-30, 30], [-40, 0], [-30, -30], [0, -40], [30, -30], [4, 3]]) {
+    await touch.move(jc.x + dx, jc.y + dy);
+    await sleep(60);
+    dirs.push(await M.$eval('[data-testid="joystick"]', (e) => e.dataset.dir));
+  }
+  ok(dirs.join("|") === "1,1|0,1|-1,1|-1,0|-1,-1|0,-1|1,-1|0,0", `8방향 스냅 + 데드존 (${dirs.join(" ")})`);
+  await touch.move(jc.x - 40, jc.y); // 왼쪽으로 돌아오기
+  await sleep(1000);
+  await touch.end();
+  await sleep(300);
+  ok((await M.$eval('[data-testid="joystick"]', (e) => e.dataset.dir)) === "0,0", "손을 떼면 멈춤(0,0)");
+  const p2 = await posOf(M, mid);
+  await sleep(500);
+  const p3 = await posOf(M, mid);
+  ok(Math.hypot(p3.x - p2.x, p3.y - p2.y) < 1, "손을 떼면 실제로 멈춤");
+  ok(await waitFor(async () => { const o = await posOf(D, mid); return Math.hypot(o.x - p3.x, o.y - p3.y) < 6; }, 4000, 100), "다른 사람 화면에도 같은 위치로 보임(서버 통과)");
+  ok((await M.evaluate(() => window.__office.scene.corrections)) === corr0, "조이스틱 이동에서 서버 교정(correct) 없음");
+
+  // 키보드·탭(클릭) 이동과 공존
+  const k0 = await posOf(M, mid);
+  await M.keyboard.down("s");
+  await sleep(500);
+  await M.keyboard.up("s");
+  const k1 = await posOf(M, mid);
+  ok(Math.hypot(k1.x - k0.x, k1.y - k0.y) > 15, "터치 화면에서도 키보드 이동 그대로");
+  const tgt = await M.evaluate((x, y) => { const c = window.__office.scene.floorToCanvas(x, y); const r = document.querySelector(".office-canvas").getBoundingClientRect(); return { x: r.x + c.x * r.width, y: r.y + c.y * r.height }; }, p3.x, p3.y); // 조이스틱으로 서 있던(=걸을 수 있는) 자리로 되돌아가기
+  await M.touchscreen.tap(tgt.x, tgt.y);
+  ok(await waitFor(async () => { const q = await posOf(M, mid); return Math.hypot(q.x - p3.x, q.y - p3.y) < 20; }, 4000, 100), "탭(길찾기) 이동 그대로");
+
+  // 가로 폰: 회전 후 레이아웃·캔버스 크기·탭 좌표
+  await M.setViewport(LANDSCAPE);
+  await sleep(1200);
+  const lMap = await rectOf(M, ".map");
+  const lJoy = await rectOf(M, '[data-testid="joystick"]');
+  const lTog = await rectOf(M, '[data-testid="sheet-toggle"]');
+  ok(await noHScroll(M), "가로: 가로 스크롤 없음");
+  ok(lMap.y >= 0 && lMap.b <= 390 && lMap.x >= 0 && lMap.r <= 844 && lMap.h >= 390 * 0.7, `가로: 맵이 낮은 화면 높이에 맞고 안 잘림 (맵 ${Math.round(lMap.w)}x${Math.round(lMap.h)}, 아래=${Math.round(lMap.b)})`);
+  ok(lJoy.b <= 390 && lJoy.x >= 0 && lTog.r <= 844 && lTog.b <= 390 && lJoy.r < lTog.x, "가로: 조이스틱(왼쪽 아래)·패널 버튼(오른쪽 아래)이 화면 안에 있음");
+  ok((await rectOf(M, '[data-testid="side-panel"]')).vis === "hidden", "가로: 패널은 접혀 있음");
+  const cv2 = await M.$eval(".office-canvas", (c) => ({ cw: c.getBoundingClientRect().width, iw: c.width, res: window.__office.scene.app.renderer.resolution }));
+  ok(cv2.iw >= cv2.cw * 0.9 && cv2.iw <= cv2.cw * 2.3, `가로: 회전 뒤 캔버스 내부 해상도가 표시 크기에 맞음 (표시 ${Math.round(cv2.cw)}px, 내부 ${cv2.iw}px, 배율 ${cv2.res.toFixed(2)})`);
+  const tgt2 = await M.evaluate((x, y) => { const c = window.__office.scene.floorToCanvas(x, y); const r = document.querySelector(".office-canvas").getBoundingClientRect(); return { x: r.x + c.x * r.width, y: r.y + c.y * r.height }; }, k1.x, k1.y); // 방금 걸었던(=비어 있는) 자리로 되돌아가기
+  await M.touchscreen.tap(tgt2.x, tgt2.y);
+  ok(await waitFor(async () => { const q = await posOf(M, mid); return Math.hypot(q.x - k1.x, q.y - k1.y) < 20; }, 4000, 100), "가로: 회전 뒤에도 탭한 타일로 정확히 걸어감(좌표 매핑 정확)");
+  await M.screenshot({ path: `${MSHOTS}/4-mobile-landscape.png` });
+  await M.tap('[data-testid="sheet-toggle"]');
+  await sleep(400);
+  const lOpen = await rectOf(M, '[data-testid="side-panel"]');
+  ok(lOpen.vis === "visible" && lOpen.r <= 844 + 1 && lOpen.x > 844 * 0.4 && lOpen.y <= 1 && lOpen.b >= 389, `가로: 패널이 오른쪽에서 시트로 열림 (x=${Math.round(lOpen.x)}, w=${Math.round(lOpen.w)})`);
+  await M.screenshot({ path: `${MSHOTS}/5-mobile-landscape-panel.png` });
+  await M.touchscreen.tap(30, 200);
+  await sleep(400);
+  ok((await rectOf(M, '[data-testid="side-panel"]')).vis === "hidden", "가로: 시트 바깥(배경)을 누르면 접힘");
+  const lJ = await joyCenter();
+  const t2 = await M.touchscreen.touchStart(lJ.x, lJ.y);
+  await t2.move(lJ.x, lJ.y + 38);
+  await sleep(150);
+  ok((await M.$eval('[data-testid="joystick"]', (e) => e.dataset.dir)) === "0,1", "가로: 조이스틱 동작(아래 → 0,1)");
+  await t2.end();
+
+  // 전체화면: ① 진짜 API ② API 없음(iOS처럼) ③ 요청이 거절됨
+  const fsState = (p) => p.$eval('[data-testid="office-root"]', (e) => e.dataset.fs);
+  const F1 = await newPage("F1");
+  await enterM(F1, "전체화면1");
+  const real = await F1.evaluate(() => ({ en: document.fullscreenEnabled, fn: typeof document.documentElement.requestFullscreen }));
+  ok((await F1.$eval('[data-testid="fs-toggle"]', (b) => b.getAttribute("aria-pressed"))) === "false", "전체화면 버튼: 처음엔 꺼짐(aria-pressed=false)");
+  await F1.click('[data-testid="fs-toggle"]');
+  ok(await waitFor(async () => (await fsState(F1)) !== "off", 4000, 50), `전체화면 버튼 → 진입 (${await fsState(F1)}; Fullscreen API 지원=${real.en})`);
+  const mode1 = await fsState(F1);
+  if (mode1 === "real") {
+    ok(await F1.evaluate(() => document.fullscreenElement?.getAttribute("data-testid") === "office-root"), "진짜 Fullscreen API: 앱 컨테이너가 전체화면 요소");
+    await F1.evaluate(() => document.exitFullscreen()); // Esc와 같은 브라우저 쪽 해제
+    ok(await waitFor(async () => (await fsState(F1)) === "off", 3000, 50), "브라우저가 전체화면을 풀면(Esc 등) 버튼 상태도 따라감(fullscreenchange)");
+  } else {
+    console.log("note: 이 헤드리스 Chrome에서는 진짜 Fullscreen API가 거절돼 대체 모드로 동작");
+    await F1.click('[data-testid="fs-toggle"]');
+    ok(await waitFor(async () => (await fsState(F1)) === "off", 3000, 50), "버튼으로 해제");
+  }
+  await F1.click('[data-testid="fs-toggle"]');
+  await waitFor(async () => (await fsState(F1)) !== "off", 4000, 50);
+  await F1.click('[data-testid="fs-toggle"]');
+  ok(await waitFor(async () => (await fsState(F1)) === "off", 4000, 50), "버튼 다시 눌러 해제");
+
+  // ② Fullscreen API 없음(iOS 아이폰 Safari와 같은 상황) → 가짜 전체화면 + 홈 화면 추가 안내
+  const F2 = await newPage("F2");
+  await F2.setViewport(PORTRAIT);
+  await F2.evaluateOnNewDocument(() => {
+    Object.defineProperty(document, "fullscreenEnabled", { value: false });
+    Object.defineProperty(document, "webkitFullscreenEnabled", { value: false });
+    Element.prototype.requestFullscreen = undefined;
+  });
+  await enterM(F2, "가짜전체");
+  ok(!!(await F2.$('[data-testid="a2hs-tip"]')), "Fullscreen API가 없으면 '홈 화면에 추가' 안내를 보여 줌(터치 기기)");
+  await F2.screenshot({ path: `${MSHOTS}/6-mobile-a2hs-tip.png` });
+  await F2.click('[data-testid="fs-toggle"]');
+  ok(await waitFor(async () => (await fsState(F2)) === "fake", 3000, 50), "API가 없으면 가짜 전체화면으로 대체");
+  const fk = await F2.$eval('[data-testid="office-root"]', (e) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return { x: r.x, y: r.y, w: r.width, h: r.height, pos: cs.position, z: cs.zIndex, iw: innerWidth, ih: innerHeight }; });
+  ok(fk.pos === "fixed" && fk.x === 0 && fk.y === 0 && Math.abs(fk.w - fk.iw) < 1 && Math.abs(fk.h - fk.ih) < 1, `가짜 전체화면: 고정 위치로 화면(${fk.iw}x${fk.ih})을 가득 채움 (${Math.round(fk.w)}x${Math.round(fk.h)})`);
+  ok((await F2.$eval('[data-testid="fs-toggle"]', (b) => b.getAttribute("aria-pressed"))) === "true", "가짜 전체화면: 버튼이 켜진 상태로 표시");
+  await F2.screenshot({ path: `${MSHOTS}/7-mobile-fullscreen-fake.png` });
+  await F2.keyboard.press("Escape");
+  ok(await waitFor(async () => (await fsState(F2)) === "off", 3000, 50), "Esc로 가짜 전체화면 해제");
+  await F2.click('[data-testid="fs-toggle"]');
+  await F2.click('[data-testid="fs-toggle"]');
+  ok((await fsState(F2)) === "off", "버튼으로도 해제");
+  await F2.click('[data-testid="a2hs-tip"] button');
+  ok(!(await F2.$('[data-testid="a2hs-tip"]')), "안내를 닫을 수 있음");
+
+  // ③ API는 있는데 요청이 거절됨 → 대체 동작
+  const F3 = await newPage("F3");
+  await F3.evaluateOnNewDocument(() => {
+    Object.defineProperty(document, "fullscreenEnabled", { value: true });
+    Element.prototype.requestFullscreen = () => Promise.reject(new TypeError("denied"));
+  });
+  await enterM(F3, "거절됨");
+  await F3.click('[data-testid="fs-toggle"]');
+  ok(await waitFor(async () => (await fsState(F3)) === "fake", 3000, 50), "전체화면 요청이 거절되면 가짜 전체화면으로 대체");
+
+  // 창 크기가 크게 바뀌면 그리는 해상도도 따라감(ResizeObserver)
+  await D.setViewport({ width: 1500, height: 820, deviceScaleFactor: 2 });
+  await sleep(800);
+  const rs1 = await D.evaluate(() => ({ res: window.__office.scene.app.renderer.resolution, w: document.querySelector(".office-canvas").getBoundingClientRect().width }));
+  await D.setViewport({ width: 700, height: 820, deviceScaleFactor: 2 });
+  await sleep(800);
+  const rs2 = await D.evaluate(() => ({ res: window.__office.scene.app.renderer.resolution, w: document.querySelector(".office-canvas").getBoundingClientRect().width, iw: document.querySelector(".office-canvas").width }));
+  ok(rs1.res > 1.4 && rs2.w < rs1.w * 0.85 && rs2.res < rs1.res && Math.abs(rs2.iw - 1072 * rs2.res) < 2, `창이 좁아지면 렌더 해상도도 맞춤 (${Math.round(rs1.w)}px 배율 ${rs1.res.toFixed(2)} → ${Math.round(rs2.w)}px 배율 ${rs2.res.toFixed(2)})`);
+  await D.screenshot({ path: `${MSHOTS}/8-narrow-desktop-window.png` });
+
+  for (const pg of [D, M, F1, F2, F3]) await pg.browserContext().close();
+}
+
 const real = errors.filter((e) => !/favicon/.test(e));
 ok(real.length === 0, `콘솔 에러 없음 ${real.length ? JSON.stringify(real.slice(0, 5)) : ""}`);
 await browser.close();
