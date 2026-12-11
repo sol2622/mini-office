@@ -1,0 +1,254 @@
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { OfficeScene } from "../game/OfficeScene";
+import { OfficeConnection } from "../game/net";
+import { CHAT_MAX_LEN, EMOTES, EMOTE_LABEL, STATUSES, STATUS_LABEL, type ChatMessage, type Emote, type ServerMsg, type Status, type UserState } from "../shared/protocol";
+import { AvatarPreview } from "./AvatarPreview";
+import type { GuestProfile } from "../storage";
+
+const EMOTE_ICON: Record<Emote, string> = { wave: "👋", heart: "❤️", clap: "👏", coffee: "☕" };
+
+function roomFromUrl() {
+  const r = new URLSearchParams(location.search).get("room") ?? "main";
+  return /^[a-z0-9-]{1,32}$/.test(r) ? r : "main";
+}
+
+export function Office({ profile, onEdit, onLogout }: { profile: GuestProfile; onEdit: () => void; onLogout: () => void }) {
+  const host = useRef<HTMLDivElement>(null);
+  const sceneRef = useRef<OfficeScene | null>(null);
+  const connRef = useRef<OfficeConnection | null>(null);
+  const meRef = useRef<string | null>(null);
+  const [me, setMe] = useState<string | null>(null);
+  const [users, setUsers] = useState<Record<string, UserState>>({});
+  const [chat, setChat] = useState<ChatMessage[]>([]);
+  const [conn, setConn] = useState<"connecting" | "open" | "closed">("connecting");
+  const [toast, setToast] = useState<string | null>(null);
+  const [fatal, setFatal] = useState<string | null>(null);
+  const [text, setText] = useState("");
+  const logRef = useRef<HTMLOListElement>(null);
+  const room = useMemo(roomFromUrl, []);
+
+  const toastTimer = useRef<number | undefined>(undefined);
+  const usersRef = useRef<Record<string, UserState>>({});
+  const flash = (msg: string) => {
+    setToast(msg);
+    window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), 2500);
+  };
+
+  useEffect(() => {
+    const scene = new OfficeScene({
+      onMove: (x, y, dir, moving) => connRef.current?.send({ t: "move", x, y, dir, moving }),
+      onSeat: (kind) => setMyStatus(kind === "focus" ? "focus" : "chat", true),
+      onInteract: () => {
+        connRef.current?.send({ t: "emote", emote: "coffee" });
+        flash("☕ 커피 한 잔 내렸어요! 오늘도 화이팅");
+      },
+    });
+    sceneRef.current = scene;
+    const ready = scene.init(host.current!);
+
+    const onMsg = (m: ServerMsg) => {
+      switch (m.t) {
+        case "welcome": {
+          // 재접속이면 기존 사람들을 지우고 새로 그려요.
+          for (const id of Object.keys(usersRef.current)) scene.removeUser(id);
+          meRef.current = m.you;
+          setMe(m.you);
+          const map: Record<string, UserState> = {};
+          for (const u of m.users) {
+            map[u.id] = u;
+            scene.upsertUser(u);
+          }
+          scene.setMe(m.you);
+          usersRef.current = map;
+          setUsers(map);
+          setChat(m.chat);
+          break;
+        }
+        case "joined":
+          scene.upsertUser(m.user);
+          updateUsers((u) => ({ ...u, [m.user.id]: m.user }));
+          break;
+        case "moved":
+          scene.setRemoteTarget(m.id, m.x, m.y, m.dir, m.moving);
+          break;
+        case "chat":
+          scene.showBubble(m.msg.userId, m.msg.text);
+          setChat((c) => [...c.slice(-99), m.msg]);
+          break;
+        case "status":
+          scene.setStatus(m.id, m.status);
+          updateUsers((u) => (u[m.id] ? { ...u, [m.id]: { ...u[m.id], status: m.status } } : u));
+          break;
+        case "emote":
+          scene.showEmote(m.id, m.emote);
+          break;
+        case "left":
+          scene.removeUser(m.id);
+          updateUsers((u) => {
+            const n = { ...u };
+            delete n[m.id];
+            return n;
+          });
+          break;
+        case "error":
+          if (m.code === "full" || m.code === "bad_join") setFatal(m.message);
+          else flash(m.message);
+          break;
+      }
+    };
+
+    let connection: OfficeConnection | null = null;
+    ready.then(() => {
+      if (sceneRef.current !== scene) return;
+      connection = new OfficeConnection(room, () => ({ t: "join", name: profile.name, avatar: profile.avatar }), onMsg, setConn);
+      connRef.current = connection;
+      connection.connect();
+    });
+    // 테스트·디버그용 훅
+    (window as unknown as { __office?: unknown }).__office = {
+      scene,
+      me: () => meRef.current,
+      pos: (id?: string) => scene.getPosition(id ?? meRef.current ?? ""),
+    };
+
+    return () => {
+      connection?.close();
+      connRef.current = null;
+      sceneRef.current = null;
+      scene.destroy();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [room, profile]);
+
+  const updateUsers = (fn: (u: Record<string, UserState>) => Record<string, UserState>) => {
+    usersRef.current = fn(usersRef.current);
+    setUsers(usersRef.current);
+  };
+
+  function setMyStatus(s: Status, auto = false) {
+    const id = meRef.current;
+    if (!id) return;
+    if (usersRef.current[id]?.status === s) return;
+    connRef.current?.send({ t: "status", status: s });
+    if (auto) flash(s === "focus" ? "💻 책상에 앉았어요 · 집중 중" : "🛋️ 소파에 앉았어요 · 수다 가능");
+  }
+
+  const sendChat = (e: FormEvent) => {
+    e.preventDefault();
+    const t = text.trim();
+    if (!t) return;
+    connRef.current?.send({ t: "chat", text: t.slice(0, CHAT_MAX_LEN) });
+    setText("");
+  };
+
+  useEffect(() => {
+    logRef.current?.scrollTo({ top: logRef.current.scrollHeight });
+  }, [chat]);
+
+  const list = Object.values(users).sort((a, b) => (a.id === me ? -1 : b.id === me ? 1 : a.name.localeCompare(b.name, "ko")));
+  const myStatus = me ? users[me]?.status : undefined;
+
+  return (
+    <main className="office">
+      <header className="office-head">
+        <div className="logo small">
+          <span className="logo-dot" />
+          미니오피스
+        </div>
+        <span className="room">#{room}</span>
+        <span className={`conn ${conn}`}>{conn === "open" ? "연결됨" : conn === "connecting" ? "연결 중…" : "다시 연결 중…"}</span>
+        <div className="spacer" />
+        <div className="me-chip">
+          <AvatarPreview avatar={profile.avatar} scale={1} walk={false} />
+          <span>{profile.name}</span>
+        </div>
+        <button className="btn btn-ghost" onClick={onEdit} data-testid="edit-avatar">
+          미니미 꾸미기
+        </button>
+        <button className="btn btn-ghost" onClick={onLogout}>
+          나가기
+        </button>
+      </header>
+
+      <div className="office-body">
+        <section className="map-wrap">
+          <div className="map" ref={host} />
+          <p className="hint">방향키 / WASD로 이동 · 바닥을 클릭하면 걸어가요 · 책상 의자에 앉으면 집중 중, 소파는 수다 가능 · 커피머신을 눌러 보세요</p>
+          {toast && (
+            <div className="toast" role="status">
+              {toast}
+            </div>
+          )}
+          {fatal && (
+            <div className="fatal" role="alert">
+              {fatal}
+            </div>
+          )}
+        </section>
+
+        <aside className="side">
+          <section className="card panel">
+            <h2>
+              접속자 <span className="count">{list.length}</span>
+            </h2>
+            <ul className="users" data-testid="user-list">
+              {list.map((u) => (
+                <li key={u.id}>
+                  <AvatarPreview avatar={u.avatar} scale={1} walk={false} />
+                  <span className="uname">
+                    {u.name}
+                    {u.id === me && <em> (나)</em>}
+                  </span>
+                  <span className={`status ${u.status}`}>{STATUS_LABEL[u.status]}</span>
+                </li>
+              ))}
+            </ul>
+            <div className="status-picker" role="radiogroup" aria-label="내 상태">
+              {STATUSES.map((s) => (
+                <button key={s} role="radio" aria-checked={myStatus === s} className={myStatus === s ? `chip on ${s}` : "chip"} onClick={() => setMyStatus(s)}>
+                  {STATUS_LABEL[s]}
+                </button>
+              ))}
+            </div>
+            <div className="emotes">
+              {EMOTES.filter((e) => e !== "coffee").map((e) => (
+                <button key={e} className="emote-btn" data-emote={e} onClick={() => connRef.current?.send({ t: "emote", emote: e })} title={EMOTE_LABEL[e]}>
+                  <span aria-hidden>{EMOTE_ICON[e]}</span> {EMOTE_LABEL[e]}
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <section className="card panel chat">
+            <h2>대화</h2>
+            <ol className="log" ref={logRef} data-testid="chat-log">
+              {chat.length === 0 && <li className="empty">아직 대화가 없어요. 먼저 인사해 보세요!</li>}
+              {chat.map((c) => (
+                <li key={c.id} className={c.userId === me ? "mine" : ""}>
+                  <b>{c.name}</b>
+                  <span>{c.text}</span>
+                  <time>{new Date(c.ts).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })}</time>
+                </li>
+              ))}
+            </ol>
+            <form onSubmit={sendChat} className="chat-form">
+              <input
+                className="input"
+                value={text}
+                maxLength={CHAT_MAX_LEN}
+                onChange={(e) => setText(e.target.value)}
+                placeholder="메시지 입력 후 Enter (말풍선으로 떠요)"
+                aria-label="채팅 메시지"
+                data-testid="chat-input"
+              />
+              <button className="btn btn-primary" type="submit">
+                보내기
+              </button>
+            </form>
+          </section>
+        </aside>
+      </div>
+    </main>
+  );
+}
