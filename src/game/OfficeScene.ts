@@ -1,11 +1,13 @@
-// PixiJS로 오피스 맵과 미니미를 그리고, 내 이동(키보드/클릭)과 다른 사람 보간을 처리해요.
+// PixiJS로 아이소메트릭 오피스 맵과 미니미를 그리고, 내 이동(키보드/클릭)과 다른 사람 보간을 처리해요.
+// 위치·충돌·길찾기·서버 검증은 모두 바닥 좌표(타일 x 32px)로 하고, 그릴 때만 iso.ts로 화면에 투영해요.
 import { Application, Container, Graphics, Rectangle, Sprite, Text, Texture, type FederatedPointerEvent } from "pixi.js";
 import type { AvatarConfig } from "../shared/avatar";
-import { FURNITURE, TILE, WORLD_H, WORLD_W, findPath, seatAt, tileBlocked, walkable, type Furniture } from "../shared/map";
+import { FURNITURE, TILE, findPath, seatAt, tileBlocked, walkable, type Furniture } from "../shared/map";
 import type { Dir, Emote, Status, UserState } from "../shared/protocol";
 import { DIR_ROWS, FRAME_H, FRAME_W, WALK_CYCLE, buildAvatarSheet } from "../avatar/draw";
 import { FURNITURE_ART } from "../assets/manifest";
-import { drawBackground, drawFurniture } from "./art";
+import { ART_RES, drawBackground, drawFurniture } from "./art";
+import { VIEW_H, VIEW_W, depthOf, toFloor, toScreen } from "./iso";
 import { emoteCanvas } from "./emotes";
 
 const SPEED = 120; // px/s
@@ -13,6 +15,7 @@ const CHAR_SCALE = 1.5;
 const SEND_INTERVAL = 100; // 초당 10회
 const BUBBLE_MS = 5000;
 const FONT = '"Gothic A1", "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
+const SIT_LIFT = 9; // 앉으면 방석 높이만큼 올려 그려요
 const STATUS_COLOR: Record<Status, number> = { focus: 0xff6b6b, away: 0x9aa3b2, chat: 0x3ccf7a };
 
 function nearestTex(canvas: HTMLCanvasElement): Texture {
@@ -61,6 +64,7 @@ export class OfficeScene {
   private steam: { node: Graphics; t: number }[] = [];
   private destroyed = false;
   private coffee = FURNITURE.find((f) => f.interactive === "coffee")!;
+  private coffeeSprite: Sprite | null = null;
   private cb: SceneCallbacks;
 
   constructor(cb: SceneCallbacks) {
@@ -69,12 +73,12 @@ export class OfficeScene {
 
   async init(host: HTMLElement) {
     await this.app.init({
-      width: WORLD_W,
-      height: WORLD_H,
-      background: "#fbd5df",
+      width: VIEW_W,
+      height: VIEW_H,
+      background: "#fff3f7",
       antialias: false,
-      // CSS로 늘려 보여서 글자가 뭉개지지 않게 최소 2배로 그려요.
-      resolution: Math.max(2, Math.min(window.devicePixelRatio || 1, 3)),
+      // 아이소 뷰는 넓어서 화면에 보이는 크기 x 기기 배율만큼만 그려요(글자는 선명하게, 소프트웨어 렌더링도 가볍게).
+      resolution: Math.min(3, Math.max(1, ((host.clientWidth || VIEW_W) * (window.devicePixelRatio || 1)) / VIEW_W)),
       autoDensity: true,
     });
     if (this.destroyed) {
@@ -86,14 +90,16 @@ export class OfficeScene {
     canvas.setAttribute("aria-label", "오피스 맵. 방향키나 WASD로 움직이고 클릭하면 그곳으로 걸어가요.");
     host.appendChild(canvas);
 
-    this.app.stage.addChild(new Sprite(nearestTex(drawBackground())));
+    const bg = new Sprite(nearestTex(drawBackground()));
+    bg.scale.set(1 / ART_RES);
+    this.app.stage.addChild(bg);
     this.world.sortableChildren = true;
     this.app.stage.addChild(this.world, this.ui);
 
     for (const it of FURNITURE) this.addFurniture(it);
 
     this.app.stage.eventMode = "static";
-    this.app.stage.hitArea = new Rectangle(0, 0, WORLD_W, WORLD_H);
+    this.app.stage.hitArea = new Rectangle(0, 0, VIEW_W, VIEW_H);
     this.app.stage.on("pointerdown", (e) => this.onPointer(e));
     window.addEventListener("keydown", this.onKeyDown);
     window.addEventListener("keyup", this.onKeyUp);
@@ -115,26 +121,47 @@ export class OfficeScene {
 
   private addFurniture(it: Furniture) {
     const override = FURNITURE_ART[it.kind];
-    let sprite: Sprite;
-    let offsetY = 0;
+    const corner = toScreen(it.x * TILE, it.y * TILE); // footprint 뒤쪽 꼭짓점
+    // 깊이 정렬: footprint 가운데의 (x + y). 사람은 발 위치의 (x + y)라서
+    // 가구보다 앞(화면 아래)에 서면 가구를 가리고, 뒤에 서면 가구에 가려져요.
+    const depth = depthOf((it.x + it.w / 2) * TILE, (it.y + it.h / 2) * TILE);
+    const layers: { sprite: Sprite; z: number }[] = [];
     if (override) {
-      sprite = Sprite.from(override.src);
-      offsetY = override.offsetY ?? 0;
+      const sprite = Sprite.from(override.src);
+      sprite.x = corner.x - it.h * TILE;
+      sprite.y = corner.y - (override.offsetY ?? 0);
+      layers.push({ sprite, z: depth });
     } else {
       const art = drawFurniture(it);
       if (!art) return;
-      sprite = new Sprite(nearestTex(art.canvas));
-      offsetY = art.offsetY;
+      const place = (c: HTMLCanvasElement) => {
+        const sp = new Sprite(nearestTex(c));
+        sp.scale.set(1 / ART_RES);
+        sp.x = corner.x - art.anchorX;
+        sp.y = corner.y - art.anchorY;
+        return sp;
+      };
+      // 앉는 자리: 방석은 앉은 사람 뒤, 등받이는 앞
+      const seat = it.kind === "chair" || it.kind === "sofa";
+      layers.push({ sprite: place(art.canvas), z: depth + (art.depthBias ?? 0) - (seat ? 1 : 0) });
+      if (art.front) layers.push({ sprite: place(art.front), z: depth + 1 });
     }
-    sprite.x = it.x * TILE;
-    sprite.y = it.y * TILE - offsetY;
-    // 깊이 정렬: 의자/소파는 항상 사람 아래, 나머지는 바닥 끝 기준
-    sprite.zIndex = it.kind === "chair" || it.kind === "sofa" ? it.y * TILE : it.kind === "window" || it.kind === "whiteboard" ? 0 : (it.y + it.h) * TILE - 1;
+    for (const { sprite, z } of layers) {
+      sprite.zIndex = z;
+      this.world.addChild(sprite);
+    }
     if (it.interactive) {
-      sprite.eventMode = "static";
-      sprite.cursor = "pointer";
+      const sp = layers[0].sprite;
+      sp.eventMode = "static";
+      sp.cursor = "pointer";
+      if (it.interactive === "coffee") this.coffeeSprite = sp;
     }
-    this.world.addChild(sprite);
+  }
+
+  /** 테스트용: 타일 가운데(바닥)가 캔버스에서 어디인지 0~1 비율로 */
+  tileToCanvas(tx: number, ty: number) {
+    const p = toScreen((tx + 0.5) * TILE, (ty + 0.5) * TILE);
+    return { x: p.x / VIEW_W, y: p.y / VIEW_H };
   }
 
   // ---------- 사람 ----------
@@ -158,8 +185,9 @@ export class OfficeScene {
     const sprite = new Sprite(frames[0][0]);
     sprite.anchor.set(0.5, 1);
     sprite.scale.set(CHAR_SCALE);
-    sprite.x = u.x;
-    sprite.y = u.y + 4;
+    const sp = toScreen(u.x, u.y);
+    sprite.x = sp.x;
+    sprite.y = sp.y + 3;
     const overlay = new Container();
     const nameTag = new Text({
       text: u.name,
@@ -270,8 +298,9 @@ export class OfficeScene {
   }
 
   private puffSteam() {
-    const cx = this.coffee.x * TILE + TILE / 2;
-    const cy = this.coffee.y * TILE - 30;
+    const top = toScreen((this.coffee.x + 0.5) * TILE, (this.coffee.y + 0.45) * TILE, 90);
+    const cx = top.x;
+    const cy = top.y;
     for (let i = 0; i < 3; i++) {
       const g = new Graphics().circle(0, 0, 4 + i).fill({ color: 0xffffff, alpha: 0.9 });
       g.x = cx - 6 + i * 6;
@@ -319,8 +348,9 @@ export class OfficeScene {
     if (!me) return;
     const pos = e.getLocalPosition(this.app.stage);
     const c = this.coffee;
-    // 커피머신 클릭(머신 그림이 위로 튀어나와 있어서 위쪽 여유를 줘요)
-    if (pos.x >= c.x * TILE && pos.x < (c.x + 1) * TILE && pos.y >= c.y * TILE - 34 && pos.y < (c.y + 1) * TILE) {
+    // 커피머신 클릭(카운터 위에 올라간 머신 그림 영역)
+    const cs = this.coffeeSprite;
+    if (cs && pos.x >= cs.x && pos.x < cs.x + cs.width && pos.y >= cs.y && pos.y < cs.y + cs.height) {
       const near = Math.hypot(me.x - (c.x * TILE + TILE / 2), me.y - (c.y * TILE + TILE / 2)) < TILE * 2.6;
       if (near) {
         me.dir = "up";
@@ -328,8 +358,10 @@ export class OfficeScene {
       } else this.walkToTile(c.x, c.y + 1);
       return;
     }
-    const tx = Math.floor(pos.x / TILE);
-    const ty = Math.floor(pos.y / TILE);
+    // 화면 → 바닥 좌표로 되돌려서 클릭한 마름모 타일을 찾아요
+    const fl = toFloor(pos.x, pos.y);
+    const tx = Math.floor(fl.x / TILE);
+    const ty = Math.floor(fl.y / TILE);
     if (tileBlocked(tx, ty)) return;
     this.walkToTile(tx, ty);
   }
@@ -357,11 +389,13 @@ export class OfficeScene {
       const frame = walking ? WALK_CYCLE[Math.floor(a.animT * 8) % WALK_CYCLE.length] : 0;
       const row = DIR_ROWS.indexOf(a.dir);
       a.sprite.texture = a.frames[row][frame];
-      a.sprite.x = Math.round(a.x);
-      a.sprite.y = Math.round(a.y) + 4;
-      a.sprite.zIndex = a.y;
-      a.overlay.x = Math.round(a.x);
-      a.overlay.y = Math.round(a.y);
+      const sitting = !walking && !!seatAt(a.x, a.y);
+      const sp = toScreen(a.x, a.y, sitting ? SIT_LIFT : 0);
+      a.sprite.x = Math.round(sp.x);
+      a.sprite.y = Math.round(sp.y) + 3;
+      a.sprite.zIndex = depthOf(a.x, a.y);
+      a.overlay.x = Math.round(sp.x);
+      a.overlay.y = Math.round(sp.y);
 
       const head = -FRAME_H * CHAR_SCALE;
       if (a.bubble) {
@@ -403,10 +437,16 @@ export class OfficeScene {
     let vx = 0;
     let vy = 0;
     const k = this.keys;
-    if (k.has("arrowleft") || k.has("a")) vx -= 1;
-    if (k.has("arrowright") || k.has("d")) vx += 1;
-    if (k.has("arrowup") || k.has("w")) vy -= 1;
-    if (k.has("arrowdown") || k.has("s")) vy += 1;
+    // 키는 화면 방향 그대로: →는 화면 오른쪽, ↑는 화면 위쪽으로 가요.
+    // 화면 방향(sx, sy)을 바닥 좌표로 바꾸면 → = (+1, -1), ↑ = (-1, -1) 이에요.
+    let sx = 0;
+    let sy = 0;
+    if (k.has("arrowleft") || k.has("a")) sx -= 1;
+    if (k.has("arrowright") || k.has("d")) sx += 1;
+    if (k.has("arrowup") || k.has("w")) sy -= 1;
+    if (k.has("arrowdown") || k.has("s")) sy += 1;
+    vx = sx + sy;
+    vy = sy - sx;
 
     if (vx === 0 && vy === 0 && this.path.length) {
       const [tx, ty] = this.path[0];
@@ -433,8 +473,7 @@ export class OfficeScene {
       // 클라이언트 예측 이동 + 축별 충돌
       if (walkable(me.x + sx, me.y)) me.x += sx;
       if (walkable(me.x, me.y + sy)) me.y += sy;
-      if (Math.abs(vx) > Math.abs(vy)) me.dir = vx < 0 ? "left" : "right";
-      else me.dir = vy < 0 ? "up" : "down";
+      me.dir = isoDir(vx, vy, me.dir);
     }
     me.moving = moving;
 
@@ -457,4 +496,20 @@ export class OfficeScene {
       this.cb.onMove(this.lastSent.x, this.lastSent.y, me.dir, me.moving);
     }
   }
+}
+
+/**
+ * 바닥 이동 방향(vx, vy) → 미니미 아이소 방향.
+ * right=SE(+x), down=SW(+y), up=NE(-y), left=NW(-x). 화면에서 수평/수직으로만 움직이면
+ * 직전 방향을 참고해 앞/뒤 또는 좌/우를 유지해요.
+ */
+export function isoDir(vx: number, vy: number, prev: Dir): Dir {
+  const sdx = vx - vy; // 화면 x
+  const sdy = vx + vy; // 화면 y(아래가 +)
+  const back = prev === "up" || prev === "left";
+  const rightSide = prev === "up" || prev === "right";
+  if (Math.abs(sdy) < 1e-6) return sdx > 0 ? (back ? "up" : "right") : back ? "left" : "down";
+  if (Math.abs(sdx) < 1e-6) return sdy < 0 ? (rightSide ? "up" : "left") : rightSide ? "right" : "down";
+  if (sdy < 0) return sdx > 0 ? "up" : "left";
+  return sdx > 0 ? "right" : "down";
 }

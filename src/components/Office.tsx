@@ -174,7 +174,7 @@ export function Office({ profile, onEdit, onLogout }: { profile: GuestProfile; o
       <div className="office-body">
         <section className="map-wrap">
           <div className="map" ref={host} />
-          <p className="hint">방향키 / WASD로 이동 · 바닥을 클릭하면 걸어가요 · 책상 의자에 앉으면 집중 중, 소파는 수다 가능 · 커피머신을 눌러 보세요</p>
+          <p className="hint">방향키 / WASD로 화면 방향대로 이동(두 키를 같이 누르면 바닥 줄을 따라 걸어요) · 바닥을 클릭하면 걸어가요 · 책상 의자에 앉으면 집중 중, 소파는 수다 가능 · 커피머신을 눌러 보세요</p>
           {toast && (
             <div className="toast" role="status">
               {toast}
