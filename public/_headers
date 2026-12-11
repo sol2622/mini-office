@@ -1,0 +1,14 @@
+# Cloudflare 정적 자산(Workers Static Assets) 응답 헤더.
+# CSP는 지금 Report-Only(위반을 콘솔에 보고만 하고 막지 않음)예요. 위반이 없는 걸 확인한 뒤 Content-Security-Policy 로 바꿀 수 있어요.
+# Vite 개발 서버(:5173)는 _headers 를 쓰지 않아서 개발 중에는 이 헤더가 붙지 않아요.
+# Vite가 빌드할 때 public/ 의 파일을 dist/ 로 복사하고, Worker는 /ws, /api/* 외 요청을 ASSETS.fetch로 넘기므로 이 헤더가 붙어요.
+
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' wss://office.hubcloud.cloud; worker-src blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'
+
+# Vite 빌드 결과의 파일 이름에는 내용 해시가 들어가서 오래 캐시해도 안전해요.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

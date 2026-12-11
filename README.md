@@ -106,3 +106,9 @@ npm run deploy              # 빌드 후 wrangler deploy
 | 메시지 속도 | 토큰 버킷 40개, 초당 20개 충전 (정상 이동은 초당 ~10개) |
 | 위반 점수 | 30점에 close 4008. 초당 1점 감소. 버킷 초과 1 · 잘못된 메시지 2 · 거절된 이동(correct) 1 · join 반복 5 · 상태/이모트/채팅 연타 1 |
 | status 간격 | 500ms |
+
+## 보안 설정 (PR B)
+
+- **`/ws` Origin 검사**: `https://office.hubcloud.cloud`, `http://localhost[:포트]`, `http://127.0.0.1[:포트]` 만 연결돼요. 다른 Origin이나 Origin이 없는 요청은 403이에요. 브라우저가 아닌 WebSocket 클라이언트(Node 스크립트 등)로 접속할 땐 `Origin` 헤더에 허용된 값을 넣어 주세요.
+- **`wrangler.jsonc`**: `workers_dev: false`, `preview_urls: false` (workers.dev 주소와 미리보기 주소로 열리지 않게).
+- **`public/_headers`**: 정적 자산 응답에 보안 헤더(nosniff, Referrer-Policy, HSTS, CSP Report-Only)를 붙여요. Vite가 빌드할 때 `dist/_headers`로 복사되고, Worker는 `/ws`·`/api/*` 외 요청을 정적 자산으로 넘기므로 적용돼요. Vite 개발 서버(:5173)에서는 붙지 않아요. `/assets/*`는 파일 이름에 내용 해시가 있어서 1년 캐시(`immutable`)해요.
