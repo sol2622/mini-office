@@ -255,27 +255,53 @@ if (FULL) {
     window.__raw = { open, join, sleep, withTimeout: (p, ms) => Promise.race([p, sleep(ms).then(() => "timeout")]) };
   }, avatarJson);
 
+  // 보안 헤더(_headers): 빌드 결과를 서빙하는 wrangler(:8787) 응답에 실제로 붙는지
+  const hdr = (path) => new Promise((resolve, reject) => { const req = http.request(new URL(path, "http://127.0.0.1:8787"), { method: "HEAD" }, (res) => { res.resume(); resolve(res.headers); }); req.on("error", reject); req.end(); });
+  const hRoot = await hdr("/");
+  const jsPath = (await (await fetch(new URL("/", "http://127.0.0.1:8787"))).text()).match(/\/assets\/[\w-]+\.js/)?.[0];
+  const hAsset = jsPath ? await hdr(jsPath) : {};
+  ok(hRoot["x-content-type-options"] === "nosniff" && hRoot["referrer-policy"] === "strict-origin-when-cross-origin" && hRoot["strict-transport-security"] === "max-age=31536000; includeSubDomains", "보안 헤더(nosniff, Referrer-Policy, HSTS)가 / 응답에 있음");
+  const csp = hRoot["content-security-policy-report-only"] ?? "";
+  ok(csp.includes("default-src 'self'") && csp.includes("script-src 'self' 'unsafe-eval'") && csp.includes("connect-src 'self' wss://office.hubcloud.cloud") && !hRoot["content-security-policy"], "CSP Report-Only 헤더가 있고 강제 CSP는 없음");
+  ok(hAsset["cache-control"] === "public, max-age=31536000, immutable", `/assets/* 는 장기 캐시 (${jsPath}: ${hAsset["cache-control"]})`);
+
   // 허용되지 않은 방 이름: 400, 소켓도 못 열림
   const wsBase = new URL("/ws", BASE.replace(/^http/, "ws")).href;
   const openNode = (room) =>
     new Promise((resolve) => {
-      const ws = new WebSocket(`${wsBase}?room=${room}`);
+      const ws = new WebSocket(`${wsBase}?room=${room}`, { headers: { Origin: new URL(BASE).origin } });
       ws.onopen = () => resolve(ws);
       ws.onerror = () => resolve(null);
     });
-  // 진짜 웹소켓 핸드셰이크를 http로 직접 보내 상태 코드를 봐요(101이면 열림).
-  const handshakeStatus = (path) =>
+  // 진짜 웹소켓 핸드셰이크를 http로 직접 보내 상태 코드를 봐요(101이면 열림). 기본 Origin은 허용된 테스트 출처.
+  const handshakeStatus = (path, origin = new URL(BASE).origin) =>
     new Promise((resolve, reject) => {
       const u = new URL(path, BASE);
-      const req = http.request(u, {
-        headers: { Upgrade: "websocket", Connection: "Upgrade", "Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": Buffer.from(String(Math.random())).toString("base64").slice(0, 22) + "==" },
-      });
+      const headers = { Upgrade: "websocket", Connection: "Upgrade", "Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": Buffer.from(String(Math.random())).toString("base64").slice(0, 22) + "==" };
+      if (origin) headers.Origin = origin;
+      const req = http.request(u, { headers });
       req.on("response", (res) => { res.resume(); resolve(res.statusCode); });
       req.on("upgrade", (res, socket) => { socket.destroy(); resolve(res.statusCode); });
       req.on("error", () => resolve("error"));
       req.end();
     });
   const httpStatus = handshakeStatus;
+
+  // Origin 검사: 허용된 Origin(운영 도메인, localhost/127.0.0.1)만 연결되고, 나쁜 Origin·Origin 없음은 403
+  const originCases = {
+    good: { "https://office.hubcloud.cloud": 101, "http://localhost:5173": 101, "http://localhost": 101, "http://127.0.0.1:8787": 101 },
+    bad: { "https://evil.example": 403, "https://office.hubcloud.cloud.evil.example": 403, "http://office.hubcloud.cloud": 403, "null": 403, "http://localhost.evil.example": 403, none: 403 },
+  };
+  const originGot = {};
+  for (const o of [...Object.keys(originCases.good), ...Object.keys(originCases.bad)]) originGot[o] = await handshakeStatus("/ws?room=main", o === "none" ? null : o);
+  ok(Object.entries(originCases.good).every(([o, c]) => originGot[o] === c) && Object.entries(originCases.bad).every(([o, c]) => originGot[o] === c), `Origin 검사: 허용 Origin은 101, 나쁜 Origin·없음은 403 ${JSON.stringify(originGot)}`);
+  const evilOpen = await new Promise((resolve) => {
+    const ws = new WebSocket(`${wsBase}?room=main`, { headers: { Origin: "https://evil.example" } });
+    ws.onopen = () => resolve(true);
+    ws.onerror = () => resolve(false);
+  });
+  ok(!evilOpen, "나쁜 Origin의 WebSocket 클라이언트는 연결되지 않음");
+
   const badRooms = ["Bad_Room", "a".repeat(25), "-x", "x-", "한글", "a b"];
   const statuses = await Promise.all(badRooms.map((r) => httpStatus(`/ws?room=${encodeURIComponent(r)}`)));
   ok(statuses.every((c) => c === 400), `허용되지 않은 방 이름은 400 거절 ${JSON.stringify(statuses)}`);

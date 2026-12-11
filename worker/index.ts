@@ -14,6 +14,10 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === "/ws") {
+      // 다른 사이트(또는 Origin 없는 클라이언트)가 사용자 브라우저를 통해 방에 붙는 걸 막아요.
+      if (!isAllowedOrigin(request.headers.get("Origin"))) {
+        return new Response("허용되지 않은 Origin이에요.", { status: 403 });
+      }
       if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
         return new Response("WebSocket 연결만 받아요.", { status: 426 });
       }
@@ -33,3 +37,11 @@ export default {
     return env.ASSETS.fetch(request);
   },
 } satisfies ExportedHandler<Env>;
+
+/** 허용 Origin: 운영 도메인, 개발용 localhost / 127.0.0.1(아무 포트, http만) */
+const PROD_ORIGIN = "https://office.hubcloud.cloud";
+function isAllowedOrigin(origin: string | null): boolean {
+  if (!origin) return false;
+  if (origin === PROD_ORIGIN) return true;
+  return /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/.test(origin);
+}
