@@ -5,6 +5,8 @@ import { CHAT_MAX_LEN, STATUS_MIN_INTERVAL_MS, isValidRoomName, EMOTES, EMOTE_LA
 import { AvatarPreview } from "./AvatarPreview";
 import { BoardPanel } from "./Board";
 import { Joystick, isTouchDevice } from "./Joystick";
+import { QualityMenu } from "./QualityMenu";
+import { clearSavedQuality, decideDefaultQuality, initialQuality, readDeviceSignals, saveQuality, type Quality } from "../game/quality";
 import { isStandalone, useFullscreen } from "./useFullscreen";
 import { PomodoroPanel, usePomodoro, type PomodoroApi } from "./Pomodoro";
 import type { GuestProfile } from "../storage";
@@ -50,6 +52,26 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   const [text, setText] = useState("");
   const logRef = useRef<HTMLOListElement>(null);
   const rootRef = useRef<HTMLElement>(null);
+  // 그래픽 품질: 저장된 값이 있으면 그것, 없으면 기기를 보고 하/중 중에서 정해요(상은 직접 고를 때만).
+  const [q0] = useState(initialQuality);
+  const [quality, setQuality] = useState<Quality>(q0.quality);
+  const [qSource, setQSource] = useState<"saved" | "auto">(q0.source);
+  const [qReasons, setQReasons] = useState<string[]>(q0.reasons);
+  const qualityRef = useRef(quality);
+  qualityRef.current = quality;
+  const pickQuality = (q: Quality) => {
+    saveQuality(q);
+    setQuality(q);
+    setQSource("saved");
+    setQReasons(["직접 고른 설정"]);
+  };
+  const autoQuality = () => {
+    clearSavedQuality();
+    const d = decideDefaultQuality(readDeviceSignals());
+    setQuality(d.quality);
+    setQSource("auto");
+    setQReasons(d.reasons);
+  };
   const fs = useFullscreen(rootRef);
   /** 터치 기기에서만 조이스틱·작은 화면용 패널 버튼을 보여요 */
   const [touch] = useState(isTouchDevice);
@@ -84,7 +106,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
         connRef.current?.send({ t: "emote", emote: "coffee" });
         flash("☕ 커피 한 잔 내렸어요! 오늘도 화이팅");
       },
-    });
+    }, qualityRef.current);
     sceneRef.current = scene;
     const ready = scene.init(host.current!);
 
@@ -173,6 +195,8 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
         send: (m: ClientMsg) => connRef.current?.send(m),
         /** 테스트용: 하트비트 통계 */
         conn: () => connRef.current?.stats,
+        quality: () => scene.getQuality(),
+        decide: decideDefaultQuality,
       };
     }
 
@@ -184,6 +208,11 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [room, profile]);
+
+  // 품질을 바꾸면 새로고침 없이 바로 적용해요.
+  useEffect(() => {
+    sceneRef.current?.setQuality(quality);
+  }, [quality]);
 
   const updateUsers = (fn: (u: Record<string, UserState>) => Record<string, UserState>) => {
     usersRef.current = fn(usersRef.current);
@@ -278,7 +307,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   const myStatus = me ? users[me]?.status : undefined;
 
   return (
-    <main ref={rootRef} className={`office${fs.fake ? " fake-fs" : ""}${fs.active ? " is-fs" : ""}`} data-testid="office-root" data-fs={fs.real ? "real" : fs.fake ? "fake" : "off"}>
+    <main ref={rootRef} className={`office${fs.fake ? " fake-fs" : ""}${fs.active ? " is-fs" : ""}`} data-testid="office-root" data-quality={quality} data-fs={fs.real ? "real" : fs.fake ? "fake" : "off"}>
       <header className="office-head">
         <div className="logo small">
           <span className="logo-dot" />
@@ -291,6 +320,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
           <AvatarPreview avatar={profile.avatar} scale={1} walk={false} />
           <span>{profile.name}</span>
         </div>
+        <QualityMenu quality={quality} source={qSource} reasons={qReasons} onPick={pickQuality} onAuto={autoQuality} />
         {!isStandalone() && (
           <button className="btn btn-ghost fs-btn" onClick={fs.toggle} aria-pressed={fs.active} data-testid="fs-toggle" title={fs.active ? "전체화면 해제" : "전체화면"}>
             <span aria-hidden>⛶</span>
