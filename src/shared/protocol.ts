@@ -1,3 +1,4 @@
+import { stripInvisible } from "./text";
 import type { AvatarConfig } from "./avatar";
 
 export type Status = "focus" | "away" | "chat";
@@ -28,6 +29,8 @@ export const MOVE_SPEED = 120;
 export const MOVE_MAX_DT_MS = 500;
 export const MOVE_SLACK = 1.3;
 export const MOVE_SLACK_PX = 12;
+/** 한 번의 move 메시지로 옮길 수 있는 최대 거리(바닥 px). 정상 클라이언트는 100ms마다 보내서 약 12px. */
+export const MOVE_MAX_STEP_PX = 24;
 export function maxMoveDistance(dtMs: number): number {
   return (MOVE_SPEED * Math.min(Math.max(dtMs, 0), MOVE_MAX_DT_MS) * MOVE_SLACK) / 1000 + MOVE_SLACK_PX;
 }
@@ -74,12 +77,16 @@ export type ServerMsg =
   | { t: "status"; id: string; status: Status }
   | { t: "emote"; id: string; emote: Emote }
   | { t: "left"; id: string }
-  | { t: "error"; code: "full" | "bad_join" | "rate_limited" | "bad_message" | "join_timeout"; message: string };
+  | { t: "error"; code: "full" | "bad_join" | "name_taken" | "rate_limited" | "bad_message" | "join_timeout"; message: string };
 
-/** 채팅 정리: 제어문자 제거, 공백 정리, 길이 제한. 비면 null. */
+/** 채팅 정리: 보이지 않는 문자(U+200B–200F 등)·제어문자 제거, NFC 정규화, 공백 정리, 길이 제한. 비면 null. */
 export function cleanChat(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
-  const text = raw.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").replace(/\s+/g, " ").trim();
+  const text = stripInvisible(raw)
+    .replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "")
+    .normalize("NFC")
+    .replace(/\s+/g, " ")
+    .trim();
   if (!text) return null;
   return [...text].slice(0, CHAT_MAX_LEN).join("");
 }

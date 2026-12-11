@@ -14,7 +14,8 @@ export function loadProfile(): GuestProfile | null {
     if (!raw) return null;
     const n = validateName(raw.name);
     const a = parseAvatar(raw.avatar);
-    return n.ok && a ? { name: n.name, avatar: a } : null;
+    // 저장된 이름도 지금 규칙(보이지 않는 문자 제거 등)으로 다시 정리해요.
+  return n.ok && a ? { name: n.name, avatar: a } : null;
   } catch {
     return null;
   }

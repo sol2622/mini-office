@@ -43,8 +43,8 @@ export class OfficeConnection {
     ws.onclose = (ev) => {
       this.ws = null;
       this.onState("closed");
-      // 방이 가득 찼거나(4001) 입장 정보가 잘못됐으면(4000) 다시 붙지 않아요.
-      if (this.closedByUser || ev.code === 4000 || ev.code === 4001) return;
+      // 방이 가득 찼거나(4001) 입장 정보가 잘못됐거나(4000) 이름이 겹치면(4003) 다시 붙지 않아요.
+      if (this.closedByUser || ev.code === 4000 || ev.code === 4001 || ev.code === 4003) return;
       const wait = Math.min(1000 * 2 ** this.retry++, 10000);
       this.timer = window.setTimeout(() => this.connect(), wait);
     };

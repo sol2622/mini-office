@@ -11,6 +11,7 @@ import {
   type RateState,
 } from "./limits";
 import { parseAvatar, validateName, type AvatarConfig } from "../src/shared/avatar";
+import { nameKey } from "../src/shared/text";
 import { SPAWN_POINTS, WORLD_H, WORLD_W, segmentWalkable, walkable } from "../src/shared/map";
 import {
   CHAT_HISTORY,
@@ -18,6 +19,7 @@ import {
   DIRS,
   EMOTES,
   MOVE_MIN_INTERVAL_MS,
+  MOVE_MAX_STEP_PX,
   ROOM_CAP,
   STATUSES,
   cleanChat,
@@ -45,6 +47,9 @@ interface Attachment {
 
 const CLOSE_JOIN_TIMEOUT = 4002;
 const CLOSE_RATE_LIMITED = 4008;
+const CLOSE_NAME_TAKEN = 4003;
+/** 서버 구간 검사에서 발 상자를 키우는 여유(px) */
+const SERVER_FOOT_TOLERANCE = 0;
 /** storage에 적어 두는, 방이 비기 시작한 시각 */
 const EMPTY_AT_KEY = "emptyAt";
 
@@ -243,6 +248,14 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
         return;
       }
       const others = this.joinedSockets();
+      // 방 안 중복 이름 금지(NFC 정규화 + 대소문자 무시)
+      const key = nameKey(name.name);
+      if (others.some((o) => nameKey(o.user.name) === key)) {
+        this.send(ws, { t: "error", code: "name_taken", message: `'${name.name}' 이름은 이 방에서 이미 쓰고 있어요. 다른 이름으로 들어와 주세요.` });
+        this.closeSocket(ws, CLOSE_NAME_TAKEN, "name_taken");
+        await this.reschedule(ws);
+        return;
+      }
       if (others.length >= ROOM_CAP) {
         this.send(ws, { t: "error", code: "full", message: `방이 가득 찼어요. (최대 ${ROOM_CAP}명)` });
         this.closeSocket(ws, 4001, "full");
@@ -287,7 +300,13 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
         // 과속·순간이동 방지: 지난 이동 이후 시간만큼만 갈 수 있어요(MOVE_SPEED 기준 + 여유).
         // 벽·가구 통과 방지: 지난 위치 → 새 위치 선분을 발 상자가 쓸고 지나가도 막힌 타일이 없어야 해요.
         const dist = Math.hypot(nx - user.x, ny - user.y);
-        if (dist > maxMoveDistance(now - a.lastMoveAt) || !walkable(nx, ny, 1) || !segmentWalkable(user.x, user.y, nx, ny, 2)) {
+        // 한 메시지당 절대 상한(MOVE_MAX_STEP_PX) + 시간 기반 상한 + 구간 전체 충돌 검사(발 상자 크기, 모서리 끼임 방지)
+        if (
+          dist > MOVE_MAX_STEP_PX ||
+          dist > maxMoveDistance(now - a.lastMoveAt) ||
+          !walkable(nx, ny, 1) ||
+          !segmentWalkable(user.x, user.y, nx, ny, 0, SERVER_FOOT_TOLERANCE)
+        ) {
           a.lastMoveAt = now;
           this.send(ws, { t: "correct", x: user.x, y: user.y });
           this.strike(ws, a, STRIKE.rejectedMove, now); // 거절된 이동 반복도 세요(attachment 저장 포함)

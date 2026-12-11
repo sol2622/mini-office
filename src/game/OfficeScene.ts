@@ -3,7 +3,7 @@
 import { Application, Container, Graphics, Rectangle, Sprite, Text, Texture, type FederatedPointerEvent } from "pixi.js";
 import type { AvatarConfig } from "../shared/avatar";
 import { FURNITURE, TILE, planPath, seatAt, tileBlocked, walkable, type Furniture } from "../shared/map";
-import { MOVE_SPEED, STATUS_LABEL, type Dir, type Emote, type Status, type UserState } from "../shared/protocol";
+import { MOVE_MAX_STEP_PX, MOVE_MIN_INTERVAL_MS, MOVE_SPEED, STATUS_LABEL, type Dir, type Emote, type Status, type UserState } from "../shared/protocol";
 import { DIR_ROWS, FRAME_H, FRAME_W, WALK_CYCLE, buildAvatarSheet } from "../avatar/draw";
 import { FURNITURE_ART } from "../assets/manifest";
 import { ART_RES, drawBackground, drawFurniture } from "./art";
@@ -584,7 +584,10 @@ export class OfficeScene {
     // 위치 전송(초당 최대 10회, 멈췄을 때도 한 번)
     const L = this.lastSent;
     const changed = Math.round(me.x) !== L.x || Math.round(me.y) !== L.y || me.dir !== L.dir || me.moving !== L.moving;
-    if (changed && now - L.at >= SEND_INTERVAL) {
+    // 서버는 한 메시지에 MOVE_MAX_STEP_PX 넘게 움직이면 거절해요. 프레임이 밀려 전송이 늦어졌으면
+    // 간격을 기다리지 않고 바로 보내서 한 번에 보내는 거리가 커지지 않게 해요.
+    const farFromSent = Math.hypot(Math.round(me.x) - L.x, Math.round(me.y) - L.y) >= MOVE_MAX_STEP_PX / 2;
+    if (changed && (now - L.at >= SEND_INTERVAL || (farFromSent && now - L.at >= MOVE_MIN_INTERVAL_MS))) {
       this.lastSent = { x: Math.round(me.x), y: Math.round(me.y), dir: me.dir, moving: me.moving, at: now };
       this.cb.onMove(this.lastSent.x, this.lastSent.y, me.dir, me.moving);
     }

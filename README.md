@@ -112,3 +112,9 @@ npm run deploy              # 빌드 후 wrangler deploy
 - **`/ws` Origin 검사**: `https://office.hubcloud.cloud`, `http://localhost[:포트]`, `http://127.0.0.1[:포트]` 만 연결돼요. 다른 Origin이나 Origin이 없는 요청은 403이에요. 브라우저가 아닌 WebSocket 클라이언트(Node 스크립트 등)로 접속할 땐 `Origin` 헤더에 허용된 값을 넣어 주세요.
 - **`wrangler.jsonc`**: `workers_dev: false`, `preview_urls: false` (workers.dev 주소와 미리보기 주소로 열리지 않게).
 - **`public/_headers`**: 정적 자산 응답에 보안 헤더(nosniff, Referrer-Policy, HSTS, CSP Report-Only)를 붙여요. Vite가 빌드할 때 `dist/_headers`로 복사되고, Worker는 `/ws`·`/api/*` 외 요청을 정적 자산으로 넘기므로 적용돼요. Vite 개발 서버(:5173)에서는 붙지 않아요. `/assets/*`는 파일 이름에 내용 해시가 있어서 1년 캐시(`immutable`)해요.
+
+## 입력 검증 (PR C)
+
+- **이동**: 서버는 한 번의 `move`로 24px(`MOVE_MAX_STEP_PX`)보다 멀리 가면 거부하고 `correct`로 되돌려요. 시간 기반 상한과, 지난 위치부터 새 위치까지 발 상자(14×8) 전체가 막힌 타일에 닿지 않는지 보는 구간 검사도 그대로 해요. 구간 검사는 발 상자가 걸치는 타일을 모두 보기 때문에 가구 모서리를 비스듬히 스치는 이동도 막혀요. 클라이언트는 100ms마다 보내지만(약 12px), 프레임이 밀려 마지막 전송 위치에서 12px 이상 떨어졌으면 기다리지 않고 보내요.
+- **이름·채팅**: 보이지 않는 문자(U+200B–200F, U+202A–202E, U+2060–2069, U+FEFF)와 제어문자를 지우고, NFC로 정규화하고, 공백을 정리한 다음 길이를 검사해요(`src/shared/text.ts`, 서버·클라이언트 공용).
+- **중복 이름**: 같은 방에 이미 있는 이름(NFC + 대소문자 무시)으로는 들어올 수 없어요. 서버는 `error` `code: "name_taken"`을 보내고 close 4003으로 끊어요(다시 연결하지 않음). 화면에는 안내와 "다른 이름으로 입장하기" 버튼이 뜨고, 버튼을 누르면 저장된 게스트 정보를 지우고 입장 화면으로 돌아가요.
