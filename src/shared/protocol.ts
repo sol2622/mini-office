@@ -38,6 +38,13 @@ export const MOVE_MAX_STEP_PX = 24;
 export const STATUS_MIN_INTERVAL_MS = 500;
 export const CHAT_RATE = { count: 5, windowMs: 5000 };
 
+/** 방별 게시판 한도 */
+export const BOARD_MAX_LEN = 300; // 글자 수(유니코드 글자 기준)
+export const BOARD_MAX_LINES = 8;
+export const BOARD_MAX_POSTS = 50; // 넘으면 오래된 글부터 지워요
+/** 글 작성 속도 제한(연결별): 연달아 쓰는 최소 간격, 그리고 windowMs 안에 최대 count개 */
+export const BOARD_RATE = { minGapMs: 2000, count: 5, windowMs: 60_000 };
+
 /** 뽀모도로 타이머 단계 */
 export const TIMER_PHASES = ["focus", "break"] as const;
 export type TimerPhase = (typeof TIMER_PHASES)[number];
@@ -74,6 +81,16 @@ export interface UserState {
   timer?: TimerState;
 }
 
+export interface BoardPost {
+  id: string;
+  /** 작성자 연결의 id(서버가 정함). 내 글 표시용 */
+  userId: string;
+  /** 작성자 이름: 서버가 연결의 이름으로 넣어요(클라이언트가 보낸 값은 쓰지 않아요) */
+  name: string;
+  text: string;
+  ts: number;
+}
+
 export interface ChatMessage {
   id: string;
   userId: string;
@@ -91,11 +108,13 @@ export type ClientMsg =
   | { t: "emote"; emote: Emote }
   /** 개인 뽀모도로: 시작할 때(단계가 바뀔 때)만 한 번 보내요. ms = 이 단계의 남은 시간. 끝났거나 멈추면 phase "off". */
   | { t: "timer"; phase: TimerPhase | "off"; ms?: number }
+  /** 게시판 글쓰기. 작성자 이름·시각은 서버가 정해요. */
+  | { t: "board_post"; text: string }
   | { t: "leave" };
 
 // 서버 → 클라이언트
 export type ServerMsg =
-  | { t: "welcome"; you: string; users: UserState[]; chat: ChatMessage[] }
+  | { t: "welcome"; you: string; users: UserState[]; chat: ChatMessage[]; board: BoardPost[] }
   | { t: "joined"; user: UserState }
   | { t: "moved"; id: string; x: number; y: number; dir: Dir; moving: boolean }
   /** 서버가 이동을 거절했을 때(과속·벽 통과) 보낸 사람에게만: 서버가 아는 마지막 위치로 되돌려요 */
@@ -104,8 +123,32 @@ export type ServerMsg =
   | { t: "status"; id: string; status: Status }
   | { t: "emote"; id: string; emote: Emote }
   | { t: "timer"; id: string; timer: TimerState | null }
+  | { t: "board_post"; post: BoardPost }
   | { t: "left"; id: string }
   | { t: "error"; code: "full" | "bad_join" | "name_taken" | "rate_limited" | "bad_message" | "join_timeout"; message: string };
+
+/**
+ * 게시판 글 정리: 보이지 않는 문자·제어문자(줄바꿈 제외) 제거, 줄바꿈 통일, NFC 정규화, 줄 끝 공백 제거,
+ * 빈 줄은 연속 1개까지만, 앞뒤 공백 제거, 줄 수·글자 수 제한. 비면 null. 서버와 클라이언트가 같이 써요.
+ */
+export function cleanPost(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const lines = stripInvisible(raw)
+    .replace(/\r\n?|\u2028|\u2029|\u0085/g, "\n")
+    .replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "")
+    .normalize("NFC")
+    .split("\n")
+    .map((l) => l.replace(/[ \t\u00a0\u3000]+/g, " ").trim());
+  const out: string[] = [];
+  for (const l of lines) {
+    if (l === "" && (out.length === 0 || out[out.length - 1] === "")) continue;
+    out.push(l);
+  }
+  while (out.length && out[out.length - 1] === "") out.pop();
+  const text = out.slice(0, BOARD_MAX_LINES).join("\n");
+  if (!text) return null;
+  return [...text].slice(0, BOARD_MAX_LEN).join("").trimEnd();
+}
 
 /** 채팅 정리: 보이지 않는 문자(U+200B–200F 등)·제어문자 제거, NFC 정규화, 공백 정리, 길이 제한. 비면 null. */
 export function cleanChat(raw: unknown): string | null {

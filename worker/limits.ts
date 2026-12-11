@@ -6,6 +6,7 @@ export interface LimitEnv {
   /** 테스트용으로 줄일 수 있어요(wrangler dev --var). 배포 값은 코드 기본값. */
   JOIN_TIMEOUT_MS?: string;
   EMPTY_ROOM_TTL_MS?: string;
+  BOARD_TTL_MS?: string;
 }
 
 export interface Limits {
@@ -15,10 +16,13 @@ export interface Limits {
   emptyRoomTtlMs: number;
   /** 아직 join 하지 않은 소켓까지 포함한 동시 연결 수 상한(정원 + 여유분). 넘으면 503. */
   connectionCap: number;
+  /** 게시판 글을 보관하는 기간. 방이 비어도 이 기간까지는 게시판을 유지해요. */
+  boardTtlMs: number;
 }
 
 export const DEFAULT_JOIN_TIMEOUT_MS = 10_000;
 export const DEFAULT_EMPTY_ROOM_TTL_MS = 10 * 60_000;
+export const DEFAULT_BOARD_TTL_MS = 30 * 24 * 3600_000;
 export const CONNECTION_SLACK = 10;
 
 function num(v: string | undefined, fallback: number, min: number, max: number): number {
@@ -31,6 +35,7 @@ export function limitsFromEnv(env: LimitEnv): Limits {
     joinTimeoutMs: num(env.JOIN_TIMEOUT_MS, DEFAULT_JOIN_TIMEOUT_MS, 500, 60_000),
     emptyRoomTtlMs: num(env.EMPTY_ROOM_TTL_MS, DEFAULT_EMPTY_ROOM_TTL_MS, 500, 24 * 3600_000),
     connectionCap: ROOM_CAP + CONNECTION_SLACK,
+    boardTtlMs: num(env.BOARD_TTL_MS, DEFAULT_BOARD_TTL_MS, 1000, 365 * 24 * 3600_000),
   };
 }
 
@@ -43,7 +48,8 @@ export const BUCKET_REFILL_PER_SEC = 20;
 export const STRIKE_LIMIT = 30;
 export const STRIKE_DECAY_PER_SEC = 1;
 /** 점수: 버킷이 빈 채 온 메시지 / 잘못된 메시지 / 거절된 이동(correct) / 입장 중복 시도 / 도배·상태 연타 */
-export const STRIKE = { overflow: 1, malformed: 2, rejectedMove: 1, repeatJoin: 5, throttled: 1 } as const;
+/** boardSpam: 게시판 글을 너무 자주/많이 쓰려 할 때 */
+export const STRIKE = { overflow: 1, malformed: 2, rejectedMove: 1, repeatJoin: 5, throttled: 1, boardSpam: 4 } as const;
 
 export interface RateState {
   tokens: number;

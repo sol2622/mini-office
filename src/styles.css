@@ -103,7 +103,7 @@ h2 { font-size: 15px; }
 .fatal { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 16px; background: rgba(255,247,251,.85); font-weight: 800; font-size: 18px; }
 @keyframes pop { from { transform: translate(-50%, -6px); opacity: 0; } }
 
-.side { display: grid; grid-template-rows: auto auto 1fr; gap: 14px; min-height: 0; }
+.side { display: grid; grid-template-rows: auto auto auto 1fr; gap: 14px; min-height: 0; }
 .panel { padding: 12px 14px; display: grid; gap: 10px; min-height: 0; }
 .count { background: var(--pink); border: 2px solid var(--ink); border-radius: 999px; padding: 0 8px; font-size: 12px; margin-left: 4px; }
 .users { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 180px; overflow: auto; }
@@ -156,3 +156,24 @@ h2 { font-size: 15px; }
 .pomo-field { display: flex; align-items: center; gap: 5px; }
 .pomo-field input { width: 54px; border: 2px solid var(--line); border-radius: 8px; padding: 3px 6px; font: inherit; font-weight: 700; text-align: center; background: #fff; }
 .pomo-field input:disabled { background: #f4f4f6; color: var(--muted); }
+
+.tabs { display: flex; gap: 6px; margin-bottom: -6px; }
+.tab { border: 2px solid var(--line); border-bottom: 0; background: #fff; border-radius: 10px 10px 0 0; padding: 5px 12px; font-size: 13px; font-weight: 700; position: relative; display: inline-flex; align-items: center; gap: 4px; }
+.tab.on { border-color: var(--ink); background: #fff0f5; }
+.tab .count { margin-left: 2px; }
+.dot { position: absolute; top: 2px; right: 3px; width: 8px; height: 8px; border-radius: 50%; background: #ff4d6d; border: 1.5px solid #fff; }
+.card[hidden] { display: none; }
+.boardcard { grid-template-rows: 1fr; }
+.board { display: grid; grid-template-rows: 1fr auto; gap: 8px; min-height: 0; }
+.board-list { list-style: none; margin: 0; padding: 0; overflow: auto; display: grid; align-content: start; gap: 8px; min-height: 120px; }
+.board-list li { border: 2px solid var(--line); border-radius: 10px; padding: 6px 9px; background: #fff; }
+.board-list li.mine { border-color: var(--pink-d); background: #fff7fa; }
+.board-list .empty { color: var(--muted); border: 0; background: none; padding: 0; }
+.board-head { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; align-items: baseline; }
+.board-head time { font-size: 11px; color: var(--muted); }
+.board-text { margin: 3px 0 0; font-size: 14px; line-height: 1.45; white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; }
+.board-form { display: grid; gap: 4px; }
+.board-form textarea { resize: none; font: inherit; }
+.board-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.board-foot .help { margin: 0; font-size: 11px; }
+.board-foot .btn { padding: 6px 12px; flex: none; }

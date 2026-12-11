@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { OfficeScene } from "../game/OfficeScene";
 import { DEFAULT_HEARTBEAT, OfficeConnection, type Heartbeat } from "../game/net";
-import { CHAT_MAX_LEN, STATUS_MIN_INTERVAL_MS, isValidRoomName, EMOTES, EMOTE_LABEL, STATUSES, STATUS_LABEL, type ChatMessage, type ClientMsg, type Emote, type ServerMsg, type Status, type UserState } from "../shared/protocol";
+import { CHAT_MAX_LEN, STATUS_MIN_INTERVAL_MS, isValidRoomName, EMOTES, EMOTE_LABEL, STATUSES, STATUS_LABEL, type BoardPost, BOARD_MAX_POSTS, type ChatMessage, type ClientMsg, type Emote, type ServerMsg, type Status, type UserState } from "../shared/protocol";
 import { AvatarPreview } from "./AvatarPreview";
+import { BoardPanel } from "./Board";
 import { PomodoroPanel, usePomodoro, type PomodoroApi } from "./Pomodoro";
 import type { GuestProfile } from "../storage";
 
@@ -35,6 +36,11 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   const [me, setMe] = useState<string | null>(null);
   const [users, setUsers] = useState<Record<string, UserState>>({});
   const [chat, setChat] = useState<ChatMessage[]>([]);
+  const [board, setBoard] = useState<BoardPost[]>([]);
+  const [tab, setTab] = useState<"chat" | "board">("chat");
+  const [boardUnread, setBoardUnread] = useState(false);
+  const tabRef = useRef<"chat" | "board">("chat");
+  tabRef.current = tab;
   const [conn, setConn] = useState<"connecting" | "open" | "closed">("connecting");
   const [toast, setToast] = useState<string | null>(null);
   const [fatal, setFatal] = useState<string | null>(null);
@@ -80,6 +86,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
           usersRef.current = map;
           setUsers(map);
           setChat(m.chat);
+          setBoard(m.board ?? []);
           pomoRef.current?.resend(); // 재접속이면 서버가 모르는 내 타이머를 다시 알려요
           break;
         }
@@ -97,6 +104,10 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
         case "chat":
           scene.showBubble(m.msg.userId, m.msg.text);
           setChat((c) => [...c.slice(-99), m.msg]);
+          break;
+        case "board_post":
+          setBoard((b) => [...b.filter((p) => p.id !== m.post.id), m.post].slice(-BOARD_MAX_POSTS));
+          if (tabRef.current !== "board") setBoardUnread(true);
           break;
         case "timer":
           scene.setTimer(m.id, m.timer);
@@ -327,7 +338,25 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
 
           <PomodoroPanel pomo={pomo} />
 
-          <section className="card panel chat">
+          <div className="tabs" role="tablist" aria-label="대화와 게시판">
+            <button role="tab" aria-selected={tab === "chat"} className={tab === "chat" ? "tab on" : "tab"} data-testid="tab-chat" onClick={() => setTab("chat")}>
+              💬 대화
+            </button>
+            <button
+              role="tab"
+              aria-selected={tab === "board"}
+              className={tab === "board" ? "tab on" : "tab"}
+              data-testid="tab-board"
+              onClick={() => {
+                setTab("board");
+                setBoardUnread(false);
+              }}
+            >
+              📌 게시판 {board.length > 0 && <span className="count">{board.length}</span>}
+              {boardUnread && <span className="dot" data-testid="board-unread" aria-label="새 글" />}
+            </button>
+          </div>
+          <section className="card panel chat" hidden={tab !== "chat"}>
             <h2>대화</h2>
             <ol className="log" ref={logRef} data-testid="chat-log">
               {chat.length === 0 && <li className="empty">아직 대화가 없어요. 먼저 인사해 보세요!</li>}
@@ -353,6 +382,10 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
                 보내기
               </button>
             </form>
+          </section>
+
+          <section className="card panel boardcard" hidden={tab !== "board"}>
+            <BoardPanel posts={board} me={me} onPost={(text) => connRef.current?.send({ t: "board_post", text })} />
           </section>
         </aside>
       </div>

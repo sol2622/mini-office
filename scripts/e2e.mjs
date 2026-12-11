@@ -1030,6 +1030,229 @@ if (FULL) {
   await P.browserContext().close();
 }
 
+if (FULL) {
+  // ---------- 게시판 ----------
+  const stampB = Date.now().toString(36);
+  const roomB = `board-${stampB}`;
+  const enterB = async (p, name, r = roomB) => {
+    await p.goto(`${BASE}?room=${r}`, { waitUntil: "networkidle0" });
+    await p.type("#guest-name", name);
+    await p.click(".guest-form button[type=submit]");
+    await p.waitForSelector(".preset-grid");
+    await p.click(".preset");
+    await p.click('[data-testid="save-avatar"]');
+  };
+  const postsOf = (p) => p.$$eval('[data-testid="board-post"]', (els) => els.map((e) => ({ name: e.querySelector("b").textContent, text: e.querySelector(".board-text").textContent, html: e.querySelector(".board-text").innerHTML })));
+  const writePost = async (p, text) => {
+    await p.click('[data-testid="tab-board"]');
+    await p.$eval('[data-testid="board-input"]', (e) => { e.value = ""; });
+    await p.focus('[data-testid="board-input"]');
+    await p.evaluate((t) => {
+      const el = document.querySelector('[data-testid="board-input"]');
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set;
+      setter.call(el, t);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    }, text);
+    await p.click('[data-testid="board-submit"]');
+  };
+
+  const BA = await newPage("BA");
+  const BB = await newPage("BB");
+  await enterB(BA, "글쓴이");
+  await enterB(BB, "독자");
+  ok(await waitFor(async () => (await me(BA)) && (await me(BB)), 15000), "게시판 확인용 두 사용자 입장");
+  const bAvatar = await BA.evaluate(() => JSON.parse(localStorage.getItem("mini-office:guest:v1")).avatar);
+  await BA.click('[data-testid="tab-board"]');
+  ok((await BA.$eval('[data-testid="board-list"]', (e) => e.innerText)).includes("아직 글이 없어요"), "처음엔 빈 게시판 안내");
+  await BA.screenshot({ path: `${SHOTS}/1-board-empty.png` });
+
+  // 작성: 줄바꿈 유지, HTML은 글자 그대로(XSS 없음), 보이지 않는 문자 제거, 같은 방 사람에게 실시간으로
+  const nasty = '첫 줄 <img src=x onerror="window.__xss=1"> <script>window.__xss=2</script>\n\n\n\u200b둘\u202e째\ufeff 줄 \u0041\u030a  끝   ';
+  await writePost(BA, nasty);
+  ok(await waitFor(async () => (await postsOf(BA)).length === 1), "작성한 글이 내 목록에 뜸");
+  ok(await waitFor(() => BB.$('[data-testid="board-unread"]').then(Boolean), 4000, 50), "다른 사람(대화 탭)에게 새 글 알림 점");
+  await BB.screenshot({ path: `${SHOTS}/2-board-unread-dot.png` });
+  await BB.click('[data-testid="tab-board"]');
+  ok(await waitFor(async () => (await postsOf(BB)).length === 1), "같은 방 사람에게 실시간으로 보임");
+  const got = (await postsOf(BB))[0];
+  ok(got.name === "글쓴이", `작성자 이름은 서버가 넣음 (${got.name})`);
+  ok(got.text === "첫 줄 <img src=x onerror=\"window.__xss=1\"> <script>window.__xss=2</script>\n\n둘째 줄 \u00c5 끝", `HTML은 글자 그대로, 빈 줄은 1개로, 보이지 않는 문자 제거, NFC 정규화 ${JSON.stringify(got.text)}`);
+  ok(!got.html.includes("<img") && !got.html.includes("<script"), "HTML로 해석되지 않고 이스케이프돼 있음");
+  ok((await BB.$$('[data-testid="board-list"] img, [data-testid="board-list"] script')).length === 0 && !(await BB.evaluate(() => window.__xss)) && !(await BA.evaluate(() => window.__xss)), "img/script 요소 없음, 스크립트 실행 안 됨");
+  ok(!(await BB.$('[data-testid="board-unread"]')), "게시판 탭을 열면 알림 점이 사라짐");
+  await sleep(2200);
+  await writePost(BB, "독자의 답글입니다 👍");
+  ok(await waitFor(async () => (await postsOf(BA)).length === 2, 4000, 50), "답글도 실시간으로");
+  const order = (await postsOf(BA)).map((p) => p.name);
+  ok(order[0] === "독자" && order[1] === "글쓴이", `최신 글이 위 (${order.join(",")})`);
+  await BA.screenshot({ path: `${SHOTS}/3-board-list.png` });
+  // 새로 들어와도(새로고침) 남아 있음
+  await BA.reload({ waitUntil: "load" });
+  ok(await waitFor(() => me(BA), 15000), "작성자 새로고침 후 재입장");
+  await BA.click('[data-testid="tab-board"]');
+  const keptOk = await waitFor(async () => (await postsOf(BA)).length === 2, 6000, 50);
+  if (!keptOk) console.log("DEBUG after reload:", JSON.stringify(await postsOf(BA)), await BA.evaluate(() => document.body.innerText.slice(0, 400)));
+  ok(keptOk, "저장돼서 다시 들어와도 게시글이 남아 있음");
+  // 빈 글은 화면에서 막힘
+  await BA.click('[data-testid="board-submit"]');
+  ok((await BA.$eval('[data-testid="board-help"]', (e) => e.innerText)).includes("입력해 주세요"), "빈 글은 화면에서 막힘");
+  await BA.screenshot({ path: `${SHOTS}/4-board-empty-error.png` });
+  await BB.browserContext().close();
+
+  // 서버 검증(원시 WebSocket)
+  const X = await (await browser.createBrowserContext()).newPage();
+  await X.goto(new URL("/api/health", BASE).href);
+  await X.evaluate((avatar) => {
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const join = (room, name) =>
+      new Promise((resolve) => {
+        const ws = new WebSocket(`${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/ws?room=${room}`);
+        const c = { ws, msgs: [], code: null };
+        ws.addEventListener("message", (e) => { if (e.data !== "pong") c.msgs.push(JSON.parse(e.data)); });
+        ws.addEventListener("close", (e) => (c.code = e.code));
+        ws.addEventListener("open", async () => {
+          ws.send(JSON.stringify({ t: "join", name, avatar }));
+          for (let i = 0; i < 40 && !c.msgs.some((m) => m.t === "welcome" || m.t === "error"); i++) await sleep(50);
+          c.welcome = c.msgs.find((m) => m.t === "welcome");
+          resolve(c);
+        });
+      });
+    window.__b = { sleep, join, posts: (c) => c.msgs.filter((m) => m.t === "board_post").map((m) => m.post), errors: (c) => c.msgs.filter((m) => m.t === "error").map((m) => m.code) };
+  }, bAvatar);
+
+  const rules = await X.evaluate(async (room) => {
+    const { sleep, join, posts, errors } = window.__b;
+    const a = await join(room, "규칙검사");
+    const send = (text, extra = {}) => a.ws.send(JSON.stringify({ t: "board_post", text, ...extra }));
+    const out = {};
+    // 작성자 이름·id는 서버가 정함(클라이언트가 이름을 보내도 무시)
+    send("이름 바꿔치기 시도", { name: "관리자", userId: "zzzz", ts: 1, id: "fake" });
+    await sleep(300);
+    const p0 = posts(a).at(-1);
+    out.name = p0?.name;
+    out.userIdIsConn = p0?.userId === a.welcome.you;
+    out.tsRecent = Math.abs(p0.ts - Date.now()) < 5000;
+    // 길이 300자 제한 / 8줄 제한
+    await sleep(2100);
+    send("가".repeat(500));
+    await sleep(300);
+    out.len = [...(posts(a).at(-1)?.text ?? "")].length;
+    await sleep(2100);
+    send(Array.from({ length: 12 }, (_, i) => `줄${i + 1}`).join("\n"));
+    await sleep(300);
+    out.lines = (posts(a).at(-1)?.text ?? "").split("\n").length;
+    // 빈 글·공백만·보이지 않는 문자만·숫자 아님: 저장 안 됨
+    const before = posts(a).length;
+    for (const t of ["", "   \n\t  ", "\u200b\u200d\u202e\u2060\ufeff", 123, null]) { send(t); await sleep(120); }
+    await sleep(300);
+    out.emptyStored = posts(a).length - before;
+    out.emptyErrors = errors(a).filter((c) => c === "bad_message").length;
+    out.openAfterEmpty = a.ws.readyState === 1;
+    await sleep(2100);
+    // 보이지 않는 문자는 지워지고, 제어문자도
+    send("보\u200b이\u200d지\u202e않\u2060는\ufeff 문\u0001자\u0007");
+    await sleep(300);
+    out.cleaned = posts(a).at(-1)?.text;
+    return out;
+  }, `bdrules-${stampB}`);
+  ok(rules.name === "규칙검사" && rules.userIdIsConn && rules.tsRecent, `작성자 이름·id·시각은 서버가 정함 (이름 '${rules.name}')`);
+  ok(rules.len === 300, `글자 수 제한 300자 (${rules.len})`);
+  ok(rules.lines === 8, `줄 수 제한 8줄 (${rules.lines})`);
+  ok(rules.emptyStored === 0 && rules.emptyErrors >= 3 && rules.openAfterEmpty, `빈 글·공백만·보이지 않는 문자만·잘못된 타입은 저장 안 됨 (거부 ${rules.emptyErrors}건)`);
+  ok(rules.cleaned === "보이지않는 문자", `보이지 않는 문자·제어문자 제거 (${JSON.stringify(rules.cleaned)})`);
+
+  // 작성 속도 제한: 최소 간격 2초 / 1분에 5개 / 반복하면 끊김(벌점)
+  const rate = await X.evaluate(async (room) => {
+    const { sleep, join, posts, errors } = window.__b;
+    const out = {};
+    const a = await join(room, "속도검사");
+    const obs = await join(room, "속도관찰");
+    const send = (text) => a.ws.send(JSON.stringify({ t: "board_post", text }));
+    send("하나");
+    await sleep(100);
+    send("너무 빨리 둘"); // 간격 < 2초
+    await sleep(300);
+    out.fastErrors = errors(a).filter((c) => c === "rate_limited").length;
+    out.stored = posts(obs).length;
+    for (let i = 2; i <= 5; i++) { await sleep(2100); send(`글${i}`); }
+    await sleep(2100);
+    send("여섯째"); // 1분에 5개 초과
+    await sleep(400);
+    out.perMinuteErrors = errors(a).filter((c) => c === "rate_limited").length;
+    out.storedAfter = posts(obs).length;
+    out.stillOpen = a.ws.readyState === 1;
+    // 반복 위반 → 벌점 누적으로 연결 끊김(4008)
+    for (let i = 0; i < 12 && a.code === null; i++) { send("도배"); await sleep(40); }
+    for (let i = 0; i < 20 && a.code === null; i++) await sleep(50);
+    out.closed = a.code;
+    out.obsOpen = obs.ws.readyState === 1;
+    out.stored2 = posts(obs).length;
+    return out;
+  }, `bdrate-${stampB}`);
+  ok(rate.fastErrors === 1 && rate.stored === 1, `2초 안에 또 쓰면 거부 (거부 ${rate.fastErrors}, 저장 ${rate.stored})`);
+  ok(rate.perMinuteErrors === 2 && rate.storedAfter === 5 && rate.stillOpen, `1분에 5개 초과는 거부 (저장 ${rate.storedAfter}개)`);
+  ok(rate.closed === 4008 && rate.obsOpen && rate.stored2 === 5, `반복 위반은 벌점 누적으로 연결 종료(4008), 다른 연결은 유지 (${rate.closed})`);
+
+  // 방별 개수 제한: 50개까지, 넘으면 오래된 글부터 정리
+  const cap = await X.evaluate(async (room) => {
+    const { sleep, join, posts } = window.__b;
+    const socks = [];
+    for (let i = 0; i < 11; i++) socks.push(await join(room, `작성${i}`));
+    const first = socks[0];
+    first.ws.send(JSON.stringify({ t: "board_post", text: "FIRST" }));
+    await sleep(300);
+    await Promise.all(
+      socks.map(async (c, i) => {
+        for (let k = 0; k < 5; k++) {
+          if (i === 0 && k === 0) { await sleep(2100); continue; } // FIRST 이미 올림
+          c.ws.send(JSON.stringify({ t: "board_post", text: `s${i}-${k}` }));
+          await sleep(2100);
+        }
+      }),
+    );
+    await sleep(500);
+    const late = await join(room, "나중에");
+    const b = late.welcome.board;
+    const r = { total: socks.reduce((n, c) => n + posts(c).length, 0) / socks.length, count: b.length, hasFirst: b.some((p) => p.text === "FIRST"), sorted: b.every((p, i) => i === 0 || b[i - 1].ts <= p.ts), newest: b.at(-1)?.text };
+    return r;
+  }, `bdcap-${stampB}`);
+  ok(cap.count === 50 && !cap.hasFirst && cap.sorted, `방별 최대 50개, 가장 오래된 글(FIRST)부터 정리됨 (남은 ${cap.count}개, 시간순 ${cap.sorted})`);
+
+  // 방이 비어 정리돼도 게시판은 보관 기간 동안 유지(채팅 등은 정리), 보관 기간이 지나면 정리
+  const health = JSON.parse(await X.evaluate(() => document.body.innerText));
+  if (health.limits.boardTtlMs <= 60000 && health.limits.emptyRoomTtlMs <= 6000) {
+    const ttl = health.limits.boardTtlMs;
+    const gc = await X.evaluate(async (room, ttl, emptyTtl) => {
+      const { sleep, join } = window.__b;
+      const out = {};
+      const a = await join(room, "보관검사");
+      const t0 = Date.now();
+      a.ws.send(JSON.stringify({ t: "board_post", text: "남겨질 글" }));
+      a.ws.send(JSON.stringify({ t: "chat", text: "사라질 대화" }));
+      await sleep(400);
+      a.ws.close();
+      await sleep(emptyTtl + 2500); // 빈 방 정리 이후
+      const b = await join(room, "재방문1");
+      out.boardAfterEmptyCleanup = b.welcome.board.map((p) => p.text);
+      out.chatAfterEmptyCleanup = b.welcome.chat.length;
+      b.ws.close();
+      // 보관 기간이 지날 때까지 기다림(글 작성 시각 기준) + alarm 여유
+      const wait = Math.max(0, t0 + ttl - Date.now()) + 4000;
+      await sleep(wait);
+      const c = await join(room, "재방문2");
+      out.boardAfterTtl = c.welcome.board.length;
+      c.ws.close();
+      return out;
+    }, `bdgc-${stampB}`, ttl, health.limits.emptyRoomTtlMs);
+    ok(gc.boardAfterEmptyCleanup.length === 1 && gc.boardAfterEmptyCleanup[0] === "남겨질 글" && gc.chatAfterEmptyCleanup === 0, `빈 방 정리 후에도 게시판은 유지, 채팅은 정리 (게시판 ${JSON.stringify(gc.boardAfterEmptyCleanup)}, 채팅 ${gc.chatAfterEmptyCleanup}개)`);
+    ok(gc.boardAfterTtl === 0, `보관 기간(${ttl}ms)이 지나면 게시판도 정리 (${gc.boardAfterTtl}개)`);
+  } else {
+    console.log(`skip 게시판 보관 기간 확인: BOARD_TTL_MS=${health.limits.boardTtlMs} (npm run dev:test 로 짧게 띄우면 확인해요)`);
+  }
+  await X.browserContext().close();
+  await BA.browserContext().close();
+}
+
 const real = errors.filter((e) => !/favicon/.test(e));
 ok(real.length === 0, `콘솔 에러 없음 ${real.length ? JSON.stringify(real.slice(0, 5)) : ""}`);
 await browser.close();
