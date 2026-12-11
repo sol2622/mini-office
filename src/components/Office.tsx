@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { OfficeScene } from "../game/OfficeScene";
-import { OfficeConnection } from "../game/net";
+import { DEFAULT_HEARTBEAT, OfficeConnection, type Heartbeat } from "../game/net";
 import { CHAT_MAX_LEN, STATUS_MIN_INTERVAL_MS, isValidRoomName, EMOTES, EMOTE_LABEL, STATUSES, STATUS_LABEL, type ChatMessage, type ClientMsg, type Emote, type ServerMsg, type Status, type UserState } from "../shared/protocol";
 import { AvatarPreview } from "./AvatarPreview";
 import type { GuestProfile } from "../storage";
@@ -13,12 +13,20 @@ function idleMsFromUrl() {
   return Number.isFinite(v) && v >= 1000 ? v : 5 * 60 * 1000;
 }
 
+/** 개발 모드 전용: ?hb=핑간격ms,응답제한ms 로 하트비트 시간을 줄여 테스트해요. 프로덕션에서는 항상 기본값이에요. */
+function heartbeatFromQuery(): Heartbeat {
+  if (!import.meta.env.DEV) return DEFAULT_HEARTBEAT;
+  const [ping, timeout] = (new URLSearchParams(location.search).get("hb") ?? "").split(",").map(Number);
+  if (ping >= 200 && timeout >= 200) return { pingMs: ping, pongTimeoutMs: timeout };
+  return DEFAULT_HEARTBEAT;
+}
+
 function roomFromUrl() {
   const r = new URLSearchParams(location.search).get("room") ?? "main";
   return isValidRoomName(r) ? r : "main";
 }
 
-export function Office({ profile, onEdit, onLogout }: { profile: GuestProfile; onEdit: () => void; onLogout: () => void }) {
+export function Office({ profile, onEdit, onLogout, onRename }: { profile: GuestProfile; onEdit: () => void; onLogout: () => void; onRename: (taken: string) => void }) {
   const host = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<OfficeScene | null>(null);
   const connRef = useRef<OfficeConnection | null>(null);
@@ -115,18 +123,22 @@ export function Office({ profile, onEdit, onLogout }: { profile: GuestProfile; o
     let connection: OfficeConnection | null = null;
     ready.then(() => {
       if (sceneRef.current !== scene) return;
-      connection = new OfficeConnection(room, () => ({ t: "join", name: profile.name, avatar: profile.avatar }), onMsg, setConn);
+      connection = new OfficeConnection(room, () => ({ t: "join", name: profile.name, avatar: profile.avatar }), onMsg, setConn, heartbeatFromQuery());
       connRef.current = connection;
       connection.connect();
     });
-    // 테스트·디버그용 훅
-    (window as unknown as { __office?: unknown }).__office = {
-      scene,
-      me: () => meRef.current,
-      pos: (id?: string) => scene.getPosition(id ?? meRef.current ?? ""),
-      /** 테스트용: 원시 메시지 보내기(서버 검증 확인) */
-      send: (m: ClientMsg) => connRef.current?.send(m),
-    };
+    // 테스트·디버그용 훅: 개발 모드에서만 만들어요(프로덕션 번들에는 들어가지 않아요).
+    if (import.meta.env.DEV) {
+      (window as unknown as { __office?: unknown }).__office = {
+        scene,
+        me: () => meRef.current,
+        pos: (id?: string) => scene.getPosition(id ?? meRef.current ?? ""),
+        /** 테스트용: 원시 메시지 보내기(서버 검증 확인) */
+        send: (m: ClientMsg) => connRef.current?.send(m),
+        /** 테스트용: 하트비트 통계 */
+        conn: () => connRef.current?.stats,
+      };
+    }
 
     return () => {
       connection?.close();
@@ -248,8 +260,8 @@ export function Office({ profile, onEdit, onLogout }: { profile: GuestProfile; o
               <div className="fatal-box">
                 <p>{fatal}</p>
                 {nameTaken && (
-                  <button className="btn btn-primary" data-testid="rename" onClick={onLogout}>
-                    다른 이름으로 입장하기
+                  <button className="btn btn-primary" data-testid="rename" onClick={() => onRename(profile.name)}>
+                    이름만 다시 정하기
                   </button>
                 )}
               </div>

@@ -218,7 +218,7 @@ function isoArt(it: Furniture, top: number, back: (g: Painter) => void, front?: 
 }
 
 /** 가구 하나를 그려요. 같은 종류는 크기만 다르고 그림 규칙이 같아요. */
-export function drawFurniture(it: Furniture): FurnitureArt | null {
+function drawFurniture(it: Furniture): FurnitureArt | null {
   const W = it.w;
   const D = it.h;
   switch (it.kind) {
@@ -338,4 +338,17 @@ export function drawFurniture(it: Furniture): FurnitureArt | null {
     case "rug":
       return null; // 배경에 같이 그려요
   }
+}
+
+const furnitureCache = new Map<string, FurnitureArt | null>();
+/** 같은 종류·크기(소파는 양 끝 모양까지)면 그림이 같아서 한 번만 그려요. */
+function furnitureKey(it: Furniture): string {
+  const variant = it.kind === "sofa" ? (it.id === "sofa1" ? "L" : it.id === "sofa5" ? "R" : "M") : "";
+  return `${it.kind}:${it.w}x${it.h}${variant}`;
+}
+export function cachedFurnitureArt(it: Furniture): { key: string; art: FurnitureArt } | null {
+  const key = furnitureKey(it);
+  if (!furnitureCache.has(key)) furnitureCache.set(key, drawFurniture(it));
+  const art = furnitureCache.get(key);
+  return art ? { key, art } : null;
 }

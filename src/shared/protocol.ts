@@ -25,15 +25,15 @@ export const CHAT_HISTORY = 100;
 export const MOVE_MIN_INTERVAL_MS = 80; // 초당 약 10~12회
 /** 걷는 속도(바닥 px/s). 클라이언트 이동과 서버 과속 검증이 같이 써요. */
 export const MOVE_SPEED = 120;
-/** 서버가 받아 주는 이동 거리 = MOVE_SPEED x min(경과시간, MOVE_MAX_DT_MS) x MOVE_SLACK + MOVE_SLACK_PX */
-export const MOVE_MAX_DT_MS = 500;
+/**
+ * 서버의 이동 거리 예산(px). 걸어서 갈 수 있는 거리는 MOVE_SPEED x MOVE_SLACK 으로 차오르는 예산 안에서만 받아 줘요.
+ * 메시지가 몰려 도착해도(프레임 지연·네트워크 지터) 평균 속도는 지켜지고, 예산 상한(MOVE_BUDGET_CAP_PX)만큼만 한꺼번에 쓸 수 있어요.
+ */
 export const MOVE_SLACK = 1.3;
-export const MOVE_SLACK_PX = 12;
+export const MOVE_BUDGET_CAP_PX = 60;
+export const MOVE_BUDGET_REFILL_PX_PER_MS = (MOVE_SPEED * MOVE_SLACK) / 1000;
 /** 한 번의 move 메시지로 옮길 수 있는 최대 거리(바닥 px). 정상 클라이언트는 100ms마다 보내서 약 12px. */
 export const MOVE_MAX_STEP_PX = 24;
-export function maxMoveDistance(dtMs: number): number {
-  return (MOVE_SPEED * Math.min(Math.max(dtMs, 0), MOVE_MAX_DT_MS) * MOVE_SLACK) / 1000 + MOVE_SLACK_PX;
-}
 /** status 메시지 최소 간격(서버가 강제, 클라이언트는 이 간격을 지켜 보내요) */
 export const STATUS_MIN_INTERVAL_MS = 500;
 export const CHAT_RATE = { count: 5, windowMs: 5000 };
@@ -59,7 +59,7 @@ export interface ChatMessage {
 
 // 클라이언트 → 서버
 export type ClientMsg =
-  | { t: "join"; name: string; avatar: AvatarConfig }
+  | { t: "join"; name: string; avatar: AvatarConfig; sid?: string }
   | { t: "move"; x: number; y: number; dir: Dir; moving: boolean }
   | { t: "chat"; text: string }
   | { t: "status"; status: Status }

@@ -18,12 +18,12 @@ import {
   CHAT_RATE,
   DIRS,
   EMOTES,
-  MOVE_MIN_INTERVAL_MS,
+  MOVE_BUDGET_CAP_PX,
+  MOVE_BUDGET_REFILL_PX_PER_MS,
   MOVE_MAX_STEP_PX,
   ROOM_CAP,
   STATUSES,
   cleanChat,
-  maxMoveDistance,
   type ChatMessage,
   type ClientMsg,
   type ServerMsg,
@@ -35,9 +35,13 @@ interface Attachment {
   joined: boolean;
   /** 연결된 시각(ms). join 타임아웃 alarm 계산에 써요. */
   connectedAt: number;
+  /** 클라이언트가 페이지마다 만든 임의 문자열. 같은 탭이 끊겼다 다시 붙을 때 남은 옛 연결을 대신하게 해 줘요(공개하지 않아요). */
+  sid?: string;
   /** leave 했거나 한도 초과로 닫는 중이면 true. 이후 메시지는 모두 무시해요. */
   closing?: boolean;
   user?: UserState;
+  /** 이동 거리 예산(px)과 마지막으로 계산한 시각 */
+  moveBudget?: number;
   lastMoveAt: number;
   chatTimes: number[];
   lastEmoteAt: number;
@@ -54,9 +58,18 @@ const SERVER_FOOT_TOLERANCE = 0;
 const EMPTY_AT_KEY = "emptyAt";
 
 const MAX_MSG_BYTES = 4096;
+const CLOSE_REPLACED = 4004;
+const SID_RE = /^[A-Za-z0-9-]{8,64}$/;
 
 export class OfficeRoom extends DurableObject<LimitEnv> {
   private chat: ChatMessage[] | null = null;
+
+  constructor(ctx: DurableObjectState, env: LimitEnv) {
+    super(ctx, env);
+    // 하트비트: 클라이언트가 보내는 "ping"에는 런타임이 DO를 깨우지 않고 바로 "pong"으로 답해요.
+    // 그래서 webSocketMessage를 거치지 않아 속도 제한(토큰)·잘못된 메시지 벌점에 걸리지 않아요.
+    this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+  }
 
   async fetch(request: Request): Promise<Response> {
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
@@ -247,9 +260,14 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
         await this.reschedule(ws);
         return;
       }
-      const others = this.joinedSockets();
+      const sid = typeof msg.sid === "string" && SID_RE.test(msg.sid) ? msg.sid : undefined;
+      let others = this.joinedSockets();
       // 방 안 중복 이름 금지(NFC 정규화 + 대소문자 무시)
       const key = nameKey(name.name);
+      // 같은 탭(같은 sid)이 끊겼다 다시 붙은 거면, 서버가 아직 모르고 있는 옛 연결을 닫고 이어서 들어와요.
+      const stale = sid ? others.filter((o) => nameKey(o.user.name) === key && this.att(o.ws).sid === sid) : [];
+      for (const o of stale) this.closeSocket(o.ws, CLOSE_REPLACED, "replaced");
+      if (stale.length) others = others.filter((o) => !stale.some((s) => s.ws === o.ws));
       if (others.some((o) => nameKey(o.user.name) === key)) {
         this.send(ws, { t: "error", code: "name_taken", message: `'${name.name}' 이름은 이 방에서 이미 쓰고 있어요. 다른 이름으로 들어와 주세요.` });
         this.closeSocket(ws, CLOSE_NAME_TAKEN, "name_taken");
@@ -275,6 +293,7 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
       };
       a.joined = true;
       a.user = user;
+      a.sid = sid;
       ws.serializeAttachment(a);
       const chat = await this.loadChat();
       this.send(ws, { t: "welcome", you: user.id, users: [user, ...others.map((o) => o.user)], chat: chat.slice(-50) });
@@ -288,8 +307,8 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
 
     switch (msg.t) {
       case "move": {
-        // 서버 쪽 스로틀: 너무 잦은 이동은 버려요(클라이언트는 ~10/s로 보냄).
-        if (now - a.lastMoveAt < MOVE_MIN_INTERVAL_MS) return;
+        // 메시지 빈도는 위의 토큰 버킷이 제한해요. 이동 메시지를 간격으로 "버리면" 클라이언트가 보낸 줄 아는 위치와
+        // 서버가 아는 위치가 벌어져서 다음 이동이 거절되니, 버리지 않고 아래 거리 예산으로 속도만 지켜요.
         const { x, y, dir, moving } = msg;
         if (typeof x !== "number" || typeof y !== "number" || !Number.isFinite(x) || !Number.isFinite(y) || !DIRS.includes(dir)) {
           this.strike(ws, a, STRIKE.malformed, now);
@@ -297,21 +316,24 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
         }
         const nx = Math.round(Math.min(Math.max(x, 0), WORLD_W));
         const ny = Math.round(Math.min(Math.max(y, 0), WORLD_H));
-        // 과속·순간이동 방지: 지난 이동 이후 시간만큼만 갈 수 있어요(MOVE_SPEED 기준 + 여유).
+        // 과속·순간이동 방지: 걸을 수 있는 거리는 시간에 비례해 차오르는 예산(상한 MOVE_BUDGET_CAP_PX)만큼만 쓸 수 있어요.
         // 벽·가구 통과 방지: 지난 위치 → 새 위치 선분을 발 상자가 쓸고 지나가도 막힌 타일이 없어야 해요.
         const dist = Math.hypot(nx - user.x, ny - user.y);
-        // 한 메시지당 절대 상한(MOVE_MAX_STEP_PX) + 시간 기반 상한 + 구간 전체 충돌 검사(발 상자 크기, 모서리 끼임 방지)
+        const budget = Math.min(MOVE_BUDGET_CAP_PX, (a.moveBudget ?? MOVE_BUDGET_CAP_PX) + Math.max(0, now - (a.lastMoveAt || now)) * MOVE_BUDGET_REFILL_PX_PER_MS);
+        // 한 메시지당 절대 상한(MOVE_MAX_STEP_PX) + 거리 예산 + 구간 전체 충돌 검사(발 상자 크기, 모서리 끼임 방지)
         if (
           dist > MOVE_MAX_STEP_PX ||
-          dist > maxMoveDistance(now - a.lastMoveAt) ||
+          dist > budget ||
           !walkable(nx, ny, 1) ||
           !segmentWalkable(user.x, user.y, nx, ny, 0, SERVER_FOOT_TOLERANCE)
         ) {
+          a.moveBudget = budget;
           a.lastMoveAt = now;
           this.send(ws, { t: "correct", x: user.x, y: user.y });
           this.strike(ws, a, STRIKE.rejectedMove, now); // 거절된 이동 반복도 세요(attachment 저장 포함)
           return;
         }
+        a.moveBudget = budget - dist;
         user.x = nx;
         user.y = ny;
         user.dir = dir;
