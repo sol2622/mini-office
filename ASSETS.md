@@ -5,16 +5,16 @@
 
 | 무엇 | 파일 | 출처 / 라이선스 |
 | --- | --- | --- |
-| 미니미(피부·헤어·눈·상의·하의·신발·액세서리, 4방향 걷기) | `src/avatar/draw.ts` | 이 저장소에서 직접 그림 |
+| 미니미(피부·헤어·눈·상의·하의·신발·액세서리, 아이소 4방향 SW/SE/NE/NW 걷기) | `src/avatar/draw.ts` | 이 저장소에서 직접 그림 |
 | 기본 미니미 8종 | `src/avatar/presets.ts` | 이 저장소에서 직접 만듦 |
-| 바닥·벽·러그 | `src/game/art.ts` (`drawBackground`) | 이 저장소에서 직접 그림 |
-| 가구(책상, 의자, 소파, 커피테이블, 카운터, 커피머신, 화분, 화이트보드, 창문, 책장) | `src/game/art.ts` (`drawFurniture`) | 이 저장소에서 직접 그림 |
+| 아이소메트릭 바닥(2:1 마름모 마루)·뒤쪽 벽 두 면·러그·벽걸이(창문, 화이트보드, 액자, 시계) | `src/game/art.ts` (`drawBackground`), 좌표 변환 `src/game/iso.ts` | 이 저장소에서 직접 그림(Canvas 2D 다각형) |
+| 아이소 가구(책상, 의자, 소파, 커피테이블, 카운터, 커피머신, 화분, 책장). 의자·소파는 방석(사람 뒤)과 등받이(사람 앞) 두 층 | `src/game/art.ts` (`drawFurniture`) | 이 저장소에서 직접 그림(Canvas 2D 다각형) |
 | 이모트 아이콘(손 흔들기, 하트, 박수, 커피) | `src/game/emotes.ts` | 이 저장소에서 직접 그림 |
 | 글꼴 | 시스템 글꼴(Gothic A1 / Noto Sans KR / Apple SD Gothic Neo / 맑은 고딕) | 웹폰트 파일을 포함하지 않음 |
 
 ## 그림 바꿔 끼우기
 
-- 가구: `src/assets/manifest.ts`의 `FURNITURE_ART`에 `{ src: "/assets/desk.png", offsetY: 16 }`처럼 넣으면 그 가구는 PNG로 그려져요. 이미지는 `public/assets/`에 두면 돼요.
-- 미니미: 시트 레이아웃은 프레임 24×32px, 가로 3칸(서기/왼발/오른발) × 세로 4줄(down/left/right/up)이에요. 같은 레이아웃이면 PNG 시트로 바꿀 수 있어요.
+- 가구: `src/assets/manifest.ts`의 `FURNITURE_ART`에 `{ src: "/assets/desk.png", offsetY: 64 }`처럼 넣으면 그 가구는 PNG로 그려져요. 이미지는 `public/assets/`에 두면 돼요. 아이소 기준이라 이미지 크기는 가로 `(w+h)*32`, 세로 `(w+h)*16 + offsetY`px이고, 가구 바닥 마름모가 이미지 아래쪽에 오게 그려요.
+- 미니미: 시트 레이아웃은 프레임 24×32px, 가로 3칸(서기/왼발/오른발) × 세로 4줄(down=SW 앞모습 / left=NW 뒷모습 / right=SE 앞모습 / up=NE 뒷모습)이에요. 같은 레이아웃이면 PNG 시트로 바꿀 수 있어요.
 
 외부 에셋을 추가할 땐 **CC0 등 라이선스를 확인한 것만** 쓰고, 이 표에 출처 URL과 라이선스를 적어 주세요.

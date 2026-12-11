@@ -1,5 +1,8 @@
 // 미니미를 파츠(피부/헤어/눈/상의/하의/신발/액세서리)별로 겹쳐 그려서 스프라이트 시트를 만들어요.
 // 시트 레이아웃: 프레임 24x32px, 가로 3프레임(서기, 왼발, 오른발) x 세로 4방향(down, left, right, up).
+// 아이소메트릭 방향: down=SW(앞모습, 화면 왼쪽 아래), right=SE(앞모습, 오른쪽 아래),
+//                    up=NE(뒷모습, 오른쪽 위), left=NW(뒷모습, 왼쪽 위).
+// SW 앞모습과 NE 뒷모습을 그리고, SE·NW는 좌우 반전해서 만들어요.
 // 나중에 그린 PNG로 바꾸고 싶으면 같은 레이아웃의 시트를 만들어 manifest에서 연결하면 돼요.
 import { SKIN_TONES, type AvatarConfig } from "../shared/avatar";
 import type { Dir } from "../shared/protocol";
@@ -26,7 +29,9 @@ export function shade(hex: string, amt: number): string {
 
 type Px = (x: number, y: number, w: number, h: number, c: string) => void;
 
+/** back=false: SW(왼쪽 아래를 보는 3/4 앞모습), back=true: NE(오른쪽 위를 보는 3/4 뒷모습) */
 function drawFront(p: Px, a: AvatarConfig, frame: number, back: boolean) {
+  const lk = back ? 0 : -2; // 얼굴을 화면 왼쪽으로 살짝 돌려요
   const skin = SKIN_TONES[a.skin];
   const b = frame === 0 ? 0 : 1; // 걸을 때 몸이 살짝 들썩
   const lLift = frame === 1 ? 1 : 0;
@@ -109,11 +114,11 @@ function drawFront(p: Px, a: AvatarConfig, frame: number, back: boolean) {
       }
       if (a.eyes === "sleepy") p(x - 1, 10 + hb, 3, 1, DARK);
     };
-    e(8);
-    e(14);
-    p(6, 12 + hb, 2, 1, "#ff9aa8");
-    p(16, 12 + hb, 2, 1, "#ff9aa8");
-    p(11, 13 + hb, 2, 1, "#c0605a");
+    e(8 + lk);
+    e(14 + lk);
+    p(5, 12 + hb, 2, 1, "#ff9aa8");
+    p(14, 12 + hb, 2, 1, "#ff9aa8");
+    p(11 + lk, 13 + hb, 2, 1, "#c0605a");
   }
 
   // 헤어
@@ -125,6 +130,12 @@ function drawFront(p: Px, a: AvatarConfig, frame: number, back: boolean) {
     if (a.hair === "long") p(4, 12 + hb, 16, 9, hc);
     if (a.hair === "bob") p(3, 5 + hb, 18, 10, hc);
     p(5, 13 + hb, 14, 1, hd);
+    // 3/4 뒷모습: 오른쪽 볼과 귀가 살짝 보여요
+    if (a.hair !== "long" && a.hair !== "bob") {
+      p(18, 7 + hb, 2, 6, skin);
+      p(19, 9 + hb, 1, 2, shade(skin, -0.12));
+    }
+    if (a.accessory === "glasses") p(17, 9 + hb, 3, 1, DARK);
   } else {
     p(5, 1 + hb, 14, 2, hc);
     p(4, 2 + hb, 16, 4, hc);
@@ -155,13 +166,13 @@ function drawFront(p: Px, a: AvatarConfig, frame: number, back: boolean) {
 
   // 액세서리
   if (a.accessory === "glasses" && !back) {
-    for (const x of [7, 13]) {
+    for (const x of [7 + lk, 13 + lk]) {
       p(x, 8 + hb, 4, 1, DARK);
       p(x, 11 + hb, 4, 1, DARK);
       p(x, 8 + hb, 1, 4, DARK);
       p(x + 3, 8 + hb, 1, 4, DARK);
     }
-    p(11, 9 + hb, 2, 1, DARK);
+    p(11 + lk, 9 + hb, 2, 1, DARK);
   }
   if (a.accessory === "hat") {
     p(4, 0 + hb, 16, 5, ACCENT);
@@ -172,73 +183,6 @@ function drawFront(p: Px, a: AvatarConfig, frame: number, back: boolean) {
     p(5, 0 + hb, 14, 2, "#3a3a4a");
     p(2, 8 + hb, 3, 5, ACCENT);
     p(19, 8 + hb, 3, 5, ACCENT);
-  }
-}
-
-function drawSide(p: Px, a: AvatarConfig, frame: number) {
-  // 왼쪽을 보는 모습. 오른쪽은 좌우 반전해서 만들어요.
-  const skin = SKIN_TONES[a.skin];
-  const b = frame === 0 ? 0 : 1;
-  const legColor = a.bottom === "pants" && a.top !== "dress" ? a.bottomColor : skin;
-  const leg = (x: number) => {
-    p(x, 24, 3, 5, legColor);
-    if (a.bottom === "shorts" && a.top !== "dress") p(x, 24, 3, 2, a.bottomColor);
-    if (a.shoes === "boots") p(x - 1, 27, 4, 4, a.shoeColor);
-    else {
-      p(x - 1, 29, 4, 2, a.shoeColor);
-      p(x - 1, 30, 4, 1, shade(a.shoeColor, -0.25));
-    }
-  };
-  if (frame === 0) leg(10);
-  else {
-    leg(frame === 1 ? 8 : 13);
-    leg(frame === 1 ? 13 : 8);
-  }
-  if (a.top === "dress") p(7, 23 + b, 10, 3, a.topColor);
-  else if (a.bottom === "skirt") p(7, 23 + b, 10, 3, a.bottomColor);
-  else p(8, 23 + b, 8, 1, shade(a.bottomColor, -0.2));
-
-  p(8, 16 + b, 8, 8, a.topColor);
-  p(8, 22 + b, 8, 1, shade(a.topColor, -0.12));
-  if (a.top === "hoodie") p(12, 16 + b, 4, 3, shade(a.topColor, -0.18));
-  if (a.top === "suit") p(8, 16 + b, 2, 4, "#ffffff");
-  const ax = frame === 1 ? 9 : frame === 2 ? 13 : 11;
-  const longSleeve = a.top === "hoodie" || a.top === "suit";
-  p(ax, 17 + b, 2, 6, skin);
-  p(ax, 17 + b, 2, longSleeve ? 5 : 2, shade(a.topColor, -0.15));
-
-  p(6, 2 + b, 12, 14, skin);
-  p(5, 3 + b, 14, 12, skin);
-  p(7, 9 + b, 2, 2, DARK);
-  if (a.eyes === "sparkle") p(7, 9 + b, 1, 1, "#ffffff");
-  p(6, 12 + b, 2, 1, "#ff9aa8");
-  p(5, 13 + b, 2, 1, "#c0605a");
-
-  const hc = a.hairColor;
-  p(6, 1 + b, 12, 2, hc);
-  p(5, 2 + b, 14, 4, hc);
-  p(5, 6 + b, 3, 1, hc);
-  p(12, 5 + b, 7, 8, hc);
-  p(11, 6 + b, 2, 3, shade(hc, -0.2));
-  if (a.hair === "bob") p(12, 5 + b, 8, 10, hc);
-  if (a.hair === "long") p(13, 5 + b, 7, 17, hc);
-  if (a.hair === "spiky") for (const x of [6, 9, 12, 15]) p(x, 0 + b, 2, 2, hc);
-  if (a.hair === "bun") p(13, 0 + b, 5, 3, hc);
-
-  if (a.accessory === "glasses") {
-    p(5, 8 + b, 5, 1, DARK);
-    p(5, 11 + b, 5, 1, DARK);
-    p(9, 8 + b, 1, 4, DARK);
-    p(10, 9 + b, 4, 1, DARK);
-  }
-  if (a.accessory === "hat") {
-    p(5, 0 + b, 14, 5, ACCENT);
-    p(2, 5 + b, 8, 1, shade(ACCENT, -0.25));
-  }
-  if (a.accessory === "headphones") {
-    p(9, 0 + b, 4, 2, "#3a3a4a");
-    p(11, 1 + b, 2, 7, "#3a3a4a");
-    p(10, 7 + b, 4, 6, ACCENT);
   }
 }
 
@@ -280,7 +224,7 @@ export function buildAvatarSheet(a: AvatarConfig): HTMLCanvasElement {
   const ctx = c.getContext("2d", { willReadFrequently: true })!;
   for (let f = 0; f < FRAMES; f++) {
     for (const [row, dir] of DIR_ROWS.entries()) {
-      if (dir === "right") continue;
+      if (dir === "right" || dir === "left") continue; // 반전으로 만들어요
       const ox = f * FRAME_W;
       const oy = row * FRAME_H;
       const p: Px = (x, y, w, h, col) => {
@@ -293,20 +237,24 @@ export function buildAvatarSheet(a: AvatarConfig): HTMLCanvasElement {
         ctx.fillStyle = col;
         ctx.fillRect(ox + x0, oy + y0, x1 - x0, y1 - y0);
       };
-      if (dir === "left") drawSide(p, a, f);
-      else drawFront(p, a, f, dir === "up");
+      drawFront(p, a, f, dir === "up");
     }
   }
   outline(ctx, c.width, c.height);
-  // 오른쪽 = 왼쪽 좌우 반전
-  const leftRow = DIR_ROWS.indexOf("left");
-  const rightRow = DIR_ROWS.indexOf("right");
-  for (let f = 0; f < FRAMES; f++) {
-    ctx.save();
-    ctx.translate((f + 1) * FRAME_W, rightRow * FRAME_H);
-    ctx.scale(-1, 1);
-    ctx.drawImage(c, f * FRAME_W, leftRow * FRAME_H, FRAME_W, FRAME_H, 0, 0, FRAME_W, FRAME_H);
-    ctx.restore();
+  // SE(right) = SW(down) 좌우 반전, NW(left) = NE(up) 좌우 반전
+  for (const [from, to] of [
+    ["down", "right"],
+    ["up", "left"],
+  ] as const) {
+    const src = DIR_ROWS.indexOf(from);
+    const dst = DIR_ROWS.indexOf(to);
+    for (let f = 0; f < FRAMES; f++) {
+      ctx.save();
+      ctx.translate((f + 1) * FRAME_W, dst * FRAME_H);
+      ctx.scale(-1, 1);
+      ctx.drawImage(c, f * FRAME_W, src * FRAME_H, FRAME_W, FRAME_H, 0, 0, FRAME_W, FRAME_H);
+      ctx.restore();
+    }
   }
   if (cache.size > 64) cache.clear();
   cache.set(key, c);

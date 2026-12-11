@@ -102,10 +102,11 @@ const a1 = await posOf(A, aId);
 ok(a1.x > a0.x + 30, `A 키보드 이동(내 화면) ${a0.x}→${a1.x}`);
 ok(await waitFor(async () => Math.abs((await posOf(B, aId)).x - a1.x) < 2 && (await posOf(B, aId)).x > aOnB0.x + 30), "A 이동이 B 화면에 실시간 반영(보간)");
 
-// 클릭 이동 (B): 타일 (12,12) 클릭
+// 클릭 이동 (B): 타일 (12,12) 클릭. 아이소 투영이라 장면에서 타일 가운데의 화면 위치(0~1 비율)를 받아 클릭해요.
 const clickTile = async (p, tx, ty) => {
   const r = await p.$eval(".office-canvas", (c) => { const b = c.getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height }; });
-  await p.mouse.click(r.x + ((tx + 0.5) * 32 * r.w) / 704, r.y + ((ty + 0.5) * 32 * r.h) / 480);
+  const t = await p.evaluate((tx, ty) => window.__office.scene.tileToCanvas(tx, ty), tx, ty);
+  await p.mouse.click(r.x + t.x * r.w, r.y + t.y * r.h);
 };
 await clickTile(B, 12, 12);
 ok(await waitFor(async () => { const p = await posOf(B, bId); return p.x === 12 * 32 + 16 && p.y === 12 * 32 + 16; }, 8000), "B 클릭 이동으로 목표 타일 도착");
@@ -173,7 +174,8 @@ if (FULL) {
   ok(await waitFor(async () => !(await listText(A)).includes("세번째"), 5000), "세번째 나가면 A 목록에서 사라짐");
 
   // 재방문: 저장된 게스트는 바로 오피스, 미니미 다시 꾸미기
-  await A.reload({ waitUntil: "networkidle0" });
+  // 오피스가 바로 열리면 WebSocket이 붙어서 networkidle0이 오지 않을 수 있어요. load 후 웰컴을 기다려요.
+  await A.reload({ waitUntil: "load" });
   ok(await waitFor(() => me(A)), "A 새로고침 → 저장된 프로필로 바로 오피스");
   ok(!(await A.$("#guest-name")), "재방문 시 입장 화면 건너뜀");
   await A.click('[data-testid="edit-avatar"]');
