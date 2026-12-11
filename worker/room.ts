@@ -21,12 +21,18 @@ import {
   MOVE_BUDGET_CAP_PX,
   MOVE_BUDGET_REFILL_PX_PER_MS,
   MOVE_MAX_STEP_PX,
+  POMO_MAX_MS,
+  POMO_MIN_MS,
   ROOM_CAP,
+  TIMER_MIN_INTERVAL_MS,
+  TIMER_PHASES,
   STATUSES,
   cleanChat,
   type ChatMessage,
   type ClientMsg,
   type ServerMsg,
+  type TimerPhase,
+  type TimerState,
   type UserState,
 } from "../src/shared/protocol";
 
@@ -46,6 +52,9 @@ interface Attachment {
   chatTimes: number[];
   lastEmoteAt: number;
   lastStatusAt: number;
+  /** 뽀모도로: 이 연결 사람의 타이머 종료 시각(서버 시계, ms). 다른 사람에게는 남은 시간만 보여 줘요. */
+  timer?: { phase: TimerPhase; endsAt: number };
+  lastTimerAt?: number;
   rate: RateState;
 }
 
@@ -185,11 +194,22 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
     return a;
   }
 
+  /** 남은 시간이 있는 타이머만 공개용 형태(남은 ms)로 붙여요. 끝난 타이머는 없는 것으로 봐요. */
+  private timerOf(a: Attachment, now = Date.now()): TimerState | undefined {
+    if (!a.timer || a.timer.endsAt <= now) return undefined;
+    return { phase: a.timer.phase, left: a.timer.endsAt - now };
+  }
+
+  private withTimer(a: Attachment, user: UserState): UserState {
+    const timer = this.timerOf(a);
+    return timer ? { ...user, timer } : user;
+  }
+
   private joinedSockets(): { ws: WebSocket; user: UserState }[] {
     const out: { ws: WebSocket; user: UserState }[] = [];
     for (const ws of this.ctx.getWebSockets()) {
       const a = this.att(ws);
-      if (a?.joined && a.user) out.push({ ws, user: a.user });
+      if (a?.joined && a.user) out.push({ ws, user: this.withTimer(a, a.user) });
     }
     return out;
   }
@@ -381,6 +401,33 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
         user.status = msg.status;
         ws.serializeAttachment(a);
         this.broadcast({ t: "status", id: user.id, status: user.status });
+        return;
+      }
+      case "timer": {
+        if (!(msg.phase === "off" || (TIMER_PHASES as readonly string[]).includes(msg.phase))) {
+          this.strike(ws, a, STRIKE.malformed, now);
+          return;
+        }
+        let next: Attachment["timer"];
+        if (msg.phase !== "off") {
+          const ms = msg.ms;
+          // 값 범위: 1초 이상, 단계별 최댓값(집중 90분 / 휴식 30분) 이하의 유한한 수
+          if (typeof ms !== "number" || !Number.isFinite(ms) || ms < POMO_MIN_MS || ms > POMO_MAX_MS[msg.phase]) {
+            this.strike(ws, a, STRIKE.malformed, now);
+            return;
+          }
+          next = { phase: msg.phase, endsAt: now + Math.round(ms) };
+        }
+        // timer는 500ms에 한 번만. 너무 잦으면 버리고 지금 타이머를 다시 알려 줘요.
+        if (now - (a.lastTimerAt ?? 0) < TIMER_MIN_INTERVAL_MS) {
+          this.send(ws, { t: "timer", id: user.id, timer: this.timerOf(a, now) ?? null });
+          this.strike(ws, a, STRIKE.throttled, now);
+          return;
+        }
+        a.lastTimerAt = now;
+        a.timer = next;
+        ws.serializeAttachment(a);
+        this.broadcast({ t: "timer", id: user.id, timer: this.timerOf(a, now) ?? null });
         return;
       }
       case "emote": {

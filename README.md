@@ -68,8 +68,8 @@ Durable Object  OfficeRoom (worker/room.ts)   방 하나 = DO 하나
 
 | 방향 | 메시지 |
 | --- | --- |
-| 클라이언트 → 서버 | `join {name, avatar, sid?}`, `move {x, y, dir, moving}`, `chat {text}`, `status {status}`, `emote {emote}`, `leave` |
-| 서버 → 클라이언트 | `welcome {you, users, chat}`, `joined`, `moved`, `chat`, `status`, `emote`, `left`, `error` |
+| 클라이언트 → 서버 | `join {name, avatar, sid?}`, `move {x, y, dir, moving}`, `chat {text}`, `status {status}`, `emote {emote}`, `timer {phase, ms?}`, `leave` |
+| 서버 → 클라이언트 | `welcome {you, users, chat}`, `joined`, `moved`, `chat`, `status`, `emote`, `timer {id, timer}`, `left`, `error` |
 
 서버는 모든 입력을 다시 검사해요: 이름/미니미 화이트리스트 검사, 이동은 거리 예산(아래 "입력 검증")으로 속도를 제한하고 벽·가구 안이나 순간이동은 거절, 채팅은 제어문자 제거·200자·5초에 5개 제한, 방 인원 30명.
 
@@ -128,3 +128,11 @@ npm run deploy              # typecheck(프론트+Worker) → build → wrangler
 - **하트비트**: 클라이언트가 25초 동안 서버에서 아무 메시지도 못 받으면 `"ping"`을 보내고(다른 메시지가 오가는 동안은 이미 살아 있는 거라 보내지 않아요) 서버 런타임이 `setWebSocketAutoResponse`로 `"pong"`을 자동 응답해요(DO를 깨우지 않아서 속도 제한 토큰·위반 점수에 영향이 없어요). ping을 보낸 뒤 10초 안에 pong을 포함한 어떤 메시지도 없으면 죽은 연결로 보고 바로 다시 붙어요(위 `sid` 덕분에 이름 충돌 없이). 개발 서버에서는 `?hb=핑ms,응답제한ms`로 줄여 테스트할 수 있어요.
 - **`window.__office`**(테스트 훅)는 개발 모드(`import.meta.env.DEV`)에서만 만들어져요. 프로덕션 번들에는 없고, e2e는 dev 서버에서 돌아서 그대로 써요.
 - **CSP Report-Only**에 Cloudflare Web Analytics 비컨(`script-src https://static.cloudflareinsights.com`, `connect-src https://cloudflareinsights.com`)을 추가했어요.
+
+## 뽀모도로 타이머
+
+- **개인 타이머**: 오른쪽 패널의 "🍅 뽀모도로"에서 집중(기본 25분, 1~90분) → 휴식(기본 5분, 1~30분)을 돌려요. 시간 설정은 이 브라우저에 저장돼요. 집중을 시작하면 상태가 "집중 중", 휴식이 시작되면 "수다 가능"으로 바뀌고, 집중 타이머가 도는 동안은 자동 자리 비움이 켜지지 않아요. 집중이 끝나면 자동으로 휴식, 휴식이 끝나면 대기로 돌아가요.
+- **머리 위 배지**: 타이머가 돌면 이름표 옆에 `집중 중 mm:ss` / `휴식 mm:ss`가 보여요(나와 다른 사람 모두).
+- **프로토콜**: 단계가 바뀔 때(시작·휴식 시작·끝/중지)만 `timer {phase: "focus"|"break"|"off", ms}`를 보내요. `ms`는 그 단계의 **남은 시간**이라 클라이언트 시계가 서로 달라도 상관없어요. 서버는 종료 시각(서버 시계)만 저장하고, 다른 사람에게는 `timer {id, timer: {phase, left}}`(보낸 시점의 남은 ms)로 알려요. 새로 들어온 사람의 `welcome`/`joined`의 `users[].timer`에도 남은 시간이 실려요. 매초 메시지는 없고 각 화면이 자기 시계로 카운트다운해요.
+- **서버 검증**: `phase`는 `focus|break|off`, `ms`는 1초 이상 최대 집중 90분 / 휴식 30분 이하의 유한한 수여야 해요(아니면 무시하고 잘못된 메시지 벌점 2). `timer`는 500ms에 한 번만(넘으면 버리고 내 타이머를 다시 알려 줌, 벌점 1). 일반 메시지 토큰 버킷도 그대로 적용돼요.
+- 개발 서버에서만 `?pomoMs=1500` 으로 "1분"을 1.5초로 줄여 테스트할 수 있어요(프로덕션에서는 무시).
