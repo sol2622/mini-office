@@ -30,7 +30,7 @@ export default {
 
     if (url.pathname === "/api/health") {
       const l = limitsFromEnv(env);
-      return Response.json({ ok: true, limits: { joinTimeoutMs: l.joinTimeoutMs, emptyRoomTtlMs: l.emptyRoomTtlMs, connectionCap: l.connectionCap } });
+      return Response.json({ ok: true, limits: { joinTimeoutMs: l.joinTimeoutMs, emptyRoomTtlMs: l.emptyRoomTtlMs, connectionCap: l.connectionCap, boardTtlMs: l.boardTtlMs } });
     }
 
     if (url.pathname.startsWith("/api/")) return new Response("Not found", { status: 404 });

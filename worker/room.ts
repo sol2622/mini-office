@@ -14,6 +14,8 @@ import { parseAvatar, validateName, type AvatarConfig } from "../src/shared/avat
 import { nameKey } from "../src/shared/text";
 import { SPAWN_POINTS, WORLD_H, WORLD_W, segmentWalkable, walkable } from "../src/shared/map";
 import {
+  BOARD_MAX_POSTS,
+  BOARD_RATE,
   CHAT_HISTORY,
   CHAT_RATE,
   DIRS,
@@ -28,6 +30,8 @@ import {
   TIMER_PHASES,
   STATUSES,
   cleanChat,
+  cleanPost,
+  type BoardPost,
   type ChatMessage,
   type ClientMsg,
   type ServerMsg,
@@ -55,6 +59,8 @@ interface Attachment {
   /** 뽀모도로: 이 연결 사람의 타이머 종료 시각(서버 시계, ms). 다른 사람에게는 남은 시간만 보여 줘요. */
   timer?: { phase: TimerPhase; endsAt: number };
   lastTimerAt?: number;
+  /** 게시판 글을 쓴 시각들(최근 BOARD_RATE.windowMs 안) */
+  postTimes?: number[];
   rate: RateState;
 }
 
@@ -65,6 +71,8 @@ const CLOSE_NAME_TAKEN = 4003;
 const SERVER_FOOT_TOLERANCE = 0;
 /** storage에 적어 두는, 방이 비기 시작한 시각 */
 const EMPTY_AT_KEY = "emptyAt";
+/** 방별 게시판(글 배열). 방이 비어 정리돼도 보관 기간(boardTtlMs) 동안은 남겨요. */
+const BOARD_KEY = "board";
 
 const MAX_MSG_BYTES = 4096;
 const CLOSE_REPLACED = 4004;
@@ -72,6 +80,7 @@ const SID_RE = /^[A-Za-z0-9-]{8,64}$/;
 
 export class OfficeRoom extends DurableObject<LimitEnv> {
   private chat: ChatMessage[] | null = null;
+  private board: BoardPost[] | null = null;
 
   constructor(ctx: DurableObjectState, env: LimitEnv) {
     super(ctx, env);
@@ -147,11 +156,27 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
     if (open.length === 0) {
       const emptyAt = await this.ctx.storage.get<number>(EMPTY_AT_KEY);
       if (emptyAt !== undefined && now >= emptyAt + limits.emptyRoomTtlMs) {
-        // 빈 방 정리: 채팅 기록과 저장소를 모두 지워요(이 방은 다시 들어오면 새로 시작).
+        // 빈 방 정리: 채팅 기록 등 저장소를 지우되, 게시판은 보관 기간 동안 남겨요(위치·접속 정보는 소켓에만 있고 소켓이 없으니 이미 없어요).
+        const board = await this.loadBoard(now);
         await this.ctx.storage.deleteAlarm();
         await this.ctx.storage.deleteAll();
         this.chat = null;
+        this.board = null;
+        if (board.length) {
+          await this.ctx.storage.put(BOARD_KEY, board);
+          this.board = board;
+          await this.ctx.storage.setAlarm(Math.max(board[0].ts + limits.boardTtlMs, now + 50));
+        }
         return;
+      }
+      if (emptyAt === undefined && gone.size === 0) {
+        // 빈 방 정리 뒤에 게시판만 남아 있는 방: 보관 기간이 지난 글을 지우고, 남은 글이 있으면 다음 만료 때 다시 확인해요.
+        const board = await this.loadBoard(now);
+        if (board.length) {
+          await this.ctx.storage.setAlarm(Math.max(board[0].ts + limits.boardTtlMs, now + 50));
+          return;
+        }
+        // 게시판도 비었으면 아래 reschedule이 평소처럼 빈 방 정리 시계를 다시 시작해요.
       }
     }
     await this.reschedule(gone);
@@ -232,6 +257,19 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
         /* ignore */
       }
     }
+  }
+
+  /** 게시판을 읽어요. 보관 기간이 지난 글은 지워요. 글은 오래된 순서예요. */
+  private async loadBoard(now = Date.now()): Promise<BoardPost[]> {
+    if (!this.board) this.board = (await this.ctx.storage.get<BoardPost[]>(BOARD_KEY)) ?? [];
+    const ttl = limitsFromEnv(this.env).boardTtlMs;
+    const fresh = this.board.filter((p) => now < p.ts + ttl);
+    if (fresh.length !== this.board.length) {
+      this.board = fresh;
+      if (fresh.length) await this.ctx.storage.put(BOARD_KEY, fresh);
+      else await this.ctx.storage.delete(BOARD_KEY);
+    }
+    return this.board;
   }
 
   private async loadChat(): Promise<ChatMessage[]> {
@@ -316,7 +354,8 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
       a.sid = sid;
       ws.serializeAttachment(a);
       const chat = await this.loadChat();
-      this.send(ws, { t: "welcome", you: user.id, users: [user, ...others.map((o) => o.user)], chat: chat.slice(-50) });
+      const board = await this.loadBoard();
+      this.send(ws, { t: "welcome", you: user.id, users: [user, ...others.map((o) => o.user)], chat: chat.slice(-50), board });
       this.broadcast({ t: "joined", user }, ws);
       await this.reschedule(); // 이제 join 타임아웃 대상이 아니에요
       return;
@@ -383,6 +422,42 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
         if (chat.length > CHAT_HISTORY) chat.splice(0, chat.length - CHAT_HISTORY);
         await this.ctx.storage.put("chat", chat);
         this.broadcast({ t: "chat", msg: m });
+        return;
+      }
+      case "board_post": {
+        if (typeof msg.text !== "string") {
+          this.strike(ws, a, STRIKE.malformed, now);
+          return;
+        }
+        // 보이지 않는 문자·제어문자 제거, NFC, 줄/글자 수 제한(서버가 다시 정리). 비면 거부.
+        const text = cleanPost(msg.text);
+        if (!text) {
+          this.send(ws, { t: "error", code: "bad_message", message: "게시판에 올릴 내용을 입력해 주세요." });
+          this.strike(ws, a, STRIKE.throttled, now);
+          return;
+        }
+        // 작성 속도 제한: 연달아 쓰는 최소 간격 + 1분에 최대 개수. 넘으면 거부하고 벌점(반복하면 연결이 끊겨요).
+        const times = (a.postTimes ?? []).filter((t) => now - t < BOARD_RATE.windowMs);
+        if (times.length && now - times[times.length - 1] < BOARD_RATE.minGapMs) {
+          this.send(ws, { t: "error", code: "rate_limited", message: "게시글은 조금 천천히 올려 주세요." });
+          this.strike(ws, a, STRIKE.boardSpam, now);
+          return;
+        }
+        if (times.length >= BOARD_RATE.count) {
+          this.send(ws, { t: "error", code: "rate_limited", message: `게시글은 1분에 ${BOARD_RATE.count}개까지 올릴 수 있어요.` });
+          this.strike(ws, a, STRIKE.boardSpam, now);
+          return;
+        }
+        times.push(now);
+        a.postTimes = times;
+        ws.serializeAttachment(a);
+        // 작성자 이름·id·시각은 서버가 정해요.
+        const post: BoardPost = { id: crypto.randomUUID().slice(0, 12), userId: user.id, name: user.name, text, ts: now };
+        const board = await this.loadBoard(now);
+        board.push(post);
+        if (board.length > BOARD_MAX_POSTS) board.splice(0, board.length - BOARD_MAX_POSTS); // 오래된 글부터 정리
+        await this.ctx.storage.put(BOARD_KEY, board);
+        this.broadcast({ t: "board_post", post });
         return;
       }
       case "status": {

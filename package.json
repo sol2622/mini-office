@@ -4,7 +4,7 @@
   "description": "싸이월드 미니룸 느낌의 온라인 공유 오피스",
   "scripts": {
     "dev": "node scripts/dev.mjs",
-    "dev:test": "OFFICE_VARS=JOIN_TIMEOUT_MS:2500,EMPTY_ROOM_TTL_MS:4000 node scripts/dev.mjs",
+    "dev:test": "OFFICE_VARS=JOIN_TIMEOUT_MS:2500,EMPTY_ROOM_TTL_MS:4000,BOARD_TTL_MS:45000 node scripts/dev.mjs",
     "build": "tsc -p tsconfig.app.json --noEmit && vite build",
     "preview": "npm run build && wrangler dev --port 8787",
     "typecheck:app": "tsc -p tsconfig.app.json --noEmit",
