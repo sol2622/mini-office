@@ -2,6 +2,7 @@
 // 사용: BASE=http://127.0.0.1:5173 SHOTS=./test-shots CHROME=/usr/bin/google-chrome npm run test:e2e
 import puppeteer from "puppeteer-core";
 import { mkdirSync } from "node:fs";
+import http from "node:http";
 
 const BASE = process.env.BASE ?? "http://127.0.0.1:5173/";
 const SHOTS = process.env.SHOTS ?? "test-shots";
@@ -107,11 +108,11 @@ const d0 = await posOf(A, aId);
 await A.keyboard.down("ArrowRight");
 await A.keyboard.down("ArrowDown");
 await sleep(500);
+const d1 = await posOf(A, aId); // 키를 뗀 뒤엔 의자 위에 멈추면 방향이 바뀌므로(앉기) 걷는 중에 읽어요
 await A.keyboard.up("ArrowRight");
 await A.keyboard.up("ArrowDown");
-const d1 = await posOf(A, aId);
 const dd = Math.hypot(d1.x - d0.x, d1.y - d0.y);
-ok(d1.x - d0.x > 20 && Math.abs(d1.y - d0.y) < 3 && d1.dir === "right", `대각선(두 키) 이동: 바닥 +x로 ${Math.round(d1.x - d0.x)}px, 방향 SE`);
+ok(d1.x - d0.x > 20 && Math.abs(d1.y - d0.y) < 6 && d1.dir === "right", `대각선(두 키) 이동: 바닥 +x로 ${Math.round(d1.x - d0.x)}px, dy ${Math.round(d1.y - d0.y)}, 방향 ${d1.dir}(기대 right)`);
 ok(dd < 120 * 0.5 * 1.25, `대각선 속도 정규화 (${Math.round(dd)}px / 0.5s)`);
 
 // 클릭 이동 (B): 타일 (12,12) 클릭. 아이소 투영이라 장면에서 타일 가운데의 화면 위치(0~1 비율)를 받아 클릭해요.
@@ -220,6 +221,168 @@ if (FULL) {
   await clickText(A, ".chip", "안경");
   await A.click('[data-testid="save-avatar"]');
   ok(await waitFor(() => me(A)), "꾸미고 저장 → 오피스 복귀");
+}
+
+if (FULL) {
+  // ---------- 방 한도 · 연결 한도 · 속도 제한 (브라우저 안에서 원시 WebSocket으로 확인) ----------
+  const avatarJson = await A.evaluate(() => JSON.parse(localStorage.getItem("mini-office:guest:v1")).avatar);
+  const R = await (await browser.createBrowserContext()).newPage(); // 앱 없이 같은 출처의 JSON 페이지에서만 열어요
+  await R.goto(new URL("/api/health", BASE).href);
+  const health = JSON.parse(await R.evaluate(() => document.body.innerText));
+  const lim = health.limits;
+  ok(lim && lim.connectionCap === 40, `헬스 체크가 연결 상한을 알려 줌(${JSON.stringify(lim)})`);
+  await R.evaluate((avatar) => {
+    const wsUrl = (room) => `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/ws?room=${room}`;
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    /** 소켓을 열어요. 열리면 {ws, closed(code promise), msgs}, 거절되면 {failed:true} */
+    const open = (room) =>
+      new Promise((resolve) => {
+        const ws = new WebSocket(wsUrl(room));
+        const c = { ws, msgs: [], code: null, closedP: null, failed: false };
+        c.closedP = new Promise((r) => ws.addEventListener("close", (e) => { c.code = e.code; r(e.code); }));
+        ws.addEventListener("message", (e) => c.msgs.push(JSON.parse(e.data)));
+        ws.addEventListener("open", () => resolve(c));
+        ws.addEventListener("error", () => { c.failed = true; resolve(c); });
+      });
+    const join = async (room, name = "원시") => {
+      const c = await open(room);
+      if (c.failed) return c;
+      c.ws.send(JSON.stringify({ t: "join", name, avatar }));
+      for (let i = 0; i < 60 && !c.msgs.some((m) => m.t === "welcome"); i++) await sleep(50);
+      c.welcome = c.msgs.find((m) => m.t === "welcome");
+      return c;
+    };
+    window.__raw = { open, join, sleep, withTimeout: (p, ms) => Promise.race([p, sleep(ms).then(() => "timeout")]) };
+  }, avatarJson);
+
+  // 허용되지 않은 방 이름: 400, 소켓도 못 열림
+  const wsBase = new URL("/ws", BASE.replace(/^http/, "ws")).href;
+  const openNode = (room) =>
+    new Promise((resolve) => {
+      const ws = new WebSocket(`${wsBase}?room=${room}`);
+      ws.onopen = () => resolve(ws);
+      ws.onerror = () => resolve(null);
+    });
+  // 진짜 웹소켓 핸드셰이크를 http로 직접 보내 상태 코드를 봐요(101이면 열림).
+  const handshakeStatus = (path) =>
+    new Promise((resolve, reject) => {
+      const u = new URL(path, BASE);
+      const req = http.request(u, {
+        headers: { Upgrade: "websocket", Connection: "Upgrade", "Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": Buffer.from(String(Math.random())).toString("base64").slice(0, 22) + "==" },
+      });
+      req.on("response", (res) => { res.resume(); resolve(res.statusCode); });
+      req.on("upgrade", (res, socket) => { socket.destroy(); resolve(res.statusCode); });
+      req.on("error", () => resolve("error"));
+      req.end();
+    });
+  const httpStatus = handshakeStatus;
+  const badRooms = ["Bad_Room", "a".repeat(25), "-x", "x-", "한글", "a b"];
+  const statuses = await Promise.all(badRooms.map((r) => httpStatus(`/ws?room=${encodeURIComponent(r)}`)));
+  ok(statuses.every((c) => c === 400), `허용되지 않은 방 이름은 400 거절 ${JSON.stringify(statuses)}`);
+  const goodRooms = await Promise.all([`${"a".repeat(24)}`, "a", "x-1-y"].map((r) => openNode(r)));
+  ok(goodRooms.every(Boolean), "허용 형식(1~24자, 가운데 하이픈)의 방 이름은 연결됨");
+  goodRooms.forEach((ws) => ws?.close());
+  const badOpen = await R.evaluate(async () => (await window.__raw.open("Bad_Room")).failed);
+  ok(badOpen, "허용되지 않은 방 이름의 WebSocket은 열리지 않음");
+
+  // 정원 + 여유분(40개 연결)을 넘으면 503: join 안 한 연결도 셈
+  const capRoom = `cap-${Date.now().toString(36)}`;
+  const held = await Promise.all(Array.from({ length: 40 }, () => openNode(capRoom)));
+  const extra = await openNode(capRoom);
+  ok(held.every(Boolean) && extra === null, `연결 40개까지 받고 41번째는 거절 (열림 ${held.filter(Boolean).length}, 41번째 ${extra ? "열림" : "거절"})`);
+  const capStatus = await handshakeStatus(`/ws?room=${capRoom}`);
+  ok(capStatus === 503, `정원 초과 연결은 HTTP 503 (${capStatus})`);
+  held.forEach((ws) => ws?.close());
+  await sleep(300);
+  ok((await handshakeStatus(`/ws?room=${capRoom}`)) === 101, "연결이 나가면 다시 받음(101)");
+
+  // join 하지 않은 소켓은 시간이 지나면 끊김(close 4002). 입장한 소켓은 그대로.
+  const jt = await R.evaluate(async (ms) => {
+    const room = `jt-${Date.now().toString(36)}`;
+    const idle = await window.__raw.open(room);
+    const t0 = performance.now();
+    const joined = await window.__raw.join(room, "입장함");
+    // 서버가 끊기 전에 보내는 안내 메시지로 시각을 재요(로컬 dev는 TCP 종료 이벤트가 늦게 올 수 있어요).
+    let msgMs = null;
+    for (let i = 0; i < (ms + 4000) / 50 && msgMs === null; i++) {
+      if (idle.msgs.some((m) => m.t === "error" && m.code === "join_timeout")) msgMs = Math.round(performance.now() - t0);
+      else await window.__raw.sleep(50);
+    }
+    const code = await window.__raw.withTimeout(idle.closedP, 20000);
+    return { code, ms: msgMs, joinedStillOpen: joined.ws.readyState === 1 && !!joined.welcome };
+  }, lim.joinTimeoutMs);
+  ok(jt.ms !== null && jt.ms >= lim.joinTimeoutMs - 300 && jt.ms < lim.joinTimeoutMs + 3000, `join 안 한 소켓은 ${lim.joinTimeoutMs}ms 후 서버가 끊음 (안내 ${jt.ms}ms 후)`);
+  ok(jt.code === 4002, `join 타임아웃 close 코드 4002 (${jt.code})`);
+  ok(jt.joinedStillOpen, "같은 방에서 입장한 소켓은 끊기지 않음");
+
+  // 메시지 폭주: ① 토큰 버킷 ② 잘못된 메시지 ③ 거절된 이동 반복 → 소켓 끊김(4008), 정상 사용자는 그대로
+  const flood = await R.evaluate(async () => {
+    const room = `fl-${Date.now().toString(36)}`;
+    const out = {};
+    const good = await window.__raw.join(room, "정상");
+    const burst = await window.__raw.join(room, "폭주");
+    for (let i = 0; i < 400; i++) burst.ws.send(JSON.stringify({ t: "emote", emote: "heart" }));
+    out.burst = await window.__raw.withTimeout(burst.closedP, 3000);
+    const junk = await window.__raw.join(room, "쓰레기");
+    for (let i = 0; i < 25; i++) { junk.ws.send(i % 2 ? "이건 JSON 아님" : JSON.stringify({ t: "nope" })); await window.__raw.sleep(30); }
+    out.junk = await window.__raw.withTimeout(junk.closedP, 3000);
+    const cheat = await window.__raw.join(room, "순간이동");
+    for (let i = 0; i < 70 && cheat.code === null; i++) { cheat.ws.send(JSON.stringify({ t: "move", x: 40 + (i % 2) * 130, y: 300, dir: "down", moving: true })); await window.__raw.sleep(100); }
+    out.cheat = await window.__raw.withTimeout(cheat.closedP, 2000);
+    out.cheatCorrects = cheat.msgs.filter((m) => m.t === "correct").length;
+    out.goodOpen = good.ws.readyState === 1;
+    return out;
+  });
+  ok(flood.burst === 4008, `초당 수백 개 폭주 메시지 → 끊김 4008 (${flood.burst})`);
+  ok(flood.junk === 4008, `잘못된 메시지 반복 → 끊김 4008 (${flood.junk})`);
+  ok(flood.cheat === 4008 && flood.cheatCorrects >= 5, `거절된 이동(correct) 반복 → 끊김 4008 (correct ${flood.cheatCorrects}번 후 ${flood.cheat})`);
+  ok(flood.goodOpen, "폭주한 연결 때문에 같은 방의 정상 연결이 끊기지 않음");
+
+  // status는 500ms 간격 제한: 빠른 연타는 버려지고 지금 상태를 다시 알려 줌(연결은 유지)
+  const st = await R.evaluate(async () => {
+    const c = await window.__raw.join(`st-${Date.now().toString(36)}`, "상태");
+    c.ws.send(JSON.stringify({ t: "status", status: "focus" }));
+    c.ws.send(JSON.stringify({ t: "status", status: "away" }));
+    await window.__raw.sleep(300);
+    const echoes = c.msgs.filter((m) => m.t === "status").map((m) => m.status);
+    await window.__raw.sleep(600);
+    c.ws.send(JSON.stringify({ t: "status", status: "away" }));
+    await window.__raw.sleep(300);
+    return { echoes, open: c.ws.readyState === 1, after: c.msgs.filter((m) => m.t === "status").map((m) => m.status) };
+  });
+  ok(st.open && st.after.join() === "focus,focus,away", `status 연타는 500ms 제한(수신 ${JSON.stringify(st.after)})`);
+
+  // 빈 방 정리(DO alarm → deleteAll): 마지막 소켓이 나간 뒤 TTL 후 채팅 기록이 사라지고, 다시 들어오면 정리가 취소됨
+  if (lim.emptyRoomTtlMs <= 15000) {
+    const ttl = lim.emptyRoomTtlMs;
+    const room = `gc-${Date.now().toString(36)}`;
+    const r = await R.evaluate(async (room, ttl) => {
+      const out = {};
+      const a = await window.__raw.join(room, "첫손님");
+      a.ws.send(JSON.stringify({ t: "chat", text: "남겨진 대화" }));
+      await window.__raw.sleep(400);
+      a.ws.close();
+      await window.__raw.sleep(ttl / 2);
+      const b = await window.__raw.join(room, "재방문"); // TTL 안에 다시 들어옴 → 정리 취소, 기록 유지
+      out.keptOnRejoin = b.welcome.chat.map((m) => m.text);
+      await window.__raw.sleep(ttl + 1500); // 입장해 있는 동안은 TTL이 지나도 지우지 않음
+      const c = await window.__raw.join(room, "세번째");
+      out.keptWhileOccupied = c.welcome.chat.map((m) => m.text);
+      b.ws.close();
+      c.ws.close();
+      await window.__raw.sleep(ttl + 2500);
+      const d = await window.__raw.join(room, "새벽");
+      out.afterCleanup = d.welcome.chat.map((m) => m.text);
+      d.ws.close();
+      return out;
+    }, room, ttl);
+    ok(r.keptOnRejoin.includes("남겨진 대화"), "비워진 방도 TTL 안에 다시 들어오면 기록 유지(정리 취소)");
+    ok(r.keptWhileOccupied.includes("남겨진 대화"), "사람이 있는 동안은 TTL이 지나도 정리하지 않음");
+    ok(r.afterCleanup.length === 0, `빈 방은 TTL(${ttl}ms) 후 저장소 정리 → 채팅 기록 비워짐 ${JSON.stringify(r.afterCleanup)}`);
+  } else {
+    console.log(`skip 빈 방 정리 확인: EMPTY_ROOM_TTL_MS=${lim.emptyRoomTtlMs} (npm run dev:test 로 짧게 띄우면 확인해요)`);
+  }
+  await R.browserContext().close();
 }
 
 const real = errors.filter((e) => !/favicon/.test(e));

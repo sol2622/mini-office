@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { OfficeScene } from "../game/OfficeScene";
 import { OfficeConnection } from "../game/net";
-import { CHAT_MAX_LEN, EMOTES, EMOTE_LABEL, STATUSES, STATUS_LABEL, type ChatMessage, type ClientMsg, type Emote, type ServerMsg, type Status, type UserState } from "../shared/protocol";
+import { CHAT_MAX_LEN, STATUS_MIN_INTERVAL_MS, isValidRoomName, EMOTES, EMOTE_LABEL, STATUSES, STATUS_LABEL, type ChatMessage, type ClientMsg, type Emote, type ServerMsg, type Status, type UserState } from "../shared/protocol";
 import { AvatarPreview } from "./AvatarPreview";
 import type { GuestProfile } from "../storage";
 
@@ -15,7 +15,7 @@ function idleMsFromUrl() {
 
 function roomFromUrl() {
   const r = new URLSearchParams(location.search).get("room") ?? "main";
-  return /^[a-z0-9-]{1,32}$/.test(r) ? r : "main";
+  return isValidRoomName(r) ? r : "main";
 }
 
 export function Office({ profile, onEdit, onLogout }: { profile: GuestProfile; onEdit: () => void; onLogout: () => void }) {
@@ -138,6 +138,22 @@ export function Office({ profile, onEdit, onLogout }: { profile: GuestProfile; o
     setUsers(usersRef.current);
   };
 
+  // 서버는 status를 500ms에 한 번만 받아요. 너무 붙어서 보내야 하면(예: 자동 자리 비움 직후 복귀) 마지막 것만 조금 미뤄서 보내요.
+  const lastStatusSent = useRef(0);
+  const pendingStatus = useRef<{ s: Status; timer: number } | null>(null);
+  function sendStatus(s: Status) {
+    if (pendingStatus.current) window.clearTimeout(pendingStatus.current.timer);
+    pendingStatus.current = null;
+    const wait = STATUS_MIN_INTERVAL_MS + 30 - (Date.now() - lastStatusSent.current);
+    const go = () => {
+      pendingStatus.current = null;
+      lastStatusSent.current = Date.now();
+      connRef.current?.send({ t: "status", status: s });
+    };
+    if (wait <= 0) go();
+    else pendingStatus.current = { s, timer: window.setTimeout(go, wait) };
+  }
+
   // 자동 자리 비움: 한동안 키보드·마우스 입력이 없으면 자리 비움, 다시 입력하면 원래 상태로
   const autoAwayPrev = useRef<Status | null>(null);
   useEffect(() => {
@@ -149,7 +165,7 @@ export function Office({ profile, onEdit, onLogout }: { profile: GuestProfile; o
       const prev = autoAwayPrev.current;
       if (id && prev && usersRef.current[id]?.status === "away") {
         autoAwayPrev.current = null;
-        connRef.current?.send({ t: "status", status: prev });
+        sendStatus(prev);
       }
     };
     const timer = window.setInterval(() => {
@@ -157,7 +173,7 @@ export function Office({ profile, onEdit, onLogout }: { profile: GuestProfile; o
       const cur = id ? usersRef.current[id]?.status : undefined;
       if (!id || !cur || cur === "away" || Date.now() - last < idleMs) return;
       autoAwayPrev.current = cur;
-      connRef.current?.send({ t: "status", status: "away" });
+      sendStatus("away");
       flash("🌙 한동안 입력이 없어서 자리 비움으로 바꿨어요");
     }, 500);
     const evs = ["keydown", "pointerdown", "wheel"] as const;
@@ -173,7 +189,7 @@ export function Office({ profile, onEdit, onLogout }: { profile: GuestProfile; o
     if (!id) return;
     autoAwayPrev.current = null;
     if (usersRef.current[id]?.status === s) return;
-    connRef.current?.send({ t: "status", status: s });
+    sendStatus(s);
     if (auto) flash(s === "focus" ? "💻 책상에 앉았어요 · 집중 중" : "🛋️ 소파에 앉았어요 · 수다 가능");
   }
 
