@@ -411,6 +411,119 @@ if (FULL) {
   await R.browserContext().close();
 }
 
+if (FULL) {
+  // ---------- 입력 검증: 이동 한 번 상한, 보이지 않는 문자, 중복 이름 ----------
+  const av2 = await A.evaluate(() => JSON.parse(localStorage.getItem("mini-office:guest:v1")).avatar);
+  const V = await (await browser.createBrowserContext()).newPage();
+  await V.goto(new URL("/api/health", BASE).href);
+  await V.evaluate((avatar) => {
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const connect = (room) =>
+      new Promise((resolve) => {
+        const ws = new WebSocket(`${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/ws?room=${room}`);
+        const c = { ws, msgs: [], code: null };
+        ws.addEventListener("message", (e) => c.msgs.push(JSON.parse(e.data)));
+        ws.addEventListener("close", (e) => (c.code = e.code));
+        ws.addEventListener("open", () => resolve(c));
+      });
+    const join = async (room, name) => {
+      const c = await connect(room);
+      c.ws.send(JSON.stringify({ t: "join", name, avatar }));
+      for (let i = 0; i < 60 && !c.msgs.some((m) => m.t === "welcome" || m.t === "error"); i++) await sleep(50);
+      c.welcome = c.msgs.find((m) => m.t === "welcome");
+      c.error = c.msgs.find((m) => m.t === "error");
+      return c;
+    };
+    window.__v = { connect, join, sleep };
+  }, av2);
+  const stamp = Date.now().toString(36);
+
+  // 보이지 않는 문자: 이름·채팅에서 제거되고, 보이지 않는 문자만 있는 이름은 거부
+  const inv = await V.evaluate(async (room) => {
+    const zw = "\u200b\u200d\u202e\u2060\ufeff";
+    const a = await window.__v.join(room, `\u200b진\u200d우 ${zw}보\ufeff이`);
+    const out = { name: a.welcome?.users.find((u) => u.id === a.welcome.you)?.name };
+    a.ws.send(JSON.stringify({ t: "chat", text: `안\u200b녕\u202e하세\u2060요\ufeff  반가워요${zw}` }));
+    for (let i = 0; i < 40 && !a.msgs.some((m) => m.t === "chat"); i++) await window.__v.sleep(50);
+    out.chat = a.msgs.find((m) => m.t === "chat")?.msg.text;
+    const before = a.msgs.length;
+    a.ws.send(JSON.stringify({ t: "chat", text: zw + " \u200b " }));
+    await window.__v.sleep(400);
+    out.invisibleChatIgnored = !a.msgs.slice(before).some((m) => m.t === "chat");
+    const only = await window.__v.join(room, zw);
+    out.onlyInvisible = { error: only.error?.code, closed: only.code };
+    await window.__v.sleep(100);
+    out.onlyInvisibleClosed = only.code;
+    // 보이지 않는 문자를 빼면 1자가 되는 이름도 거부(제거 후 길이 검사)
+    const short = await window.__v.join(room, `\u200b가\ufeff`);
+    out.shortAfterStrip = short.error?.code;
+    return out;
+  }, `inv-${stamp}`);
+  ok(inv.name === "진우 보이", `보이지 않는 문자가 섞인 이름이 정리됨 (${JSON.stringify(inv.name)})`);
+  ok(inv.chat === "안녕하세요 반가워요", `보이지 않는 문자가 섞인 채팅이 정리됨 (${JSON.stringify(inv.chat)})`);
+  ok(inv.invisibleChatIgnored, "보이지 않는 문자만 있는 채팅은 무시");
+  ok(inv.onlyInvisible.error === "bad_join" && inv.onlyInvisibleClosed === 4000, `보이지 않는 문자만 있는 이름은 거부 (${JSON.stringify(inv.onlyInvisible)})`);
+  ok(inv.shortAfterStrip === "bad_join", "보이지 않는 문자를 빼면 2자 미만인 이름은 거부");
+
+  // 중복 이름: 같은 방, NFC·대소문자 무시. 다른 방은 괜찮음
+  const dup = await V.evaluate(async (room) => {
+    const a = await window.__v.join(room, "Alice");
+    const b = await window.__v.join(room, `al\u200bICE`);
+    await window.__v.sleep(200);
+    const c = await window.__v.join(room, "ALICE");
+    await window.__v.sleep(200);
+    const other = await window.__v.join(`${room}-b`, "alice");
+    const again = await window.__v.join(room, "앨리스");
+    return {
+      first: !!a.welcome,
+      dupError: b.error?.code,
+      dupMsg: b.error?.message,
+      dupClosed: b.code,
+      dup2: c.error?.code,
+      otherRoom: !!other.welcome,
+      different: !!again.welcome,
+    };
+  }, `dup-${stamp}`);
+  ok(dup.first && dup.dupError === "name_taken" && dup.dupClosed === 4003 && dup.dup2 === "name_taken", `같은 방 중복 이름 거부(대소문자·보이지 않는 문자 무시) ${JSON.stringify(dup)}`);
+  ok(dup.otherRoom && dup.different, "다른 방의 같은 이름, 같은 방의 다른 이름은 입장 가능");
+
+  // 이동: 24px 넘는 한 번 이동은 거부(correct), 정상 연속 이동은 correct 0건
+  const mv = await V.evaluate(async (room) => {
+    const c = await window.__v.join(room, "이동검증");
+    const me = c.welcome.users.find((u) => u.id === c.welcome.you);
+    const send = (x, y) => c.ws.send(JSON.stringify({ t: "move", x, y, dir: "right", moving: true }));
+    const corrects = () => c.msgs.filter((m) => m.t === "correct").length;
+    // 정상 연속 이동: 100ms마다 12px씩 (통로를 따라 +x, 그다음 -x)
+    let x = me.x;
+    const y = me.y;
+    for (let i = 0; i < 8; i++) { x += 12; send(x, y); await window.__v.sleep(100); }
+    for (let i = 0; i < 8; i++) { x -= 12; send(x, y); await window.__v.sleep(100); }
+    await window.__v.sleep(200);
+    const normalCorrects = corrects();
+    // 25px 한 번 이동
+    await window.__v.sleep(150);
+    send(x + 25, y);
+    await window.__v.sleep(300);
+    const after25 = c.msgs.filter((m) => m.t === "correct").at(-1);
+    return { normalCorrects, rejected25: corrects() === normalCorrects + 1, correctPos: after25 ? [after25.x, after25.y] : null, start: [me.x, me.y] };
+  }, `mv-${stamp}`);
+  ok(mv.normalCorrects === 0, `정상 연속 이동(100ms마다 12px)에서 correct 0건 (${mv.normalCorrects})`);
+  ok(mv.rejected25 && mv.correctPos && mv.correctPos[0] === mv.start[0], `24px 넘는 한 번 이동(25px)은 거부되고 원래 위치로 보정 ${JSON.stringify(mv.correctPos)}`);
+  await V.browserContext().close();
+
+  // 브라우저: 두 키 대각선·클릭 이동 등 실제 플레이 중 correct 0건
+  const corrBefore = await B.evaluate(() => window.__office.scene.corrections);
+  await B.evaluate(() => window.__office.scene.walkToTile(3, 12));
+  await sleep(3000);
+  await B.keyboard.down("ArrowRight");
+  await B.keyboard.down("ArrowUp");
+  await sleep(700);
+  await B.keyboard.up("ArrowRight");
+  await B.keyboard.up("ArrowUp");
+  await sleep(500);
+  ok((await B.evaluate(() => window.__office.scene.corrections)) === corrBefore, "브라우저 실제 이동(클릭 경로·대각선)에서 correct 0건");
+}
+
 const real = errors.filter((e) => !/favicon/.test(e));
 ok(real.length === 0, `콘솔 에러 없음 ${real.length ? JSON.stringify(real.slice(0, 5)) : ""}`);
 await browser.close();

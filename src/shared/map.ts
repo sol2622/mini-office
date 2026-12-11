@@ -113,15 +113,22 @@ export function tileBlocked(tx: number, ty: number): boolean {
 export const FOOT_HALF_W = 7;
 export const FOOT_HALF_H = 4;
 export function walkable(px: number, py: number, shrink = 0): boolean {
-  const hw = FOOT_HALF_W - shrink;
-  const hh = FOOT_HALF_H - shrink;
-  const pts: [number, number][] = [
-    [px - hw, py - hh],
-    [px + hw, py - hh],
-    [px - hw, py + hh],
-    [px + hw, py + hh],
-  ];
-  return pts.every(([x, y]) => !tileBlocked(Math.floor(x / TILE), Math.floor(y / TILE)));
+  return footClear(px, py, FOOT_HALF_W - shrink, FOOT_HALF_H - shrink);
+}
+
+/**
+ * 발 상자(반폭 hw, 반높이 hh)가 막힌 타일과 겹치지 않는지.
+ * 상자가 걸치는 타일을 모두 봐요. 네 꼭짓점만 보면 상자보다 작은 막힌 부분은 없지만,
+ * 경계에 딱 붙은 경우까지 포함해 검사해요(오른쪽·아래 경계는 다음 타일 시작이라 아주 조금 줄여요).
+ */
+function footClear(px: number, py: number, hw: number, hh: number): boolean {
+  const eps = 1e-6;
+  const x0 = Math.floor((px - hw) / TILE);
+  const x1 = Math.floor((px + hw - eps) / TILE);
+  const y0 = Math.floor((py - hh) / TILE);
+  const y1 = Math.floor((py + hh - eps) / TILE);
+  for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) if (tileBlocked(tx, ty)) return false;
+  return true;
 }
 
 export function seatAt(px: number, py: number): "focus" | "chat" | undefined {
@@ -144,13 +151,15 @@ export const SPAWN_POINTS: [number, number][] = [
 /**
  * 두 점 사이를 발 상자(FOOT_HALF_W x FOOT_HALF_H)가 쓸고 지나갈 때 막힌 타일이 없는지.
  * 2px 간격으로 검사해요. 클라이언트 경로 다듬기와 서버 이동 검증(벽·가구 통과 방지)이 같이 써요.
+ * tol: 서버 검증용 여유(px). 클라이언트 위치는 서버 위치보다 최대 약 1px 어긋날 수 있어서(전송 시 반올림)
+ * 그만큼 상자를 키워도 막히지 않으면 통과시켜요. 모서리 틈(가구 사이 최소 간격보다 훨씬 작음)은 여전히 막혀요.
  */
-export function segmentWalkable(x0: number, y0: number, x1: number, y1: number, shrink = 0): boolean {
+export function segmentWalkable(x0: number, y0: number, x1: number, y1: number, shrink = 0, tol = 0): boolean {
   const d = Math.hypot(x1 - x0, y1 - y0);
   const steps = Math.max(1, Math.ceil(d / 2));
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
-    if (!walkable(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, shrink)) return false;
+    if (!footClear(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, FOOT_HALF_W - shrink + tol, FOOT_HALF_H - shrink + tol)) return false;
   }
   return true;
 }

@@ -29,6 +29,7 @@ export function Office({ profile, onEdit, onLogout }: { profile: GuestProfile; o
   const [conn, setConn] = useState<"connecting" | "open" | "closed">("connecting");
   const [toast, setToast] = useState<string | null>(null);
   const [fatal, setFatal] = useState<string | null>(null);
+  const [nameTaken, setNameTaken] = useState(false);
   const [text, setText] = useState("");
   const logRef = useRef<HTMLOListElement>(null);
   const room = useMemo(roomFromUrl, []);
@@ -102,7 +103,10 @@ export function Office({ profile, onEdit, onLogout }: { profile: GuestProfile; o
           });
           break;
         case "error":
-          if (m.code === "full" || m.code === "bad_join") setFatal(m.message);
+          if (m.code === "name_taken") {
+            setFatal(m.message);
+            setNameTaken(true);
+          } else if (m.code === "full" || m.code === "bad_join") setFatal(m.message);
           else flash(m.message);
           break;
       }
@@ -240,8 +244,15 @@ export function Office({ profile, onEdit, onLogout }: { profile: GuestProfile; o
             </div>
           )}
           {fatal && (
-            <div className="fatal" role="alert">
-              {fatal}
+            <div className="fatal" role="alert" data-testid="fatal">
+              <div className="fatal-box">
+                <p>{fatal}</p>
+                {nameTaken && (
+                  <button className="btn btn-primary" data-testid="rename" onClick={onLogout}>
+                    다른 이름으로 입장하기
+                  </button>
+                )}
+              </div>
             </div>
           )}
         </section>
