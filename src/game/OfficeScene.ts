@@ -6,7 +6,9 @@ import { FURNITURE, TILE, planPath, seatAt, tileBlocked, walkable, type Furnitur
 import { MOVE_MAX_STEP_PX, MOVE_MIN_INTERVAL_MS, MOVE_SPEED, STATUS_LABEL, type Dir, type Emote, type Status, type TimerState, type UserState } from "../shared/protocol";
 import { DIR_ROWS, FRAME_H, FRAME_W, WALK_CYCLE, buildAvatarSheet } from "../avatar/draw";
 import { FURNITURE_ART } from "../assets/manifest";
-import { ART_RES, cachedFurnitureArt, drawBackground } from "./art";
+import { ART_RES, cachedFurnitureArt, drawBackground, trimFurnitureCache } from "./art";
+import { dotCanvas, drawLighting, monitorGlowCanvas, monitorSpots, shadowCanvas, shaftGeometry } from "./artfx";
+import { QUALITY_CONFIG, type Quality, type QualityConfig } from "./quality";
 import { VIEW_H, VIEW_W, depthOf, toFloor, toScreen } from "./iso";
 import { CLAP_FRAME_SEC, CLAP_SCALE, clapFrames, emoteCanvas } from "./emotes";
 import { canvasMeasure, wrapWords } from "./textwrap";
@@ -60,6 +62,16 @@ interface Avatar {
   badgeStatus: Status;
   bubble?: { node: Container; until: number; h: number; lines: string[] };
   emotes: { node: Sprite; t: number; frames?: Texture[] }[]; // frames는 씬이 공유하는 텍스처라 스프라이트가 destroy하지 않아요
+  /** 중·상: 발밑 그림자(공유 텍스처, 스프라이트만 아바타 소유) */
+  shadow?: Sprite;
+  /** 숨쉬기 위상(사람마다 달라서 동시에 숨 쉬지 않아요) */
+  phase: number;
+}
+
+function phaseOf(id: string): number {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0;
+  return ((h >>> 0) % 628) / 100;
 }
 
 const BUBBLE_FONT_SIZE = 12;
@@ -95,16 +107,44 @@ export class OfficeScene {
   private coffee = FURNITURE.find((f) => f.interactive === "coffee")!;
   private coffeeSprite: Sprite | null = null;
   private cb: SceneCallbacks;
-  /** 씬이 주인인 공유 텍스처(배경·가구·이모트). 씬이 destroy될 때 한 번에 정리해요. */
+  /** 씬이 주인인 공유 텍스처(이모트). 씬이 destroy될 때 한 번에 정리해요. */
   private shared: Texture[] = [];
+
+  // ----- 그래픽 품질(하/중/상): 배경·가구·조명·그림자 텍스처는 '아트 텍스처'로 따로 관리하고, 품질을 바꾸면 전부 해제 후 다시 만들어요.
+  private quality: Quality;
+  private qcfg: QualityConfig;
+  private ready = false;
+  private host: HTMLElement | null = null;
+  private bgSprite: Sprite | null = null;
+  private shadowLayer = new Container();
+  private lightLayer = new Container();
+  private artTex: Texture[] = [];
+  private artMade = 0;
+  private artFreed = 0;
+  private furnitureSprites: Sprite[] = [];
+  private shadowTex: Texture | null = null;
+  private shaftsSprite: Sprite | null = null;
+  private glowSprite: Sprite | null = null;
+  private monitorGlows: { sprite: Sprite; phase: number }[] = [];
+  private dust: { sprite: Sprite; win: number; t: number; s: number; z: number; vt: number; vs: number; phase: number }[] = [];
+  private plants: { sprite: Sprite; phase: number }[] = [];
+  private clock = 0;
+  private motionQuery: MediaQueryList | null = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
   private furnitureTex = new Map<string, Texture>();
   private emoteTex = new Map<Emote, Texture[]>();
   /** 테스트용: 만들어진/해제된 아바타 시트 수 */
   private sheetsMade = 0;
   private sheetsFreed = 0;
 
-  constructor(cb: SceneCallbacks) {
+  constructor(cb: SceneCallbacks, quality: Quality = "low") {
     this.cb = cb;
+    this.quality = quality;
+    this.qcfg = QUALITY_CONFIG[quality];
+  }
+
+  /** 움직임 줄이기 설정이면 숨쉬기·흔들림·먼지 같은 움직임은 멈춰요(정적인 조명과 질감은 그대로). */
+  private motionOk() {
+    return !this.motionQuery?.matches;
   }
 
   async init(host: HTMLElement) {
@@ -125,6 +165,7 @@ export class OfficeScene {
     canvas.classList.add("office-canvas");
     canvas.setAttribute("aria-label", "오피스 맵. 방향키나 WASD로 움직이고 클릭하면 그곳으로 걸어가요.");
     host.appendChild(canvas);
+    this.host = host;
     // 화면 회전·창 크기 변경으로 맵이 보이는 크기가 크게 바뀌면 그릴 해상도도 맞춰요(CSS 크기는 그대로 100%).
     this.resizeObs = new ResizeObserver(() => {
       const r = this.targetResolution(host);
@@ -133,15 +174,14 @@ export class OfficeScene {
     });
     this.resizeObs.observe(host);
 
-    const bgTex = ownTex(drawBackground());
-    this.shared.push(bgTex);
-    const bg = new Sprite(bgTex);
+    const bg = new Sprite(Texture.EMPTY);
     bg.scale.set(1 / ART_RES);
+    this.bgSprite = bg;
     this.app.stage.addChild(bg);
     this.world.sortableChildren = true;
-    this.app.stage.addChild(this.world, this.ui);
-
-    for (const it of FURNITURE) this.addFurniture(it);
+    this.app.stage.addChild(this.shadowLayer, this.world, this.lightLayer, this.ui);
+    this.buildArt();
+    this.ready = true;
 
     this.app.stage.eventMode = "static";
     this.app.stage.hitArea = new Rectangle(0, 0, VIEW_W, VIEW_H);
@@ -154,7 +194,129 @@ export class OfficeScene {
 
   /** 보이는 맵 폭 x 기기 배율만큼만 그려요(1~2배). */
   private targetResolution(host: HTMLElement) {
-    return Math.min(2, Math.max(1, ((host.clientWidth || VIEW_W) * (window.devicePixelRatio || 1)) / VIEW_W));
+    const cap = Math.min(2, this.qcfg.maxResolution); // 품질 상한(하 1 / 중 1.5 / 상 2), 기존 상한 2는 넘지 않아요
+    return Math.min(cap, Math.max(1, ((host.clientWidth || VIEW_W) * (window.devicePixelRatio || 1)) / VIEW_W));
+  }
+
+  getQuality(): Quality {
+    return this.quality;
+  }
+
+  /** 품질을 바꿔요(새로고침 없이). 예전 품질의 텍스처는 전부 해제하고 새로 만들어요. */
+  setQuality(q: Quality) {
+    if (q === this.quality && this.ready) return;
+    this.quality = q;
+    this.qcfg = QUALITY_CONFIG[q];
+    if (!this.ready || this.destroyed) return;
+    this.teardownArt();
+    this.buildArt();
+    if (this.host && this.app.renderer) {
+      const r = this.targetResolution(this.host);
+      if (r !== this.app.renderer.resolution) this.app.renderer.resize(VIEW_W, VIEW_H, r);
+    }
+  }
+
+  // ---------- 아트(배경·가구·조명·그림자) 만들기/해제 ----------
+  /** 아트 텍스처: 만든 곳(씬)이 주인이라 teardownArt/destroy에서 한 번에 해제해요. */
+  private artTexture(canvas: HTMLCanvasElement): Texture {
+    const t = ownTex(canvas);
+    this.artTex.push(t);
+    this.artMade++;
+    return t;
+  }
+
+  private buildArt() {
+    const cfg = this.qcfg;
+    if (this.bgSprite) this.bgSprite.texture = this.artTexture(drawBackground(cfg.detail));
+    trimFurnitureCache(cfg.detail);
+    for (const it of FURNITURE) this.addFurniture(it);
+    if (cfg.shadows) {
+      this.shadowTex = this.artTexture(shadowCanvas());
+      for (const a of this.avatars.values()) this.addShadow(a);
+    }
+    if (cfg.lighting) this.buildLighting();
+  }
+
+  private teardownArt() {
+    // 스프라이트를 먼저 떼고(텍스처 참조 끊기), 그다음 텍스처를 해제해요.
+    if (this.bgSprite) this.bgSprite.texture = Texture.EMPTY;
+    for (const sp of this.furnitureSprites) sp.destroy();
+    this.furnitureSprites = [];
+    this.coffeeSprite = null;
+    this.plants = [];
+    this.furnitureTex.clear();
+    for (const a of this.avatars.values()) {
+      a.shadow?.destroy();
+      a.shadow = undefined;
+    }
+    for (const ch of [...this.lightLayer.removeChildren(), ...this.shadowLayer.removeChildren()]) ch.destroy();
+    this.shaftsSprite = null;
+    this.glowSprite = null;
+    this.monitorGlows = [];
+    this.dust = [];
+    this.shadowTex = null;
+    this.freeArt();
+  }
+
+  private freeArt() {
+    for (const t of this.artTex) {
+      t.destroy(true);
+      this.artFreed++;
+    }
+    this.artTex = [];
+  }
+
+  private addShadow(a: Avatar) {
+    if (!this.shadowTex || a.shadow) return;
+    const sp = new Sprite(this.shadowTex);
+    sp.anchor.set(0.5, 0.5);
+    this.shadowLayer.addChild(sp);
+    a.shadow = sp;
+  }
+
+  private buildLighting() {
+    const level = this.qcfg.detail >= 2 ? 2 : 1;
+    const lc = drawLighting(level);
+    const mk = (c: HTMLCanvasElement, blend: "add" | "normal", alpha = 1) => {
+      const sp = new Sprite(this.artTexture(c));
+      sp.blendMode = blend;
+      sp.alpha = alpha;
+      this.lightLayer.addChild(sp);
+      return sp;
+    };
+    this.shaftsSprite = mk(lc.shafts, "add", 0.9);
+    this.glowSprite = mk(lc.glow, "add", 1);
+    // 모니터 빛: 중은 고정, 상은 깜빡여요
+    const mtex = this.artTexture(monitorGlowCanvas());
+    monitorSpots().forEach((p, i) => {
+      const sp = new Sprite(mtex);
+      sp.anchor.set(0.5);
+      sp.scale.set(0.6);
+      sp.x = p.x;
+      sp.y = p.y;
+      sp.blendMode = "add";
+      sp.alpha = 0.3;
+      this.lightLayer.addChild(sp);
+      this.monitorGlows.push({ sprite: sp, phase: i * 1.7 });
+    });
+    if (this.qcfg.envAnim) {
+      // 빛줄기 속에서 떠다니는 먼지
+      const dtex = this.artTexture(dotCanvas());
+      const wins = shaftGeometry().length;
+      for (let i = 0; i < 44; i++) {
+        const sp = new Sprite(dtex);
+        sp.anchor.set(0.5);
+        sp.blendMode = "add";
+        sp.alpha = 0;
+        this.lightLayer.addChild(sp);
+        const r = (k: number) => {
+          const x = Math.sin((i + 1) * 12.9898 + k * 78.233) * 43758.5453;
+          return x - Math.floor(x);
+        };
+        this.dust.push({ sprite: sp, win: i % wins, t: r(1), s: r(2), z: 8 + r(3) * 56, vt: 0.012 + r(4) * 0.02, vs: (r(5) - 0.5) * 0.03, phase: r(6) * 6.28 });
+      }
+    }
+    mk(lc.grade, "normal", 1); // 맨 위: 비네팅·색감
   }
 
   /** 가상 조이스틱: 화면 방향 8방향(각 -1/0/1). 기존 이동 경로(stepMe)를 그대로 써서 서버 검증도 같아요. */
@@ -181,6 +343,7 @@ export class OfficeScene {
     this.avatars.clear();
     for (const t of this.shared) t.destroy(true);
     this.shared = [];
+    this.freeArt();
     this.furnitureTex.clear();
     this.emoteTex.clear();
   }
@@ -193,6 +356,17 @@ export class OfficeScene {
       avatarSheetsFreed: this.sheetsFreed,
       emoteKinds: this.emoteTex.size,
       furnitureTextures: this.furnitureTex.size,
+      quality: this.quality,
+      /** 품질 효과(배경·가구·조명·그림자) 텍스처: 지금 살아 있는 수 / 만든 수 / 해제한 수 */
+      artTexturesLive: this.artMade - this.artFreed,
+      artTexturesMade: this.artMade,
+      artTexturesFreed: this.artFreed,
+      /** 렌더러가 GPU에 올려 관리 중인 텍스처 수 */
+      gpuTextures: (this.app.renderer as unknown as { texture?: { managedTextures?: unknown[] } })?.texture?.managedTextures?.filter(Boolean).length ?? -1, // Pixi는 해제한 칸을 null로 남겨서 null은 빼고 세요
+      worldChildren: this.world.children.length,
+      lightChildren: this.lightLayer.children.length,
+      shadowChildren: this.shadowLayer.children.length,
+      resolution: this.app.renderer?.resolution ?? 0,
     };
   }
 
@@ -202,7 +376,8 @@ export class OfficeScene {
     if (!t) {
       t = ownTex(canvas);
       this.furnitureTex.set(key, t);
-      this.shared.push(t);
+      this.artTex.push(t);
+      this.artMade++;
     }
     return t;
   }
@@ -231,7 +406,7 @@ export class OfficeScene {
       sprite.y = corner.y - (override.offsetY ?? 0);
       layers.push({ sprite, z: depth });
     } else {
-      const cached = cachedFurnitureArt(it);
+      const cached = cachedFurnitureArt(it, this.qcfg.detail);
       if (!cached) return;
       const { key, art } = cached;
       const place = (c: HTMLCanvasElement, layer: string) => {
@@ -249,6 +424,19 @@ export class OfficeScene {
     for (const { sprite, z } of layers) {
       sprite.zIndex = z;
       this.world.addChild(sprite);
+      this.furnitureSprites.push(sprite);
+    }
+    if (it.kind === "plant" && this.qcfg.envAnim && !override) {
+      // 식물은 화분 바닥을 기준으로 살랑살랑(상)
+      const sp = layers[0].sprite;
+      const tw = sp.texture.width;
+      const th = sp.texture.height;
+      const px = tw / 2;
+      const py = th - 16 * ART_RES; // 화분 바닥(발자국 마름모 가운데)
+      sp.pivot.set(px, py);
+      sp.x += px / ART_RES;
+      sp.y += py / ART_RES;
+      this.plants.push({ sprite: sp, phase: it.x * 1.3 + it.y });
     }
     if (it.interactive) {
       const sp = layers[0].sprite;
@@ -336,8 +524,10 @@ export class OfficeScene {
       timerSecs: -1,
       badgeStatus: u.status,
       emotes: [],
+      phase: phaseOf(u.id),
     };
     this.avatars.set(u.id, a);
+    this.addShadow(a);
     this.applyTimer(a, u.timer);
     if (a.isMe) this.lastSent = { x: a.x, y: a.y, dir: a.dir, moving: false, at: 0 };
   }
@@ -376,6 +566,7 @@ export class OfficeScene {
   removeUser(id: string) {
     const a = this.avatars.get(id);
     if (!a) return;
+    a.shadow?.destroy(); // 그림자 텍스처는 씬이 주인이라 스프라이트만 없애요
     a.sprite.destroy(); // 텍스처는 따로 해제
     a.overlay.destroy({ children: true });
     this.freeAvatarTextures(a);
@@ -618,6 +809,8 @@ export class OfficeScene {
   private tick(dt: number) {
     if (dt > 0.1) dt = 0.1;
     const now = performance.now();
+    this.clock += dt;
+    const charAnim = this.qcfg.charAnim && this.motionOk();
     const me = this.me();
     if (me) this.stepMe(me, dt, now);
 
@@ -639,8 +832,28 @@ export class OfficeScene {
       a.sprite.texture = a.frames[row][frame];
       const sitting = !walking && !!seatAt(a.x, a.y);
       const sp = toScreen(a.x, a.y, sitting ? SIT_LIFT : 0);
+      // 중·상: 서 있을 때 숨쉬기, 걸을 때 위아래 통통 + 좌우 기울기
+      let bob = 0;
+      let tilt = 0;
+      let breathe = 0;
+      if (charAnim) {
+        if (walking) {
+          const cyc = (a.animT * 8) / WALK_CYCLE.length;
+          bob = Math.abs(Math.sin(cyc * Math.PI * 2)) * 1.8;
+          tilt = Math.sin(cyc * Math.PI * 2) * 0.035;
+        } else breathe = Math.sin(this.clock * 2.1 + a.phase);
+      }
+      a.sprite.scale.set(CHAR_SCALE * (1 - 0.006 * breathe), CHAR_SCALE * (1 + 0.014 * breathe));
+      a.sprite.rotation = tilt;
       a.sprite.x = Math.round(sp.x);
-      a.sprite.y = Math.round(sp.y) + 3;
+      a.sprite.y = Math.round(sp.y) + 3 - bob;
+      if (a.shadow) {
+        const k = 1 - bob * 0.04;
+        a.shadow.x = a.sprite.x;
+        a.shadow.y = Math.round(sp.y) + 4;
+        a.shadow.scale.set((sitting ? 0.42 : 0.62) * k, (sitting ? 0.42 : 0.62) * k);
+        a.shadow.alpha = sitting ? 0.6 : 0.95;
+      }
       a.sprite.zIndex = depthOf(a.x, a.y);
       a.overlay.x = Math.round(sp.x);
       a.overlay.y = Math.round(sp.y);
@@ -674,6 +887,7 @@ export class OfficeScene {
         return true;
       });
     }
+    this.tickEnv(dt);
     this.steam = this.steam.filter((s) => {
       s.t += dt;
       if (s.t < 0) {
@@ -689,6 +903,48 @@ export class OfficeScene {
       }
       return true;
     });
+  }
+
+  /** 환경 애니메이션(조명 일렁임, 모니터 깜빡임, 먼지, 식물 흔들림). 상 품질에서만, 움직임 줄이기면 멈춰요. */
+  private tickEnv(dt: number) {
+    if (!this.qcfg.lighting) return;
+    const t = this.clock;
+    if (!this.qcfg.envAnim || !this.motionOk()) {
+      // 정적: 알파를 기본값으로 둬요(움직임 줄이기에서 상 → 멈춘 장면)
+      if (this.dust.length) for (const d of this.dust) d.sprite.alpha = 0;
+      for (const p of this.plants) p.sprite.skew.x = 0;
+      for (const m of this.monitorGlows) m.sprite.alpha = 0.3;
+      if (this.shaftsSprite) this.shaftsSprite.alpha = 0.9;
+      if (this.glowSprite) this.glowSprite.alpha = 1;
+      return;
+    }
+    if (this.shaftsSprite) this.shaftsSprite.alpha = 0.85 + 0.1 * Math.sin(t * 0.5) + 0.03 * Math.sin(t * 1.9);
+    if (this.glowSprite) this.glowSprite.alpha = 0.93 + 0.05 * Math.sin(t * 1.6) + 0.025 * Math.sin(t * 7.3);
+    for (const m of this.monitorGlows) {
+      const flick = Math.sin(t * 23 + m.phase * 9) > 0.96 ? -0.2 : 0; // 가끔 깜빡
+      m.sprite.alpha = 0.3 + 0.08 * Math.sin(t * 2.3 + m.phase) + 0.03 * Math.sin(t * 11 + m.phase) + flick * 0.7;
+    }
+    for (const p of this.plants) p.sprite.skew.x = Math.sin(t * 1.3 + p.phase) * 0.03 + Math.sin(t * 0.43 + p.phase * 2) * 0.012;
+    if (this.dust.length) {
+      const geo = shaftGeometry();
+      for (const d of this.dust) {
+        d.t += d.vt * dt;
+        d.s += d.vs * dt + Math.sin(t * 0.7 + d.phase) * 0.0025;
+        d.z += Math.sin(t * 0.5 + d.phase) * 0.12;
+        if (d.t > 1 || d.s < 0 || d.s > 1) {
+          d.t = 0.02 + Math.random() * 0.1;
+          d.s = Math.random();
+          d.z = 8 + Math.random() * 56;
+        }
+        const q = geo[d.win].at(d.t, d.s);
+        const p = toScreen(q.a * TILE, q.b * TILE, d.z);
+        d.sprite.x = p.x;
+        d.sprite.y = p.y;
+        const fade = Math.min(1, d.t * 8) * Math.min(1, (1 - d.t) * 3) * Math.min(1, d.s * 8, (1 - d.s) * 8);
+        d.sprite.alpha = Math.max(0, fade * (0.55 + 0.4 * Math.sin(t * 2.2 + d.phase)));
+        d.sprite.scale.set(0.35 + 0.25 * Math.sin(d.phase * 3));
+      }
+    }
   }
 
   private stepMe(me: Avatar, dt: number, now: number) {
