@@ -809,6 +809,227 @@ if (FULL) {
   }
 }
 
+if (FULL) {
+  // ---------- 뽀모도로 타이머 ----------
+  const stampP = Date.now().toString(36);
+  const room = `pomo-${stampP}`;
+  const quickEnterP = async (p, name, extraQuery = "") => {
+    await p.goto(`${BASE}?room=${room}${extraQuery}`, { waitUntil: "networkidle0" });
+    await p.type("#guest-name", name);
+    await p.click(".guest-form button[type=submit]");
+    await p.waitForSelector(".preset-grid");
+    await p.click(".preset");
+    await p.click('[data-testid="save-avatar"]');
+  };
+  const setMin = async (p, testId, value) => {
+    await p.focus(`[data-testid="${testId}"]`);
+    await p.$eval(`[data-testid="${testId}"]`, (e) => e.select());
+    await p.keyboard.press("Backspace");
+    await p.type(`[data-testid="${testId}"]`, String(value));
+    await sleep(150);
+  };
+  const tagOf = (p, id) => p.evaluate((id) => { const a = window.__office.scene.avatars.get(id); return a ? { text: a.timerTag.text, visible: a.timerTag.visible, phase: a.timer?.phase ?? null, label: a.nameRow.label, status: a.status } : null; }, id);
+
+  const O = await newPage("O");
+  const W = await newPage("W");
+  // 관찰자: 받은 메시지 종류를 세요(매초 timer 메시지가 오지 않는지 확인)
+  await W.evaluateOnNewDocument(() => {
+    const Orig = window.WebSocket;
+    window.__msgTypes = [];
+    window.WebSocket = class extends Orig {
+      constructor(...a) {
+        super(...a);
+        this.addEventListener("message", (e) => { try { window.__msgTypes.push(JSON.parse(e.data).t); } catch { /* pong */ } });
+      }
+    };
+  });
+  await quickEnterP(O, "타이머주인", "&pomoMs=1500");
+  ok(await waitFor(() => me(O), 15000), "타이머 사용자 입장");
+  await quickEnterP(W, "구경꾼");
+  ok(await waitFor(() => me(W), 15000), "구경꾼 입장");
+  const oId = await me(O);
+  ok(await waitFor(async () => (await listText(O)).includes("구경꾼")), "서로 접속자 목록에 보임");
+
+  // 기본값 25분/5분, 범위 제한
+  const defaults = await W.evaluate(() => ({ time: document.querySelector('[data-testid="pomo-time"]').innerText, focus: document.querySelector('[data-testid="pomo-focus-min"]').value, brk: document.querySelector('[data-testid="pomo-break-min"]').value, phase: document.querySelector('[data-testid="pomo-phase"]').innerText }));
+  ok(defaults.time === "25:00" && defaults.focus === "25" && defaults.brk === "5" && defaults.phase === "대기 중", `기본 집중 25분 / 휴식 5분 ${JSON.stringify(defaults)}`);
+  await W.screenshot({ path: `${SHOTS}/1-pomodoro-idle.png` });
+  await setMin(O, "pomo-focus-min", 500);
+  await setMin(O, "pomo-break-min", 99);
+  await sleep(300);
+  const clamped = await O.evaluate(() => ({ focus: document.querySelector('[data-testid="pomo-focus-min"]').value, brk: document.querySelector('[data-testid="pomo-break-min"]').value }));
+  ok(clamped.focus === "90" && clamped.brk === "30", `시간 입력은 범위(집중 1~90분, 휴식 1~30분)로 제한 ${JSON.stringify(clamped)}`);
+  await setMin(O, "pomo-focus-min", 0);
+  ok((await O.$eval('[data-testid="pomo-focus-min"]', (e) => e.value)) === "1", "0분 입력은 1분으로");
+  await setMin(O, "pomo-focus-min", 2); // 배율 1500ms → 3초
+  await setMin(O, "pomo-break-min", 1); // 1.5초
+
+  // 시작: 집중 중 + 머리 위 배지에 남은 시간
+  await sleep(700); // 앞 단계 정리 후 timer 최소 간격(500ms)
+  const types0 = await W.evaluate(() => window.__msgTypes.filter((t) => t === "timer").length);
+  await O.click('[data-testid="pomo-start"]');
+  ok(await waitFor(() => O.evaluate(() => document.querySelector('[data-testid="pomo-phase"]').innerText === "집중 중"), 2000, 50), "시작 → 패널이 집중 중");
+  ok(await waitFor(async () => { const t = await tagOf(W, oId); return t?.visible && /^집중 중 0[0-3]:\d\d$/.test(t.text); }, 3000, 50), "다른 사람 화면: 머리 위 배지에 '집중 중 mm:ss'");
+  const t1 = await tagOf(W, oId);
+  ok(t1.status === "focus" && t1.label.includes("집중 중") && /집중 중 0\d:\d\d/.test(t1.label), `배지 상태 = 집중 중, 접근성 라벨에도 남은 시간 (${t1.label})`);
+  await W.screenshot({ path: `${SHOTS}/3-pomodoro-observer.png` });
+  const own = await tagOf(O, oId);
+  ok(own?.visible && own.text.startsWith("집중 중 "), `내 화면 배지에도 남은 시간 (${own?.text})`);
+  await O.screenshot({ path: `${SHOTS}/2-pomodoro-focus.png` });
+  await sleep(1300);
+  const t2 = await tagOf(W, oId);
+  ok(t2?.visible && t2.text !== t1.text, `각 화면이 스스로 카운트다운 (${t1.text} → ${t2?.text})`);
+
+  // 집중이 끝나면 휴식으로, 휴식이 끝나면 꺼짐
+  ok(await waitFor(async () => (await tagOf(W, oId))?.phase === "break", 5000, 50), "집중이 끝나면 자동으로 휴식 단계(다른 사람 화면에도)");
+  const tb = await tagOf(W, oId);
+  ok(tb.text.startsWith("휴식 ") && tb.status === "chat", `휴식 배지 '${tb.text}', 상태는 수다 가능`);
+  await O.screenshot({ path: `${SHOTS}/4-pomodoro-break.png` });
+  ok(await waitFor(async () => { const t = await tagOf(W, oId); return t && !t.visible && t.phase === null; }, 5000, 50), "휴식이 끝나면 타이머 배지가 사라짐");
+  ok(await waitFor(() => O.evaluate(() => document.querySelector('[data-testid="pomo-phase"]').innerText === "대기 중"), 2000, 50), "내 패널도 대기 중으로");
+  const timerMsgs = await W.evaluate((n0) => window.__msgTypes.filter((t) => t === "timer").length - n0, types0);
+  ok(timerMsgs === 3, `카운트다운 동안 서버 메시지는 단계가 바뀔 때만: 집중 시작·휴식 시작·끝 = ${timerMsgs}개(기대 3)`);
+
+  // 중간에 들어온 사람은 입장하자마자 남은 시간이 보임, 그만하기 → 사라짐
+  await setMin(O, "pomo-focus-min", 10); // 15초(늦은 입장자가 페이지를 여는 시간 포함)
+  await sleep(700);
+  await O.click('[data-testid="pomo-start"]');
+  ok(await waitFor(async () => (await tagOf(W, oId))?.phase === "focus", 3000, 50), "다시 시작");
+  const L = await newPage("L");
+  await L.goto(`${BASE}?room=${room}`, { waitUntil: "networkidle0" });
+  await L.type("#guest-name", "늦게온사람");
+  await L.click(".guest-form button[type=submit]");
+  await L.waitForSelector(".preset-grid");
+  await L.click(".preset");
+  await L.click('[data-testid="save-avatar"]');
+  ok(await waitFor(() => me(L), 15000), "늦은 입장자 입장");
+  const late = await tagOf(L, oId);
+  ok(late?.visible && late.phase === "focus" && /^집중 중 0\d:\d\d$/.test(late.text), `중간에 들어온 사람도 남은 시간을 봄 (${late?.text})`);
+  await L.browserContext().close();
+  await sleep(700);
+  await O.click('[data-testid="pomo-stop"]');
+  ok(await waitFor(async () => { const t = await tagOf(W, oId); return t && !t.visible; }, 3000, 50), "그만하기 → 다른 사람 화면에서도 사라짐");
+  await O.browserContext().close();
+  await W.browserContext().close();
+
+  // 실제 시간(배율 없음): 25분짜리 집중이 '집중 중 24:5x'로 보이는지 + 확대 스크린샷
+  {
+    const room2 = `pomo-real-${stampP}`;
+    const enter2 = async (p, name) => {
+      await p.goto(`${BASE}?room=${room2}`, { waitUntil: "networkidle0" });
+      await p.type("#guest-name", name);
+      await p.click(".guest-form button[type=submit]");
+      await p.waitForSelector(".preset-grid");
+      await p.click(".preset");
+      await p.click('[data-testid="save-avatar"]');
+    };
+    const O2 = await newPage("O2");
+    const W2 = await newPage("W2");
+    await enter2(O2, "실제타이머");
+    await enter2(W2, "지켜보는이");
+    ok(await waitFor(async () => (await me(O2)) && (await me(W2)), 15000), "실제 시간 확인용 두 사용자 입장");
+    const o2 = await me(O2);
+    await O2.click('[data-testid="pomo-start"]');
+    ok(await waitFor(async () => { const t = await tagOf(W2, o2); return t?.visible && /^집중 중 2[45]:\d\d$/.test(t.text); }, 4000, 50), "기본 25분: 다른 사람 화면에 '집중 중 24:5x'");
+    const tt = await tagOf(W2, o2);
+    const box = await W2.evaluate((id) => {
+      const c = document.querySelector(".office-canvas").getBoundingClientRect();
+      const a = window.__office.scene.avatars.get(id);
+      const p = window.__office.scene.floorToCanvas(a.x, a.y);
+      return { x: c.left + p.x * c.width, y: c.top + p.y * c.height };
+    }, o2);
+    await W2.screenshot({ path: `${SHOTS}/5-pomodoro-observer-zoom.png`, clip: { x: Math.max(0, box.x - 110), y: Math.max(0, box.y - 120), width: 220, height: 150, scale: 3 } });
+    await O2.screenshot({ path: `${SHOTS}/6-pomodoro-owner-25min.png` });
+    ok(tt.text.length > 0, `확대 스크린샷 저장 (${tt.text})`);
+    await O2.click('[data-testid="pomo-stop"]');
+    await O2.browserContext().close();
+    await W2.browserContext().close();
+  }
+
+  // 서버 검증(원시 WebSocket): 값 범위·rate limit
+  const P = await (await browser.createBrowserContext()).newPage();
+  await P.goto(new URL("/api/health", BASE).href);
+  const av3 = await (async () => { const pg = await newPage("av3"); await pg.goto(BASE, { waitUntil: "load" }); await pg.type("#guest-name", "아바타"); await pg.click(".guest-form button[type=submit]"); await pg.waitForSelector(".preset-grid"); await pg.click(".preset"); await pg.click('[data-testid="save-avatar"]'); await waitFor(() => me(pg), 15000); const a = await pg.evaluate(() => JSON.parse(localStorage.getItem("mini-office:guest:v1")).avatar); await pg.browserContext().close(); return a; })();
+  const sv = await P.evaluate(async (avatar, roomName) => {
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const wsUrl = (r) => `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/ws?room=${r}`;
+    const join = (r, name) =>
+      new Promise((resolve) => {
+        const ws = new WebSocket(wsUrl(r));
+        const c = { ws, msgs: [], code: null };
+        ws.addEventListener("message", (e) => { if (e.data !== "pong") c.msgs.push(JSON.parse(e.data)); });
+        ws.addEventListener("close", (e) => (c.code = e.code));
+        ws.addEventListener("open", async () => {
+          ws.send(JSON.stringify({ t: "join", name, avatar }));
+          for (let i = 0; i < 40 && !c.msgs.some((m) => m.t === "welcome"); i++) await sleep(50);
+          c.welcome = c.msgs.find((m) => m.t === "welcome");
+          resolve(c);
+        });
+      });
+    const out = {};
+    const a = await join(roomName, "서버검증");
+    const obs = await join(roomName, "서버관찰");
+    const timers = (c) => c.msgs.filter((m) => m.t === "timer");
+    const send = (m) => a.ws.send(JSON.stringify(m));
+    // 정상 값
+    send({ t: "timer", phase: "focus", ms: 60000 });
+    await sleep(300);
+    out.valid = timers(obs).at(-1)?.timer;
+    // 잘못된 값: 단계, 0, 범위 초과, 숫자 아님, 없음, 음수, 휴식 한도 초과
+    const bad = [
+      { t: "timer", phase: "nap", ms: 1000 },
+      { t: "timer", phase: "focus", ms: 0 },
+      { t: "timer", phase: "focus", ms: 91 * 60000 },
+      { t: "timer", phase: "focus", ms: "600" },
+      { t: "timer", phase: "focus" },
+      { t: "timer", phase: "focus", ms: -5 },
+      { t: "timer", phase: "break", ms: 31 * 60000 },
+      { t: "timer", phase: "break", ms: null },
+    ];
+    const before = timers(obs).length;
+    for (const m of bad) { send(m); await sleep(60); }
+    await sleep(300);
+    out.badBroadcast = timers(obs).length - before;
+    out.stillSameTimer = timers(obs).at(-1)?.timer?.phase === "focus";
+    out.openAfterBad = a.ws.readyState === 1;
+    // 최댓값 경계: 집중 90분 OK
+    await sleep(600);
+    send({ t: "timer", phase: "focus", ms: 90 * 60000 });
+    await sleep(300);
+    out.maxOk = timers(obs).at(-1)?.timer?.left > 89 * 60000;
+    // 너무 잦은 timer는 500ms 제한: 두 번째는 버려지고 내 타이머를 다시 알려 줌
+    await sleep(600);
+    const n0 = timers(obs).length;
+    send({ t: "timer", phase: "break", ms: 5000 });
+    send({ t: "timer", phase: "off" });
+    await sleep(300);
+    out.throttledBroadcast = timers(obs).length - n0; // 1 (break만)
+    out.throttledEcho = timers(a).at(-1)?.timer?.phase; // break 그대로
+    // 입장 시 스냅샷에 남은 시간, 끝난 타이머는 없음
+    const late = await join(roomName, "스냅샷");
+    out.snapshot = late.welcome?.users.find((u) => u.name === "서버검증")?.timer;
+    await sleep(600);
+    send({ t: "timer", phase: "focus", ms: 1000 });
+    await sleep(1400);
+    const late2 = await join(roomName, "스냅샷2");
+    out.expired = late2.welcome?.users.find((u) => u.name === "서버검증")?.timer ?? null;
+    // 폭주: 토큰 버킷(4008)
+    for (let i = 0; i < 400; i++) a.ws.send(JSON.stringify({ t: "timer", phase: "off" }));
+    for (let i = 0; i < 60 && a.code === null; i++) await sleep(50);
+    out.floodClosed = a.code;
+    out.obsOpen = obs.ws.readyState === 1;
+    return out;
+  }, av3, `pomosv-${stampP}`);
+  ok(sv.valid?.phase === "focus" && sv.valid.left > 55000 && sv.valid.left <= 60000, `서버: 정상 타이머는 남은 시간(left)으로 전달 ${JSON.stringify(sv.valid)}`);
+  ok(sv.badBroadcast === 0 && sv.stillSameTimer && sv.openAfterBad, `서버: 잘못된 값 8종(단계·0·범위 초과·문자열·없음·음수·휴식 한도·null)은 전달되지 않음 (전달 ${sv.badBroadcast})`);
+  ok(sv.maxOk, "서버: 집중 90분 경계값은 허용");
+  ok(sv.throttledBroadcast === 1 && sv.throttledEcho === "break", `서버: timer 500ms 제한(두 번째는 버려짐) (전달 ${sv.throttledBroadcast}, 되돌림 ${sv.throttledEcho})`);
+  ok(sv.snapshot?.phase === "break" && sv.snapshot.left > 0 && sv.snapshot.left <= 5000, `서버: 새 입장자의 welcome에 남은 시간 포함 ${JSON.stringify(sv.snapshot)}`);
+  ok(sv.expired === null, "서버: 끝난 타이머는 snapshot에 없음");
+  ok(sv.floodClosed === 4008 && sv.obsOpen, `서버: timer 폭주는 속도 제한으로 끊김(4008), 다른 연결은 유지 (${sv.floodClosed})`);
+  await P.browserContext().close();
+}
+
 const real = errors.filter((e) => !/favicon/.test(e));
 ok(real.length === 0, `콘솔 에러 없음 ${real.length ? JSON.stringify(real.slice(0, 5)) : ""}`);
 await browser.close();

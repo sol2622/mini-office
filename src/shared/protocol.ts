@@ -38,6 +38,29 @@ export const MOVE_MAX_STEP_PX = 24;
 export const STATUS_MIN_INTERVAL_MS = 500;
 export const CHAT_RATE = { count: 5, windowMs: 5000 };
 
+/** 뽀모도로 타이머 단계 */
+export const TIMER_PHASES = ["focus", "break"] as const;
+export type TimerPhase = (typeof TIMER_PHASES)[number];
+/** 타이머 시간 범위(분): 화면에서 고를 수 있는 값. 기본 집중 25분 / 휴식 5분. */
+export const POMO_DEFAULT_MIN = { focus: 25, break: 5 } as const;
+export const POMO_RANGE_MIN = { focus: { min: 1, max: 90 }, break: { min: 1, max: 30 } } as const;
+/** 분 단위 입력을 범위 안의 정수로(숫자가 아니면 기본값). */
+export function clampPomoMin(phase: TimerPhase, v: unknown): number {
+  const n = Math.round(Number(v));
+  if (!Number.isFinite(n)) return POMO_DEFAULT_MIN[phase];
+  return Math.min(POMO_RANGE_MIN[phase].max, Math.max(POMO_RANGE_MIN[phase].min, n));
+}
+/** 서버가 받아 주는 남은 시간(ms): 1초 ~ 범위 최댓값. */
+export const POMO_MIN_MS = 1000;
+export const POMO_MAX_MS: Record<TimerPhase, number> = { focus: POMO_RANGE_MIN.focus.max * 60_000, break: POMO_RANGE_MIN.break.max * 60_000 };
+/** timer 메시지 최소 간격(서버가 강제) */
+export const TIMER_MIN_INTERVAL_MS = 500;
+/** 다른 사람에게 보여 주는 타이머: 보낸 시점에 남은 시간(ms). 각 화면이 자기 시계로 카운트다운해요(시계 차이 없음). */
+export interface TimerState {
+  phase: TimerPhase;
+  left: number;
+}
+
 export interface UserState {
   id: string;
   name: string;
@@ -47,6 +70,8 @@ export interface UserState {
   dir: Dir;
   moving: boolean;
   status: Status;
+  /** 뽀모도로 타이머가 돌고 있으면 */
+  timer?: TimerState;
 }
 
 export interface ChatMessage {
@@ -64,6 +89,8 @@ export type ClientMsg =
   | { t: "chat"; text: string }
   | { t: "status"; status: Status }
   | { t: "emote"; emote: Emote }
+  /** 개인 뽀모도로: 시작할 때(단계가 바뀔 때)만 한 번 보내요. ms = 이 단계의 남은 시간. 끝났거나 멈추면 phase "off". */
+  | { t: "timer"; phase: TimerPhase | "off"; ms?: number }
   | { t: "leave" };
 
 // 서버 → 클라이언트
@@ -76,6 +103,7 @@ export type ServerMsg =
   | { t: "chat"; msg: ChatMessage }
   | { t: "status"; id: string; status: Status }
   | { t: "emote"; id: string; emote: Emote }
+  | { t: "timer"; id: string; timer: TimerState | null }
   | { t: "left"; id: string }
   | { t: "error"; code: "full" | "bad_join" | "name_taken" | "rate_limited" | "bad_message" | "join_timeout"; message: string };
 

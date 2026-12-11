@@ -3,7 +3,7 @@
 import { Application, CanvasSource, Container, Graphics, Rectangle, Sprite, Text, Texture, type FederatedPointerEvent } from "pixi.js";
 import type { AvatarConfig } from "../shared/avatar";
 import { FURNITURE, TILE, planPath, seatAt, tileBlocked, walkable, type Furniture } from "../shared/map";
-import { MOVE_MAX_STEP_PX, MOVE_MIN_INTERVAL_MS, MOVE_SPEED, STATUS_LABEL, type Dir, type Emote, type Status, type UserState } from "../shared/protocol";
+import { MOVE_MAX_STEP_PX, MOVE_MIN_INTERVAL_MS, MOVE_SPEED, STATUS_LABEL, type Dir, type Emote, type Status, type TimerState, type UserState } from "../shared/protocol";
 import { DIR_ROWS, FRAME_H, FRAME_W, WALK_CYCLE, buildAvatarSheet } from "../avatar/draw";
 import { FURNITURE_ART } from "../assets/manifest";
 import { ART_RES, cachedFurnitureArt, drawBackground } from "./art";
@@ -51,6 +51,11 @@ interface Avatar {
   nameRow: Container;
   nameBg: Graphics;
   badge: Graphics;
+  /** 뽀모도로 남은 시간 글자(이름 옆, 타이머가 있을 때만 보여요) */
+  timerTag: Text;
+  /** 뽀모도로: 이 화면 시계(performance.now) 기준 종료 시각. 서버에서 받은 "남은 시간"으로 계산해요. */
+  timer?: { phase: "focus" | "break"; endsAt: number };
+  timerSecs: number;
   /** 테스트용: 지금 배지가 보여 주는 상태 */
   badgeStatus: Status;
   bubble?: { node: Container; until: number; h: number; lines: string[] };
@@ -255,6 +260,7 @@ export class OfficeScene {
     if (existing) {
       this.setRemoteTarget(u.id, u.x, u.y, u.dir, u.moving);
       this.setStatus(u.id, u.status);
+      this.applyTimer(existing, u.timer);
       this.redrawAvatar(existing, u.avatar);
       return;
     }
@@ -275,7 +281,10 @@ export class OfficeScene {
       style: { fontFamily: FONT, fontSize: 11, fontWeight: "700", fill: 0x2a1f2e },
     });
     nameTag.anchor.set(0, 0.5);
-    nameRow.addChild(nameBg, badge, nameTag);
+    const timerTag = new Text({ text: "", style: { fontFamily: FONT, fontSize: 11, fontWeight: "800", fill: 0xd94a4a } });
+    timerTag.anchor.set(0, 0.5);
+    timerTag.visible = false;
+    nameRow.addChild(nameBg, badge, nameTag, timerTag);
     overlay.addChild(nameRow);
     this.world.addChild(sprite);
     this.ui.addChild(overlay);
@@ -299,11 +308,13 @@ export class OfficeScene {
       nameRow,
       nameBg,
       badge,
+      timerTag,
+      timerSecs: -1,
       badgeStatus: u.status,
       emotes: [],
     };
     this.avatars.set(u.id, a);
-    this.drawBadge(a);
+    this.applyTimer(a, u.timer);
     if (a.isMe) this.lastSent = { x: a.x, y: a.y, dir: a.dir, moving: false, at: 0 };
   }
 
@@ -367,13 +378,48 @@ export class OfficeScene {
     this.drawBadge(a);
   }
 
+  /** 뽀모도로 타이머를 바꿔요(남은 시간은 받은 시점 기준, 이 화면 시계로 카운트다운). null이면 끔. */
+  setTimer(id: string, t: TimerState | null) {
+    const a = this.avatars.get(id);
+    if (a) this.applyTimer(a, t ?? undefined);
+  }
+
+  private applyTimer(a: Avatar, t: TimerState | undefined) {
+    a.timer = t && t.left > 0 ? { phase: t.phase, endsAt: performance.now() + t.left } : undefined;
+    a.timerSecs = -2; // 항상 다시 그리게
+    this.refreshTimer(a, performance.now());
+  }
+
+  /** 초가 바뀔 때만 글자와 이름표를 다시 그려요(매 프레임 그리지 않아요). */
+  private refreshTimer(a: Avatar, now: number) {
+    let secs = a.timer ? Math.max(0, Math.ceil((a.timer.endsAt - now) / 1000)) : -1;
+    if (a.timer && secs <= 0) {
+      a.timer = undefined; // 끝났어요
+      secs = -1;
+    }
+    if (secs === a.timerSecs) return;
+    a.timerSecs = secs;
+    if (a.timer) {
+      const mm = String(Math.floor(secs / 60)).padStart(2, "0");
+      const ss = String(secs % 60).padStart(2, "0");
+      a.timerTag.text = `${a.timer.phase === "focus" ? "집중 중" : "휴식"} ${mm}:${ss}`;
+      a.timerTag.style.fill = a.timer.phase === "focus" ? 0xd94a4a : 0x2f9e6a;
+      a.timerTag.visible = true;
+    } else {
+      a.timerTag.text = "";
+      a.timerTag.visible = false;
+    }
+    this.drawBadge(a);
+  }
+
   /** 상태 배지(아이콘)와 이름표 알약을 다시 그려요. 중심(0,0) 기준 가로 가운데 정렬. */
   private drawBadge(a: Avatar) {
     const R = 7;
     const gap = 4;
     const padX = 4;
     const h = 18;
-    const w = padX + R * 2 + gap + a.nameTag.width + padX + 2;
+    const timerW = a.timerTag.visible ? 7 + a.timerTag.width : 0;
+    const w = padX + R * 2 + gap + a.nameTag.width + timerW + padX + 2;
     const x0 = -w / 2;
     const col = STATUS_COLOR[a.status];
     a.nameBg.clear();
@@ -398,8 +444,12 @@ export class OfficeScene {
     }
     a.nameTag.x = cx + R + gap;
     a.nameTag.y = 0;
+    a.timerTag.x = a.nameTag.x + a.nameTag.width + 7;
+    a.timerTag.y = 0;
     a.badgeStatus = a.status;
-    a.nameRow.label = `${a.nameTag.text} ${STATUS_LABEL[a.status]}`;
+    // 접근성 라벨: 집중 타이머면 "이름 집중 중 mm:ss", 휴식이면 "이름 수다 가능, 휴식 mm:ss"처럼 상태와 남은 시간을 한 번씩만
+    const timerText = a.timerTag.visible ? a.timerTag.text : "";
+    a.nameRow.label = !timerText ? `${a.nameTag.text} ${STATUS_LABEL[a.status]}` : timerText.startsWith(STATUS_LABEL[a.status]) ? `${a.nameTag.text} ${timerText}` : `${a.nameTag.text} ${STATUS_LABEL[a.status]}, ${timerText}`;
   }
 
   private measureBubble = canvasMeasure(`400 ${BUBBLE_FONT_SIZE}px ${FONT}`);
@@ -570,6 +620,8 @@ export class OfficeScene {
       a.sprite.zIndex = depthOf(a.x, a.y);
       a.overlay.x = Math.round(sp.x);
       a.overlay.y = Math.round(sp.y);
+
+      if (a.timer || a.timerSecs >= 0) this.refreshTimer(a, now);
 
       // 머리 위 세로 배치: 머리 → 이름표(상태 배지) → 말풍선 → 이모트 (겹치지 않게 아래부터 쌓아요)
       let y = -FRAME_H * CHAR_SCALE + 2;

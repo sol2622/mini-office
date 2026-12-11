@@ -103,7 +103,7 @@ h2 { font-size: 15px; }
 .fatal { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 16px; background: rgba(255,247,251,.85); font-weight: 800; font-size: 18px; }
 @keyframes pop { from { transform: translate(-50%, -6px); opacity: 0; } }
 
-.side { display: grid; grid-template-rows: auto 1fr; gap: 14px; min-height: 0; }
+.side { display: grid; grid-template-rows: auto auto 1fr; gap: 14px; min-height: 0; }
 .panel { padding: 12px 14px; display: grid; gap: 10px; min-height: 0; }
 .count { background: var(--pink); border: 2px solid var(--ink); border-radius: 999px; padding: 0 8px; font-size: 12px; margin-left: 4px; }
 .users { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 180px; overflow: auto; }
@@ -145,3 +145,14 @@ h2 { font-size: 15px; }
 
 .rename-intro { display: grid; justify-items: center; gap: 8px; text-align: center; margin: 4px 0 8px; }
 .rename-intro p { margin: 0; font-weight: 700; line-height: 1.5; }
+
+.pomo h2 { display: flex; align-items: center; gap: 8px; }
+.pomo-phase { font-size: 12px; font-weight: 800; border-radius: 999px; padding: 2px 8px; background: #eef0f4; color: var(--muted); }
+.pomo-phase.focus { background: #ffe1e1; color: #b83232; }
+.pomo-phase.break { background: #dcf8e8; color: #217a50; }
+.pomo-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.pomo-time { font-size: 30px; font-weight: 900; font-variant-numeric: tabular-nums; letter-spacing: 1px; }
+.pomo-set { display: flex; gap: 12px; font-size: 13px; font-weight: 700; }
+.pomo-field { display: flex; align-items: center; gap: 5px; }
+.pomo-field input { width: 54px; border: 2px solid var(--line); border-radius: 8px; padding: 3px 6px; font: inherit; font-weight: 700; text-align: center; background: #fff; }
+.pomo-field input:disabled { background: #f4f4f6; color: var(--muted); }

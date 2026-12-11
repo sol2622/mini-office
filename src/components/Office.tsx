@@ -3,6 +3,7 @@ import { OfficeScene } from "../game/OfficeScene";
 import { DEFAULT_HEARTBEAT, OfficeConnection, type Heartbeat } from "../game/net";
 import { CHAT_MAX_LEN, STATUS_MIN_INTERVAL_MS, isValidRoomName, EMOTES, EMOTE_LABEL, STATUSES, STATUS_LABEL, type ChatMessage, type ClientMsg, type Emote, type ServerMsg, type Status, type UserState } from "../shared/protocol";
 import { AvatarPreview } from "./AvatarPreview";
+import { PomodoroPanel, usePomodoro, type PomodoroApi } from "./Pomodoro";
 import type { GuestProfile } from "../storage";
 
 const EMOTE_ICON: Record<Emote, string> = { wave: "👋", heart: "❤️", clap: "👏", coffee: "☕" };
@@ -42,6 +43,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   const logRef = useRef<HTMLOListElement>(null);
   const room = useMemo(roomFromUrl, []);
 
+  const pomoRef = useRef<PomodoroApi | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
   const usersRef = useRef<Record<string, UserState>>({});
   const flash = (msg: string) => {
@@ -78,6 +80,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
           usersRef.current = map;
           setUsers(map);
           setChat(m.chat);
+          pomoRef.current?.resend(); // 재접속이면 서버가 모르는 내 타이머를 다시 알려요
           break;
         }
         case "joined":
@@ -94,6 +97,9 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
         case "chat":
           scene.showBubble(m.msg.userId, m.msg.text);
           setChat((c) => [...c.slice(-99), m.msg]);
+          break;
+        case "timer":
+          scene.setTimer(m.id, m.timer);
           break;
         case "status":
           scene.setStatus(m.id, m.status);
@@ -188,6 +194,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
       const id = meRef.current;
       const cur = id ? usersRef.current[id]?.status : undefined;
       if (!id || !cur || cur === "away" || Date.now() - last < idleMs) return;
+      if (pomoRef.current?.run?.phase === "focus") return; // 집중 타이머가 도는 동안은 자리 비움으로 바꾸지 않아요
       autoAwayPrev.current = cur;
       sendStatus("away");
       flash("🌙 한동안 입력이 없어서 자리 비움으로 바꿨어요");
@@ -208,6 +215,22 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
     sendStatus(s);
     if (auto) flash(s === "focus" ? "💻 책상에 앉았어요 · 집중 중" : "🛋️ 소파에 앉았어요 · 수다 가능");
   }
+
+  // 개인 뽀모도로: 집중이 시작되면 상태를 집중 중, 휴식이 시작되면 수다 가능으로 바꾸고, 서버에는 단계가 바뀔 때만 남은 시간을 보내요.
+  const pomo = usePomodoro({
+    onPhase: (phase, ms, why) => {
+      if (phase) {
+        connRef.current?.send({ t: "timer", phase, ms });
+        if (why === "resend") return;
+        setMyStatus(phase === "focus" ? "focus" : "chat");
+        flash(phase === "focus" ? "🍅 집중 시작! 힘내요" : "☕ 집중 끝! 휴식 시간이에요");
+      } else {
+        connRef.current?.send({ t: "timer", phase: "off" });
+        if (why === "done") flash("🌿 휴식 끝! 다시 시작해 볼까요?");
+      }
+    },
+  });
+  pomoRef.current = pomo;
 
   const sendChat = (e: FormEvent) => {
     e.preventDefault();
@@ -301,6 +324,8 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
               ))}
             </div>
           </section>
+
+          <PomodoroPanel pomo={pomo} />
 
           <section className="card panel chat">
             <h2>대화</h2>
