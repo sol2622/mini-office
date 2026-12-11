@@ -1,4 +1,15 @@
 import { DurableObject } from "cloudflare:workers";
+import {
+  STATUS_MIN_INTERVAL_MS,
+  STRIKE,
+  addStrike,
+  limitsFromEnv,
+  newRateState,
+  nextAlarmAt,
+  takeToken,
+  type LimitEnv,
+  type RateState,
+} from "./limits";
 import { parseAvatar, validateName, type AvatarConfig } from "../src/shared/avatar";
 import { SPAWN_POINTS, WORLD_H, WORLD_W, segmentWalkable, walkable } from "../src/shared/map";
 import {
@@ -20,32 +31,140 @@ import {
 /** 소켓마다 붙여 두는 상태. 하이버네이션에서 깨어나도 남아 있어요(2KB 이하). */
 interface Attachment {
   joined: boolean;
+  /** 연결된 시각(ms). join 타임아웃 alarm 계산에 써요. */
+  connectedAt: number;
+  /** leave 했거나 한도 초과로 닫는 중이면 true. 이후 메시지는 모두 무시해요. */
+  closing?: boolean;
   user?: UserState;
   lastMoveAt: number;
   chatTimes: number[];
   lastEmoteAt: number;
+  lastStatusAt: number;
+  rate: RateState;
 }
+
+const CLOSE_JOIN_TIMEOUT = 4002;
+const CLOSE_RATE_LIMITED = 4008;
+/** storage에 적어 두는, 방이 비기 시작한 시각 */
+const EMPTY_AT_KEY = "emptyAt";
 
 const MAX_MSG_BYTES = 4096;
 
-export class OfficeRoom extends DurableObject {
+export class OfficeRoom extends DurableObject<LimitEnv> {
   private chat: ChatMessage[] | null = null;
 
   async fetch(request: Request): Promise<Response> {
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
       return new Response("Expected WebSocket", { status: 426 });
     }
+    // join 하지 않은 연결도 세요: 정원 + 여유분을 넘으면 새 연결을 받지 않아요.
+    const limits = limitsFromEnv(this.env);
+    if (this.openSockets().length >= limits.connectionCap) {
+      return new Response("방이 가득 찼어요. 잠시 후 다시 시도해 주세요.", { status: 503, headers: { "Retry-After": "10" } });
+    }
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
     // 하이버네이션 API: 메시지가 없을 땐 DO가 메모리에서 내려가도 연결이 유지돼요.
     this.ctx.acceptWebSocket(server);
-    const att: Attachment = { joined: false, lastMoveAt: 0, chatTimes: [], lastEmoteAt: 0 };
+    const now = Date.now();
+    const att: Attachment = { joined: false, connectedAt: now, lastMoveAt: 0, chatTimes: [], lastEmoteAt: 0, lastStatusAt: 0, rate: newRateState(now) };
     server.serializeAttachment(att);
+    await this.reschedule();
     return new Response(null, { status: 101, webSocket: client });
   }
 
+  /** 닫히는 중이 아닌 소켓 */
+  private openSockets(except?: ReadonlySet<WebSocket> | WebSocket): WebSocket[] {
+    return this.ctx.getWebSockets().filter((ws) => {
+      if (ws === except || (except instanceof Set && except.has(ws))) return false;
+      if (this.att(ws).closing) return false;
+      return ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING;
+    });
+  }
+
+  /**
+   * alarm 하나로 두 가지를 처리해요: ① join 하지 않은 소켓의 타임아웃 ② 빈 방 저장소 정리.
+   * 상태가 바뀔 때마다(연결, join, 종료) 호출해서 다음 alarm 시각을 다시 계산해요.
+   * `gone`은 방금 닫은/닫히는 소켓(아직 목록에 남아 있을 수 있어요).
+   */
+  private async reschedule(gone?: ReadonlySet<WebSocket> | WebSocket) {
+    const limits = limitsFromEnv(this.env);
+    const open = this.openSockets(gone);
+    const unjoined = open.filter((ws) => !this.att(ws)?.joined).map((ws) => this.att(ws)?.connectedAt ?? Date.now());
+    let emptyAt = await this.ctx.storage.get<number>(EMPTY_AT_KEY);
+    if (open.length === 0 && emptyAt === undefined) {
+      emptyAt = Date.now();
+      await this.ctx.storage.put(EMPTY_AT_KEY, emptyAt);
+    } else if (open.length > 0 && emptyAt !== undefined) {
+      emptyAt = undefined; // 다시 들어왔으니 정리 취소
+      await this.ctx.storage.delete(EMPTY_AT_KEY);
+    }
+    const at = nextAlarmAt(unjoined, open.length, emptyAt, limits);
+    if (at === null) await this.ctx.storage.deleteAlarm();
+    else await this.ctx.storage.setAlarm(Math.max(at, Date.now() + 50));
+  }
+
+  async alarm() {
+    const limits = limitsFromEnv(this.env);
+    const now = Date.now();
+    const gone = new Set<WebSocket>();
+    for (const ws of this.openSockets()) {
+      const a = this.att(ws);
+      if (a && !a.joined && now >= a.connectedAt + limits.joinTimeoutMs) {
+        gone.add(ws);
+        this.send(ws, { t: "error", code: "join_timeout", message: "입장 시간이 지나서 연결을 끊었어요." });
+        this.closeSocket(ws, CLOSE_JOIN_TIMEOUT, "join_timeout");
+      }
+    }
+    const open = this.openSockets(gone);
+    if (open.length === 0) {
+      const emptyAt = await this.ctx.storage.get<number>(EMPTY_AT_KEY);
+      if (emptyAt !== undefined && now >= emptyAt + limits.emptyRoomTtlMs) {
+        // 빈 방 정리: 채팅 기록과 저장소를 모두 지워요(이 방은 다시 들어오면 새로 시작).
+        await this.ctx.storage.deleteAlarm();
+        await this.ctx.storage.deleteAll();
+        this.chat = null;
+        return;
+      }
+    }
+    await this.reschedule(gone);
+  }
+
+  private closeSocket(ws: WebSocket, code: number, reason: string) {
+    try {
+      const a = this.att(ws);
+      if (a) {
+        a.closing = true;
+        ws.serializeAttachment(a);
+      }
+      if (a?.joined) this.handleGone(ws);
+      ws.close(code, reason);
+    } catch {
+      /* 이미 닫힌 소켓 */
+    }
+  }
+
+  /** 위반 점수를 더하고 한도를 넘으면 끊어요. 끊었으면 true. */
+  private strike(ws: WebSocket, a: Attachment, points: number, now: number): boolean {
+    const over = addStrike(a.rate, points, now);
+    if (over) {
+      this.send(ws, { t: "error", code: "rate_limited", message: "메시지를 너무 빨리 보내서 연결을 끊었어요." });
+      this.closeSocket(ws, CLOSE_RATE_LIMITED, "rate_limited");
+      void this.reschedule(ws);
+      return true;
+    }
+    ws.serializeAttachment(a);
+    return false;
+  }
+
   private att(ws: WebSocket): Attachment {
-    return ws.deserializeAttachment() as Attachment;
+    const a = ws.deserializeAttachment() as Attachment | null;
+    if (!a) return { joined: false, connectedAt: Date.now(), closing: true, lastMoveAt: 0, chatTimes: [], lastEmoteAt: 0, lastStatusAt: 0, rate: newRateState(Date.now()) };
+    // 이전 버전에서 만든 attachment에는 새 필드가 없을 수 있어요.
+    a.connectedAt ??= Date.now();
+    a.lastStatusAt ??= 0;
+    a.rate ??= newRateState(Date.now());
+    return a;
   }
 
   private joinedSockets(): { ws: WebSocket; user: UserState }[] {
@@ -83,33 +202,51 @@ export class OfficeRoom extends DurableObject {
   }
 
   async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer) {
+    const a = this.att(ws);
+    if (!a || a.closing) return;
+    const now = Date.now();
+    // 연결별 전체 메시지 속도 제한(토큰 버킷). 잘못된 메시지·join 반복·거절된 이동은 위반 점수로 따로 세요.
+    const allowed = takeToken(a.rate, now);
+    ws.serializeAttachment(a);
+    if (!allowed) {
+      this.strike(ws, a, STRIKE.overflow, now);
+      return;
+    }
     if (typeof raw !== "string" || raw.length > MAX_MSG_BYTES) {
       this.send(ws, { t: "error", code: "bad_message", message: "메시지가 너무 커요." });
+      this.strike(ws, a, STRIKE.malformed, now);
       return;
     }
     let msg: ClientMsg;
     try {
       msg = JSON.parse(raw);
     } catch {
+      this.strike(ws, a, STRIKE.malformed, now);
       return;
     }
-    if (!msg || typeof msg !== "object" || typeof (msg as { t?: unknown }).t !== "string") return;
-    const a = this.att(ws);
-    const now = Date.now();
+    if (!msg || typeof msg !== "object" || typeof (msg as { t?: unknown }).t !== "string") {
+      this.strike(ws, a, STRIKE.malformed, now);
+      return;
+    }
 
     if (msg.t === "join") {
-      if (a.joined) return;
+      if (a.joined) {
+        this.strike(ws, a, STRIKE.repeatJoin, now); // join 반복
+        return;
+      }
       const name = validateName(msg.name);
       const avatar: AvatarConfig | null = parseAvatar(msg.avatar);
       if (!name.ok || !avatar) {
         this.send(ws, { t: "error", code: "bad_join", message: name.ok ? "미니미 설정이 올바르지 않아요." : name.error });
-        ws.close(4000, "bad_join");
+        this.closeSocket(ws, 4000, "bad_join");
+        await this.reschedule(ws);
         return;
       }
       const others = this.joinedSockets();
       if (others.length >= ROOM_CAP) {
         this.send(ws, { t: "error", code: "full", message: `방이 가득 찼어요. (최대 ${ROOM_CAP}명)` });
-        ws.close(4001, "full");
+        this.closeSocket(ws, 4001, "full");
+        await this.reschedule(ws);
         return;
       }
       const [sx, sy] = SPAWN_POINTS[Math.floor(Math.random() * SPAWN_POINTS.length)];
@@ -129,6 +266,7 @@ export class OfficeRoom extends DurableObject {
       const chat = await this.loadChat();
       this.send(ws, { t: "welcome", you: user.id, users: [user, ...others.map((o) => o.user)], chat: chat.slice(-50) });
       this.broadcast({ t: "joined", user }, ws);
+      await this.reschedule(); // 이제 join 타임아웃 대상이 아니에요
       return;
     }
 
@@ -140,8 +278,10 @@ export class OfficeRoom extends DurableObject {
         // 서버 쪽 스로틀: 너무 잦은 이동은 버려요(클라이언트는 ~10/s로 보냄).
         if (now - a.lastMoveAt < MOVE_MIN_INTERVAL_MS) return;
         const { x, y, dir, moving } = msg;
-        if (typeof x !== "number" || typeof y !== "number" || !Number.isFinite(x) || !Number.isFinite(y)) return;
-        if (!DIRS.includes(dir)) return;
+        if (typeof x !== "number" || typeof y !== "number" || !Number.isFinite(x) || !Number.isFinite(y) || !DIRS.includes(dir)) {
+          this.strike(ws, a, STRIKE.malformed, now);
+          return;
+        }
         const nx = Math.round(Math.min(Math.max(x, 0), WORLD_W));
         const ny = Math.round(Math.min(Math.max(y, 0), WORLD_H));
         // 과속·순간이동 방지: 지난 이동 이후 시간만큼만 갈 수 있어요(MOVE_SPEED 기준 + 여유).
@@ -149,8 +289,8 @@ export class OfficeRoom extends DurableObject {
         const dist = Math.hypot(nx - user.x, ny - user.y);
         if (dist > maxMoveDistance(now - a.lastMoveAt) || !walkable(nx, ny, 1) || !segmentWalkable(user.x, user.y, nx, ny, 2)) {
           a.lastMoveAt = now;
-          ws.serializeAttachment(a);
           this.send(ws, { t: "correct", x: user.x, y: user.y });
+          this.strike(ws, a, STRIKE.rejectedMove, now); // 거절된 이동 반복도 세요(attachment 저장 포함)
           return;
         }
         user.x = nx;
@@ -164,11 +304,14 @@ export class OfficeRoom extends DurableObject {
       }
       case "chat": {
         const text = cleanChat(msg.text);
-        if (!text) return;
+        if (!text) {
+          if (typeof msg.text !== "string") this.strike(ws, a, STRIKE.malformed, now);
+          return;
+        }
         a.chatTimes = a.chatTimes.filter((t) => now - t < CHAT_RATE.windowMs);
         if (a.chatTimes.length >= CHAT_RATE.count) {
           this.send(ws, { t: "error", code: "rate_limited", message: "조금 천천히 말해 주세요." });
-          ws.serializeAttachment(a);
+          this.strike(ws, a, STRIKE.throttled, now);
           return;
         }
         a.chatTimes.push(now);
@@ -182,24 +325,44 @@ export class OfficeRoom extends DurableObject {
         return;
       }
       case "status": {
-        if (!STATUSES.includes(msg.status) || msg.status === user.status) return;
+        if (!STATUSES.includes(msg.status)) {
+          this.strike(ws, a, STRIKE.malformed, now);
+          return;
+        }
+        if (msg.status === user.status) return;
+        // status는 500ms에 한 번만. 너무 잦으면 버리고 지금 상태를 다시 알려 줘요.
+        if (now - a.lastStatusAt < STATUS_MIN_INTERVAL_MS) {
+          this.send(ws, { t: "status", id: user.id, status: user.status });
+          this.strike(ws, a, STRIKE.throttled, now);
+          return;
+        }
+        a.lastStatusAt = now;
         user.status = msg.status;
         ws.serializeAttachment(a);
         this.broadcast({ t: "status", id: user.id, status: user.status });
         return;
       }
       case "emote": {
-        if (!EMOTES.includes(msg.emote) || now - a.lastEmoteAt < 400) return;
+        if (!EMOTES.includes(msg.emote)) {
+          this.strike(ws, a, STRIKE.malformed, now);
+          return;
+        }
+        if (now - a.lastEmoteAt < 400) {
+          this.strike(ws, a, STRIKE.throttled, now);
+          return;
+        }
         a.lastEmoteAt = now;
         ws.serializeAttachment(a);
         this.broadcast({ t: "emote", id: user.id, emote: msg.emote });
         return;
       }
       case "leave": {
-        ws.close(1000, "bye");
-        this.handleGone(ws);
+        this.closeSocket(ws, 1000, "bye"); // 이후 메시지는 무시돼서 leave/join 반복이 안 돼요
+        await this.reschedule(ws);
         return;
       }
+      default:
+        this.strike(ws, a, STRIKE.malformed, now); // 모르는 메시지 종류
     }
   }
 
@@ -208,6 +371,7 @@ export class OfficeRoom extends DurableObject {
     if (a?.joined && a.user) {
       const id = a.user.id;
       a.joined = false;
+      a.closing = true;
       ws.serializeAttachment(a);
       this.broadcast({ t: "left", id }, ws);
     }
@@ -215,6 +379,7 @@ export class OfficeRoom extends DurableObject {
 
   async webSocketClose(ws: WebSocket, code: number) {
     this.handleGone(ws);
+    await this.reschedule(ws);
     try {
       ws.close(code >= 3000 && code < 5000 ? code : 1000, "closing");
     } catch {
@@ -224,5 +389,6 @@ export class OfficeRoom extends DurableObject {
 
   async webSocketError(ws: WebSocket) {
     this.handleGone(ws);
+    await this.reschedule(ws);
   }
 }

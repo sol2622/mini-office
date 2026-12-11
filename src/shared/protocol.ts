@@ -12,6 +12,13 @@ export type Dir = "down" | "up" | "left" | "right";
 export const DIRS: readonly Dir[] = ["down", "up", "left", "right"];
 
 export const ROOM_CAP = 30;
+
+/**
+ * 방 이름 규칙(클라이언트 ?room= 과 Worker가 같이 씀): 소문자·숫자·가운데 하이픈, 1~24자.
+ * 맞지 않으면 Worker가 400으로 거부해서 Durable Object가 만들어지지 않아요.
+ */
+export const ROOM_NAME_RE = /^[a-z0-9](?:[a-z0-9-]{0,22}[a-z0-9])?$/;
+export const isValidRoomName = (r: string): boolean => ROOM_NAME_RE.test(r);
 export const CHAT_MAX_LEN = 200;
 export const CHAT_HISTORY = 100;
 export const MOVE_MIN_INTERVAL_MS = 80; // 초당 약 10~12회
@@ -24,6 +31,8 @@ export const MOVE_SLACK_PX = 12;
 export function maxMoveDistance(dtMs: number): number {
   return (MOVE_SPEED * Math.min(Math.max(dtMs, 0), MOVE_MAX_DT_MS) * MOVE_SLACK) / 1000 + MOVE_SLACK_PX;
 }
+/** status 메시지 최소 간격(서버가 강제, 클라이언트는 이 간격을 지켜 보내요) */
+export const STATUS_MIN_INTERVAL_MS = 500;
 export const CHAT_RATE = { count: 5, windowMs: 5000 };
 
 export interface UserState {
@@ -65,7 +74,7 @@ export type ServerMsg =
   | { t: "status"; id: string; status: Status }
   | { t: "emote"; id: string; emote: Emote }
   | { t: "left"; id: string }
-  | { t: "error"; code: "full" | "bad_join" | "rate_limited" | "bad_message"; message: string };
+  | { t: "error"; code: "full" | "bad_join" | "rate_limited" | "bad_message" | "join_timeout"; message: string };
 
 /** 채팅 정리: 제어문자 제거, 공백 정리, 길이 제한. 비면 null. */
 export function cleanChat(raw: unknown): string | null {
