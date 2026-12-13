@@ -10,6 +10,7 @@ import { ART_RES, cachedFurnitureArt, drawBackground, trimFurnitureCache } from 
 import { dotCanvas, drawLighting, monitorGlowCanvas, monitorSpots, shadowCanvas, shaftGeometry } from "./artfx";
 import { QUALITY_CONFIG, type Quality, type QualityConfig } from "./quality";
 import { buildHighFx, createHighFxState, teardownHighFx, updateHighFx, type HighFxState } from "./highfx";
+import { preloadPhotorealTextures, unloadPhotorealTextures, areTexturesLoaded, areTexturesLoading } from "./photoreal";
 import { VIEW_H, VIEW_W, depthOf, toFloor, toScreen } from "./iso";
 import { CLAP_FRAME_SEC, CLAP_SCALE, clapFrames, emoteCanvas } from "./emotes";
 import { canvasMeasure, wrapWords } from "./textwrap";
@@ -234,6 +235,18 @@ export class OfficeScene {
 
   private buildArt() {
     const cfg = this.qcfg;
+    
+    // 상 품질일 때 포토리얼 텍스처 로드 (아직 로드 안 됐으면)
+    if (cfg.detail >= 2 && !areTexturesLoaded() && !areTexturesLoading()) {
+      preloadPhotorealTextures().then(() => {
+        // 텍스처 로드 완료 후 배경 다시 그리기
+        if (this.ready && !this.destroyed && this.quality === "high" && this.bgSprite) {
+          this.bgSprite.texture.destroy(true);
+          this.bgSprite.texture = this.artTexture(drawBackground(cfg.detail));
+        }
+      });
+    }
+    
     if (this.bgSprite) this.bgSprite.texture = this.artTexture(drawBackground(cfg.detail));
     trimFurnitureCache(cfg.detail);
     for (const it of FURNITURE) this.addFurniture(it);
@@ -254,6 +267,10 @@ export class OfficeScene {
     if (this.highFx) {
       teardownHighFx(this.highFx);
       this.highFx = null;
+    }
+    // 품질이 낮아지면 포토리얼 텍스처 해제
+    if (this.qcfg.detail < 2 && areTexturesLoaded()) {
+      unloadPhotorealTextures();
     }
     // 스프라이트를 먼저 떼고(텍스처 참조 끊기), 그다음 텍스처를 해제해요.
     if (this.bgSprite) this.bgSprite.texture = Texture.EMPTY;
