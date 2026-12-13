@@ -1546,15 +1546,16 @@ if (FULL) {
       reasons: d({ ...base, cores: 2 }).reasons.join(","),
     };
   });
+  // 기본값은 항상 중. 기기 사양과 관계없이 중으로 고정되고, 하/상은 직접 선택해야 함
   ok(dec.normal === "mid" && dec.unknown === "mid", `기본값: 보통 기기·정보 없음 → 중 (${dec.normal}, ${dec.unknown})`);
-  ok(dec.cores2 === "low" && dec.mem2 === "low", `기본값: CPU 코어 2개 이하·메모리 2GB 이하 → 하 (${dec.cores2}, ${dec.mem2})`);
-  ok(dec.reduced === "low" && dec.swift === "low", `기본값: 움직임 줄이기·소프트웨어 렌더러(SwiftShader) → 하 (${dec.reduced}, ${dec.swift})`);
-  ok(dec.phoneWeak === "low" && dec.phoneMemWeak === "low" && dec.phoneStrong === "mid" && dec.tabletBig === "mid", `기본값: 작은 터치 화면은 사양이 낮으면 하, 좋으면 중 (${dec.phoneWeak}, ${dec.phoneMemWeak}, ${dec.phoneStrong}, ${dec.tabletBig})`);
-  ok(dec.neverHigh && dec.reasons.includes("코어"), `기본값은 아무리 좋은 기기여도 상이 아님 + 이유 문구 (${dec.reasons})`);
-  // 실제 페이지: 이 테스트 환경은 SwiftShader라 자동 판정이 하, 저장은 안 됨
-  ok((await qNow(D0)) === "low" && (await D0.evaluate((k) => localStorage.getItem(k), QKEY)) === null, "저장된 설정이 없으면 자동 판정(여기선 소프트웨어 렌더러라 하), 판정만으로는 저장하지 않음");
+  ok(dec.cores2 === "mid" && dec.mem2 === "mid", `기본값: CPU 코어 2개 이하·메모리 2GB 이하도 → 중 (저사양 자동 하 삭제) (${dec.cores2}, ${dec.mem2})`);
+  ok(dec.reduced === "mid" && dec.swift === "mid", `기본값: 움직임 줄이기·소프트웨어 렌더러도 → 중 (저사양 자동 하 삭제) (${dec.reduced}, ${dec.swift})`);
+  ok(dec.phoneWeak === "mid" && dec.phoneMemWeak === "mid" && dec.phoneStrong === "mid" && dec.tabletBig === "mid", `기본값: 모든 기기 → 중 (${dec.phoneWeak}, ${dec.phoneMemWeak}, ${dec.phoneStrong}, ${dec.tabletBig})`);
+  ok(dec.neverHigh, `기본값은 아무리 좋은 기기여도 상이 아님`);
+  // 실제 페이지: 저장된 설정이 없으면 항상 중, 저장은 안 됨
+  ok((await qNow(D0)) === "mid" && (await D0.evaluate((k) => localStorage.getItem(k), QKEY)) === null, "저장된 설정이 없으면 항상 중(기본값), 판정만으로는 저장하지 않음");
   await D0.click('[data-testid="quality-btn"]');
-  ok((await D0.$eval('[data-testid="quality-note"]', (e) => e.innerText)).includes("자동") && (await D0.$eval('[data-testid="quality-note"]', (e) => e.innerText)).includes("소프트웨어"), "화질 메뉴에 자동 판정 이유가 보임");
+  ok((await D0.$eval('[data-testid="quality-note"]', (e) => e.innerText)).includes("자동") && (await D0.$eval('[data-testid="quality-note"]', (e) => e.innerText)).includes("기본값"), "화질 메뉴에 기본값 이유가 보임");
   // 실제 페이지: 일반 PC처럼 보이게 만들면(코어 8개, 메모리 8GB, 일반 GPU 이름) 기본이 중
   const D1 = await newPage("D1");
   await D1.evaluateOnNewDocument(() => {
@@ -1574,7 +1575,7 @@ if (FULL) {
   });
   await D2.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
   await enterG(D2, "움직임줄임", `${roomG}-d2`);
-  ok((await qNow(D2)) === "low", "prefers-reduced-motion이면 사양이 좋아도 기본 하");
+  ok((await qNow(D2)) === "mid", "prefers-reduced-motion이어도 기본값은 중 (하는 직접 선택)");
   await D2.browserContext().close();
   await D1.browserContext().close();
 
@@ -1604,6 +1605,7 @@ if (FULL) {
   ok(new Set(Object.values(shot)).size === 3, "하·중·상 화면이 서로 다르게 그려짐(캔버스 캡처 크기 비교)");
   ok(levelStats.low.lightChildren === 0 && levelStats.low.shadowChildren === 0, `하: 조명·그림자 레이어 없음 (조명 ${levelStats.low.lightChildren}, 그림자 ${levelStats.low.shadowChildren})`);
   ok(levelStats.mid.lightChildren > 0 && levelStats.mid.shadowChildren >= 1 && levelStats.high.lightChildren > levelStats.mid.lightChildren, `중: 조명·그림자 있음, 상은 먼지 입자까지 더 많음 (조명 ${levelStats.mid.lightChildren} → ${levelStats.high.lightChildren})`);
+  ok(!levelStats.low.highFxActive && !levelStats.mid.highFxActive && levelStats.high.highFxActive, `상 품질에서만 고급 효과(highFx) 활성: 하 ${levelStats.low.highFxActive}, 중 ${levelStats.mid.highFxActive}, 상 ${levelStats.high.highFxActive}`);
   // 확대 비교(같은 장면): 걷고 있는 캐릭터 주변을 3배 확대로
   await G.setViewport({ width: 1280, height: 820, deviceScaleFactor: 3 });
   await sleep(600);
@@ -1683,7 +1685,7 @@ if (FULL) {
   await G.click('[data-testid="quality-btn"]');
   ok((await G.$eval('[data-testid="quality-note"]', (e) => e.innerText)).includes("직접 고른"), "저장된 설정이면 '직접 고른 설정'으로 표시");
   await G.click('[data-testid="quality-auto"]');
-  ok((await qNow(G)) === "low" && (await G.evaluate((k) => localStorage.getItem(k), QKEY)) === null, "'자동으로 되돌리기' → 저장 삭제 + 기기 판정으로 다시 적용(여기선 하)");
+  ok((await qNow(G)) === "mid" && (await G.evaluate((k) => localStorage.getItem(k), QKEY)) === null, "'자동으로 되돌리기' → 저장 삭제 + 기본값 중으로 적용");
   await G.screenshot({ path: `${GSHOTS}/7-graphics-menu.png` });
   await G.click('[data-testid="quality-btn"]');
   // 잘못된 저장값은 무시

@@ -9,6 +9,7 @@ import { FURNITURE_ART } from "../assets/manifest";
 import { ART_RES, cachedFurnitureArt, drawBackground, trimFurnitureCache } from "./art";
 import { dotCanvas, drawLighting, monitorGlowCanvas, monitorSpots, shadowCanvas, shaftGeometry } from "./artfx";
 import { QUALITY_CONFIG, type Quality, type QualityConfig } from "./quality";
+import { buildHighFx, createHighFxState, teardownHighFx, updateHighFx, type HighFxState } from "./highfx";
 import { VIEW_H, VIEW_W, depthOf, toFloor, toScreen } from "./iso";
 import { CLAP_FRAME_SEC, CLAP_SCALE, clapFrames, emoteCanvas } from "./emotes";
 import { canvasMeasure, wrapWords } from "./textwrap";
@@ -134,6 +135,8 @@ export class OfficeScene {
   private plants: { sprite: Sprite; phase: number }[] = [];
   private clock = 0;
   private motionQuery: MediaQueryList | null = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
+  /** 상 품질 전용 고급 효과 상태 (lazy 로드) */
+  private highFx: HighFxState | null = null;
   private furnitureTex = new Map<string, Texture>();
   private emoteTex = new Map<Emote, Texture[]>();
   /** 테스트용: 만들어진/해제된 아바타 시트 수 */
@@ -239,9 +242,19 @@ export class OfficeScene {
       for (const a of this.avatars.values()) this.addShadow(a);
     }
     if (cfg.lighting) this.buildLighting();
+    // 상 품질 전용 고급 효과 (lazy 로드)
+    if (cfg.postFx || cfg.floorReflect || cfg.volumetric || cfg.ambientOcclusion || cfg.dynamicLight) {
+      this.highFx = createHighFxState();
+      buildHighFx(this.highFx, this.lightLayer, this.world);
+    }
   }
 
   private teardownArt() {
+    // 고급 효과 먼저 해제 (텍스처 누수 방지)
+    if (this.highFx) {
+      teardownHighFx(this.highFx);
+      this.highFx = null;
+    }
     // 스프라이트를 먼저 떼고(텍스처 참조 끊기), 그다음 텍스처를 해제해요.
     if (this.bgSprite) this.bgSprite.texture = Texture.EMPTY;
     for (const sp of this.furnitureSprites) sp.destroy();
@@ -337,6 +350,11 @@ export class OfficeScene {
     window.removeEventListener("keydown", this.onKeyDown);
     window.removeEventListener("keyup", this.onKeyUp);
     window.removeEventListener("blur", this.onBlur);
+    // 고급 효과 먼저 해제
+    if (this.highFx) {
+      teardownHighFx(this.highFx);
+      this.highFx = null;
+    }
     try {
       if (this.app.renderer) this.app.destroy(true, { children: true });
     } catch {
@@ -371,6 +389,8 @@ export class OfficeScene {
       lightChildren: this.lightLayer.children.length,
       shadowChildren: this.shadowLayer.children.length,
       resolution: this.app.renderer?.resolution ?? 0,
+      /** 상 품질 고급 효과 활성 여부 */
+      highFxActive: this.highFx !== null,
     };
   }
 
@@ -918,6 +938,10 @@ export class OfficeScene {
 
   /** 환경 애니메이션(조명 일렁임, 모니터 깜빡임, 먼지, 식물 흔들림). 상 품질에서만, 움직임 줄이기면 멈춰요. */
   private tickEnv(dt: number) {
+    // 고급 효과 업데이트 (상 품질)
+    if (this.highFx) {
+      updateHighFx(this.highFx, dt, this.motionOk());
+    }
     if (!this.qcfg.lighting) return;
     const t = this.clock;
     if (!this.qcfg.envAnim || !this.motionOk()) {
