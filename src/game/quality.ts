@@ -7,7 +7,7 @@ export const QUALITY_LABEL: Record<Quality, string> = { low: "하", mid: "중", 
 export const QUALITY_DESC: Record<Quality, string> = {
   low: "가장 가벼워요 (기본 그래픽, 해상도 1배)",
   mid: "그림자·조명·질감 + 기본 움직임 (해상도 최대 1.5배)",
-  high: "더 풍부한 조명·질감 + 먼지·식물·모니터 같은 환경 움직임 (해상도 최대 2배)",
+  high: "극한 프리미엄: PBR 조명, 동적 그림자, 블룸·DOF·필름 그레인, 반사 바닥, 창가 볼류메트릭 광선, 고해상도 텍스처 (해상도 최대 2배)",
 };
 
 /** 품질별 렌더 설정. 숫자 detail은 art.ts의 그림 단계(0 기본 / 1 중 / 2 상)예요. */
@@ -24,12 +24,35 @@ export interface QualityConfig {
   charAnim: boolean;
   /** 환경 애니메이션: 먼지 입자, 식물 흔들림, 모니터 깜빡임, 램프 깜빡임 */
   envAnim: boolean;
+  /** 상 전용: 블룸(빛 번짐) + 색상 그레이딩 LUT + 필름 그레인 */
+  postFx: boolean;
+  /** 상 전용: 바닥 반사(거울처럼 비침) */
+  floorReflect: boolean;
+  /** 상 전용: 볼류메트릭 광선(창가에서 뻗어 나오는 입체 빛) */
+  volumetric: boolean;
+  /** 상 전용: 동적 조명(실시간으로 바뀌는 광원) */
+  dynamicLight: boolean;
+  /** 상 전용: AO 효과(모서리·틈 어둡게) */
+  ambientOcclusion: boolean;
+  /** 상 전용: 고해상도 절차적 텍스처(나무결, 천, 식물) */
+  proceduralTex: boolean;
+  /** 상 전용: 피사계 심도(초점 외 흐림) */
+  depthOfField: boolean;
 }
 
 export const QUALITY_CONFIG: Record<Quality, QualityConfig> = {
-  low: { maxResolution: 1, detail: 0, shadows: false, lighting: false, charAnim: false, envAnim: false },
-  mid: { maxResolution: 1.5, detail: 1, shadows: true, lighting: true, charAnim: true, envAnim: false },
-  high: { maxResolution: 2, detail: 2, shadows: true, lighting: true, charAnim: true, envAnim: true },
+  low: {
+    maxResolution: 1, detail: 0, shadows: false, lighting: false, charAnim: false, envAnim: false,
+    postFx: false, floorReflect: false, volumetric: false, dynamicLight: false, ambientOcclusion: false, proceduralTex: false, depthOfField: false,
+  },
+  mid: {
+    maxResolution: 1.5, detail: 1, shadows: true, lighting: true, charAnim: true, envAnim: false,
+    postFx: false, floorReflect: false, volumetric: false, dynamicLight: false, ambientOcclusion: false, proceduralTex: false, depthOfField: false,
+  },
+  high: {
+    maxResolution: 2, detail: 2, shadows: true, lighting: true, charAnim: true, envAnim: true,
+    postFx: true, floorReflect: true, volumetric: true, dynamicLight: true, ambientOcclusion: true, proceduralTex: true, depthOfField: true,
+  },
 };
 
 const KEY = "mini-office:quality:v1";
@@ -70,24 +93,13 @@ export interface DeviceSignals {
   gpu?: string; // WebGL 렌더러 이름(알 수 있을 때)
 }
 
-const SOFTWARE_GPU = /swiftshader|llvmpipe|softpipe|software|microsoft basic render|basic render driver/i;
-
 /**
- * 저장된 설정이 없을 때의 기본 품질. 저사양이면 '하', 보통이면 '중'. '상'은 직접 고를 때만 써요.
+ * 저장된 설정이 없을 때의 기본 품질. 항상 '중'을 기본값으로 써요.
+ * '하'와 '상'은 사용자가 직접 선택할 때만 적용돼요.
  * 이유(reasons)는 화질 메뉴에 보여 줘요.
  */
-export function decideDefaultQuality(s: DeviceSignals): { quality: Quality; reasons: string[] } {
-  const low: string[] = [];
-  if (s.reducedMotion) low.push("움직임 줄이기 설정");
-  if (s.gpu && SOFTWARE_GPU.test(s.gpu)) low.push("소프트웨어 렌더링(GPU 가속 없음)");
-  if (s.cores !== undefined && s.cores <= 2) low.push(`CPU 코어 ${s.cores}개 이하`);
-  if (s.memoryGb !== undefined && s.memoryGb <= 2) low.push(`메모리 ${s.memoryGb}GB 이하`);
-  if (s.touch && s.smallScreen) {
-    if (s.cores !== undefined && s.cores <= 4) low.push(`작은 터치 화면 + CPU 코어 ${s.cores}개 이하`);
-    else if (s.memoryGb !== undefined && s.memoryGb <= 3) low.push(`작은 터치 화면 + 메모리 ${s.memoryGb}GB 이하`);
-  }
-  if (low.length) return { quality: "low", reasons: low };
-  return { quality: "mid", reasons: ["특별한 제약이 없어서 보통(중)"] };
+export function decideDefaultQuality(_s: DeviceSignals): { quality: Quality; reasons: string[] } {
+  return { quality: "mid", reasons: ["기본값 보통(중)"] };
 }
 
 /** WebGL 렌더러 이름(예: "ANGLE (Apple, Apple M2, ...)"). 알 수 없으면 undefined. */
