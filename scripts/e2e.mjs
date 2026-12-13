@@ -1885,6 +1885,271 @@ if (FULL) {
   await P2.browserContext().close();
 }
 
+// ---------- 핫바 (PR 5) ----------
+if (FULL) {
+  console.log("--- 핫바 ---");
+  const HSHOTS = SHOTS;
+  const roomH = `hb-${Date.now().toString(36)}`;
+  const enterH = async (p, name, room = roomH) => {
+    await p.goto(`${BASE}?room=${room}`, { waitUntil: "load" });
+    await p.type("#guest-name", name);
+    await p.click(".guest-form button[type=submit]");
+    await p.waitForSelector(".preset-grid");
+    await p.click(".preset");
+    await p.click('[data-testid="save-avatar"]');
+    await waitFor(() => me(p), 15000);
+    await p.waitForSelector('[data-testid="hotbar"]');
+  };
+  const slotsOf = (p) => p.$$eval('[data-testid="slot"]', (els) => els.map((e) => e.dataset.item));
+  const selOf = (p) => p.$$eval('[data-testid="slot"]', (els) => els.findIndex((e) => e.classList.contains("on")));
+  const heldOf = (p, id) => p.evaluate((id) => window.__office.scene.avatars.get(id)?.held?.kind ?? null, id);
+  const waitHeld = (p, id, want, ms = 3000) => waitFor(async () => (await heldOf(p, id)) === want, ms, 50);
+  const box = (p, sel) => p.$eval(sel, (e) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return { x: r.x, y: r.y, r: r.right, b: r.bottom, w: r.width, h: r.height, vis: cs.visibility, disp: cs.display }; });
+  const overlap = (a, b) => a.x < b.r - 0.5 && b.x < a.r - 0.5 && a.y < b.b - 0.5 && b.y < a.b - 0.5;
+  const brewNow = async (p) => {
+    // 커피머신 앞에 서서 머신을 누르는 실제 흐름
+    await p.evaluate(() => window.__office.scene.walkToTile(19, 3));
+    const id = await me(p);
+    await waitFor(async () => { const q = await posOf(p, id); return q.x === 19 * 32 + 16 && q.y === 3 * 32 + 16; }, 20000, 50);
+    await clickTile(p, 19, 2);
+  };
+
+  const H1 = await newPage("H1");
+  const H2 = await newPage("H2");
+  await enterH(H1, "핫바1");
+  await enterH(H2, "핫바2");
+  const h1 = await me(H1);
+  ok((await slotsOf(H1)).length === 9 && (await slotsOf(H1)).every((s) => s === ""), "핫바: 하단 가운데에 9칸, 처음엔 모두 빈 칸");
+  ok((await selOf(H1)) === 0, "핫바: 처음엔 1번 칸 선택");
+
+  // --- 커피 내리기 → 핫바에 추가 + 손에 듦(다른 사람 화면에도)
+  await brewNow(H1);
+  ok(await waitFor(async () => (await slotsOf(H1))[0] === "coffee", 4000, 50), "커피머신에서 커피를 내리면 핫바 1번 칸에 커피가 추가됨");
+  ok(await waitHeld(H1, h1, "coffee"), "내 캐릭터가 선택한 커피를 손에 듦");
+  ok(await waitHeld(H2, h1, "coffee"), "다른 사람(H2) 화면에서도 H1이 커피를 들고 있음");
+  ok(await waitFor(() => H2.evaluate((id) => window.__office.scene.avatars.get(id).emotes.length > 0, h1), 2000, 50), "커피 내리는 반응(이모트)이 H2에도 보임(서버가 전송)");
+  ok(/커피/.test(await H1.$eval(".toast", (e) => e.innerText).catch(() => "")), "커피를 내리면 안내 토스트");
+  await sleep(700);
+  await H1.screenshot({ path: `${HSHOTS}/1-hotbar-desktop-held.png` });
+  // H2가 보는 H1 확대(손에 든 커피)
+  const zoom = await H2.evaluate((id) => { const sc = window.__office.scene; const a = sc.avatars.get(id); const c = sc.floorToCanvas(a.x, a.y); const r = document.querySelector(".office-canvas").getBoundingClientRect(); return { x: r.x + c.x * r.width, y: r.y + c.y * r.height, w: r.width }; }, h1);
+  await H2.screenshot({ path: `${HSHOTS}/2-hotbar-second-client.png` });
+  await H2.screenshot({ path: `${HSHOTS}/3-hotbar-second-client-zoom.png`, clip: { x: Math.max(0, zoom.x - 90), y: Math.max(0, zoom.y - 110), width: 180, height: 140 } });
+
+  // 늦게 들어온 사람도 이미 든 아이템이 보임
+  const H3 = await newPage("H3");
+  await enterH(H3, "핫바3");
+  ok(await waitHeld(H3, h1, "coffee"), "나중에 들어온 사람(H3)도 H1이 든 커피가 보임(join/welcome에 포함)");
+  await H3.browserContext().close();
+
+  // --- 칸 선택: 번호키·클릭·휠
+  await H1.keyboard.press("2");
+  ok(await waitFor(async () => (await selOf(H1)) === 1, 1500, 50), "번호키 2 → 2번 칸 선택");
+  ok(await waitHeld(H1, h1, null) && await waitHeld(H2, h1, null), "빈 칸을 고르면 빈 손(나·다른 사람 모두)");
+  await H1.keyboard.press("1");
+  ok(await waitHeld(H2, h1, "coffee"), "번호키 1 → 다시 커피를 듦(H2도 봄)");
+  await sleep(100);
+  await H1.click('[data-testid="slot"][data-slot="4"]');
+  ok((await selOf(H1)) === 4, "마우스 클릭으로 5번 칸 선택");
+  const mc = await box(H1, ".map");
+  await H1.mouse.move(mc.x + mc.w / 2, mc.y + mc.h / 2);
+  await H1.mouse.wheel({ deltaY: 120 });
+  ok(await waitFor(async () => (await selOf(H1)) === 5, 1500, 50), "마우스 휠 아래로 → 다음 칸(6번)");
+  await sleep(120);
+  await H1.mouse.wheel({ deltaY: -120 });
+  ok(await waitFor(async () => (await selOf(H1)) === 4, 1500, 50), "마우스 휠 위로 → 이전 칸(5번)");
+  const pageScrollY = await H1.evaluate(() => window.scrollY);
+  ok(pageScrollY === 0, "휠로 칸을 바꿀 때 페이지는 스크롤되지 않음");
+  // 입력창에 숫자를 쳐도 칸이 바뀌지 않음
+  await H1.click('[data-testid="chat-input"]');
+  await H1.keyboard.type("7");
+  ok((await selOf(H1)) === 4, "채팅 입력창에서 숫자를 쳐도 칸이 바뀌지 않음");
+  await H1.$eval('[data-testid="chat-input"]', (e) => e.blur());
+  await H1.keyboard.press("1");
+
+  // --- 서버 검증: 빠른 연타 brew는 1개만, 핫바 가득 → inv_full
+  await sleep(1700);
+  await H1.evaluate(() => { window.__office.send({ t: "brew" }); window.__office.send({ t: "brew" }); window.__office.send({ t: "brew" }); });
+  await sleep(700);
+  ok((await slotsOf(H1)).filter(Boolean).length === 2, `brew 연타는 간격 제한으로 한 잔만 추가됨 (${(await slotsOf(H1)).filter(Boolean).length}잔)`);
+  ok((await selOf(H1)) === 1, "새로 받은 커피 칸이 자동 선택됨");
+  for (let i = 0; i < 7; i++) {
+    await sleep(1600);
+    await H1.evaluate(() => window.__office.send({ t: "brew" }));
+  }
+  ok(await waitFor(async () => (await slotsOf(H1)).filter(Boolean).length === 9, 3000, 100), "커피를 계속 내리면 9칸이 모두 참");
+  await sleep(1600);
+  await H1.evaluate(() => window.__office.send({ t: "brew" }));
+  ok(await waitFor(async () => /가득/.test(await H1.$eval(".toast", (e) => e.innerText).catch(() => "")), 2500, 50), "핫바가 가득 차면 더 못 담고 안내(inv_full)");
+  ok((await slotsOf(H1)).filter(Boolean).length === 9, "가득 찬 뒤에도 9개 그대로");
+
+  // --- 마시기(F) / 내려놓기(메뉴·Q)
+  await H1.keyboard.press("5");
+  await waitHeld(H2, h1, "coffee");
+  await sleep(500);
+  await H1.keyboard.press("f");
+  ok(await waitFor(async () => (await slotsOf(H1))[4] === "", 2500, 50), "F 키로 마시기 → 5번 칸의 커피가 사라짐");
+  ok(await waitFor(() => H2.evaluate((id) => window.__office.scene.avatars.get(id).fx.some((f) => f.kind === "drink"), h1), 1500, 30), "마시는 효과 애니메이션이 다른 사람 화면에도 보임");
+  ok(await waitHeld(H2, h1, null), "마신 뒤 손이 빔(H2도)");
+  await sleep(600);
+  await H1.click('[data-testid="slot"][data-slot="0"]');
+  ok((await selOf(H1)) === 0, "1번 칸 선택");
+  await H1.click('[data-testid="slot"][data-slot="0"]');
+  ok(!!(await H1.$('[data-testid="slot-menu"]')), "선택된 칸을 다시 누르면 사용 메뉴(마시기·내려놓기)가 뜸");
+  await H1.screenshot({ path: `${HSHOTS}/4-hotbar-menu.png` });
+  await H1.click('[data-testid="slot-menu"] [data-act="drop"]');
+  ok(await waitFor(async () => (await slotsOf(H1))[0] === "", 2500, 50), "메뉴의 내려놓기 → 1번 칸이 비워짐");
+  await sleep(500);
+  await H1.keyboard.press("2");
+  await H1.keyboard.press("q");
+  ok(await waitFor(async () => (await slotsOf(H1))[1] === "", 2500, 50), "Q 키로 내려놓기 → 2번 칸이 비워짐");
+  ok((await slotsOf(H1)).filter(Boolean).length === 6, "마시기 1 + 내려놓기 2 후 남은 커피 6개");
+  // 효과가 끝나면 스프라이트가 정리됨(누수 없음)
+  await sleep(1200);
+  const fxLeft = await H2.evaluate((id) => ({ fx: window.__office.scene.avatars.get(id).fx.length, kids: window.__office.scene.avatars.get(id).sprite.children.length }), h1);
+  ok(fxLeft.fx === 0 && fxLeft.kids <= 1, `효과가 끝나면 스프라이트 정리 (fx ${fxLeft.fx}, 몸 스프라이트 자식 ${fxLeft.kids})`);
+
+  // --- 텍스처 수명: 아이템 텍스처는 종류당 1개로 공유, 쓰고 버려도 늘지 않음
+  const t0 = await H2.evaluate(() => window.__office.scene.textureStats());
+  for (let i = 0; i < 6; i++) { await H1.keyboard.press(String(3 + (i % 2))); await sleep(120); }
+  const t1 = await H2.evaluate(() => window.__office.scene.textureStats());
+  ok(t1.itemKinds === 1 && t1.gpuTextures <= t0.gpuTextures + 1, `아이템 텍스처는 종류당 1개 공유 (아이템 ${t1.itemKinds}종, GPU 텍스처 ${t0.gpuTextures} → ${t1.gpuTextures})`);
+
+  // --- 겹침: 데스크톱에서 맵·오른쪽 패널·스크롤과 겹치지 않음
+  const hb = await box(H1, '[data-testid="hotbar"]');
+  const mp = await box(H1, ".map");
+  const sd = await box(H1, '[data-testid="side-panel"]');
+  ok(!overlap(hb, mp) && !overlap(hb, sd), `데스크톱: 핫바가 맵·오른쪽 패널(접속자·뽀모도로·게시판)과 겹치지 않음 (핫바 y ${Math.round(hb.y)}~${Math.round(hb.b)}, 맵 아래 ${Math.round(mp.b)})`);
+  ok(Math.abs(hb.x + hb.w / 2 - (mp.x + mp.w / 2)) < 2 && hb.b <= 820, "데스크톱: 핫바가 맵 아래 가운데, 화면 안");
+  ok(await H1.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1 && document.documentElement.scrollWidth <= innerWidth + 1), "데스크톱: 핫바 때문에 페이지 스크롤이 생기지 않음");
+  // 뽀모도로를 켜도(머리 위 배지·패널) 핫바와 겹치지 않음
+  await H1.click('[data-testid="pomo-start"]').catch(() => {});
+  await sleep(400);
+  const hb2 = await box(H1, '[data-testid="hotbar"]');
+  const nameRowOk = await H1.evaluate(() => { const r = document.querySelector('[data-testid="hotbar"]').getBoundingClientRect(); const m = document.querySelector(".map").getBoundingClientRect(); return r.top >= m.bottom - 1; });
+  ok(nameRowOk && !overlap(hb2, await box(H1, '[data-testid="side-panel"]')), "뽀모도로 켠 뒤에도 핫바가 캔버스(머리 위 배지)·패널과 겹치지 않음");
+
+  // --- 서버 검증(원시 WebSocket): 없는 아이템 주장·범위 밖 값·먼 곳 brew·속도 제한
+  const X = await (await browser.createBrowserContext()).newPage();
+  await X.goto(new URL("/api/health", BASE).href);
+  const rawAvatar = await H1.evaluate(() => JSON.parse(localStorage.getItem("mini-office:guest:v1")).avatar);
+  await X.evaluate((avatar) => {
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const join = (room, name) =>
+      new Promise((resolve) => {
+        const ws = new WebSocket(`${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/ws?room=${room}`);
+        const c = { ws, msgs: [], code: null };
+        ws.addEventListener("message", (e) => { if (e.data !== "pong") c.msgs.push(JSON.parse(e.data)); });
+        ws.addEventListener("close", (e) => (c.code = e.code));
+        ws.addEventListener("open", async () => {
+          ws.send(JSON.stringify({ t: "join", name, avatar }));
+          for (let i = 0; i < 40 && !c.msgs.some((m) => m.t === "welcome" || m.t === "error"); i++) await sleep(50);
+          c.welcome = c.msgs.find((m) => m.t === "welcome");
+          resolve(c);
+        });
+      });
+    window.__h = { sleep, join };
+  }, rawAvatar);
+  const raw = await X.evaluate(async (room) => {
+    const { sleep, join } = window.__h;
+    const a = await join(room, "도둑");
+    const o = await join(room, "구경꾼");
+    const send = (m) => a.ws.send(JSON.stringify(m));
+    const out = { welcomeSlots: JSON.stringify(a.welcome.slots), welcomeSel: a.welcome.sel };
+    // 1) 없는 아이템 마시기/내려놓기 주장 → 거절 + 진짜 소지품 재전송, 다른 사람에게는 아무것도 안 감
+    send({ t: "item", slot: 0, act: "drink" });
+    await sleep(150);
+    const inv1 = a.msgs.filter((m) => m.t === "inv").at(-1);
+    out.claimInv = inv1 ? JSON.stringify(inv1.slots) : null;
+    out.fxLeaked = o.msgs.some((m) => m.t === "item_fx" || m.t === "held");
+    // 2) 멀리서(스폰 지점) brew → 거절
+    await sleep(200);
+    send({ t: "brew" });
+    await sleep(200);
+    const inv2 = a.msgs.filter((m) => m.t === "inv").at(-1);
+    out.farBrew = inv2 ? inv2.slots.filter(Boolean).length : -1;
+    out.farHeld = o.msgs.some((m) => m.t === "held");
+    // 3) 범위 밖·잘못된 값 → 거절(연결은 유지)
+    for (const m of [{ t: "select", slot: 9 }, { t: "select", slot: -1 }, { t: "select", slot: 1.5 }, { t: "select", slot: "1" }, { t: "item", slot: 99, act: "drink" }, { t: "item", slot: 0, act: "eat" }, { t: "item", act: "drop" }]) { send(m); await sleep(60); }
+    await sleep(150);
+    out.openAfterBad = a.ws.readyState === 1;
+    // 4) 올바른 select는 통과하고 빈 칸이라 손에는 아무것도 없음
+    send({ t: "select", slot: 3 });
+    await sleep(120);
+    out.selectOk = a.ws.readyState === 1 && !o.msgs.some((m) => m.t === "held");
+    // 5) 속도 제한: 없는 아이템 주장 연타 → 위반 점수 누적으로 연결 종료(4008)
+    for (let i = 0; i < 60 && a.ws.readyState === 1; i++) { send({ t: "item", slot: 0, act: "drop" }); await sleep(25); }
+    await sleep(300);
+    out.closed = a.code;
+    out.observerOpen = o.ws.readyState === 1;
+    return out;
+  }, `hbraw-${Date.now().toString(36)}`);
+  ok(raw.welcomeSlots === JSON.stringify(Array(9).fill(null)) && raw.welcomeSel === 0, "서버: 입장하면 빈 소지품 9칸을 알려 줌");
+  ok(raw.claimInv === JSON.stringify(Array(9).fill(null)) && !raw.fxLeaked, "서버: 없는 아이템을 마신다고 주장 → 거절, 진짜 소지품(빈 칸) 재전송, 다른 사람에겐 효과 없음");
+  ok(raw.farBrew === 0 && !raw.farHeld, "서버: 커피머신에서 멀리 떨어져 brew → 거절(아이템 없음)");
+  ok(raw.openAfterBad && raw.selectOk, "서버: 범위 밖·형식 오류 select/item은 거절하고 연결은 유지, 올바른 select는 통과");
+  ok(raw.closed === 4008 && raw.observerOpen, `서버: 아이템 주장 연타는 위반 점수로 연결 종료(4008), 다른 연결은 유지 (${raw.closed})`);
+  await X.browserContext().close();
+
+  // --- 모바일: 세로·가로에서 핫바가 조이스틱·시트 버튼·맵·패널과 겹치지 않음, 탭으로 선택
+  const MP = { width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+  const ML = { width: 844, height: 390, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+  const M = await newPage("HM");
+  await M.setViewport(MP);
+  await enterH(M, "핫바폰", `${roomH}-m`);
+  const mId = await me(M);
+  const checkMobile = async (label) => {
+    const hbx = await box(M, '[data-testid="hotbar"]');
+    const parts = { 조이스틱: '[data-testid="joystick"]', "패널 버튼": '[data-testid="sheet-toggle"]', 맵: ".map" };
+    let bad = [];
+    for (const [n, s] of Object.entries(parts)) if (overlap(hbx, await box(M, s))) bad.push(n);
+    const sp = await box(M, '[data-testid="side-panel"]');
+    if (sp.vis !== "hidden" && overlap(hbx, sp)) bad.push("패널");
+    const vw = await M.evaluate(() => ({ w: innerWidth, h: innerHeight, sx: document.documentElement.scrollWidth, sy: document.documentElement.scrollHeight }));
+    ok(bad.length === 0, `${label}: 핫바가 조이스틱·패널 버튼·맵·패널과 겹치지 않음 ${bad.join(",")}`);
+    ok(hbx.x >= 0 && hbx.r <= vw.w && hbx.y >= 0 && hbx.b <= vw.h && vw.sx <= vw.w && vw.sy <= vw.h + 1, `${label}: 핫바가 화면 안, 가로·세로 스크롤 없음 (핫바 ${Math.round(hbx.x)}~${Math.round(hbx.r)} / ${vw.w}, 아래 ${Math.round(hbx.b)} / ${vw.h})`);
+    ok(Math.abs(hbx.x + hbx.w / 2 - vw.w / 2) < 3, `${label}: 핫바가 가운데`);
+    const mm = await box(M, ".map");
+    return { hbx, mm };
+  };
+  await checkMobile("세로");
+  await brewNow(M);
+  ok(await waitFor(async () => (await slotsOf(M))[0] === "coffee", 4000, 50), "모바일: 커피를 내리면 핫바에 추가");
+  ok((await slotsOf(M)).length === 9, "모바일: 9칸");
+  // 탭으로 선택
+  const tapSlot = async (i) => { const r = await box(M, `[data-testid="slot"][data-slot="${i}"]`); await M.touchscreen.tap(r.x + r.w / 2, r.y + r.h / 2); };
+  await tapSlot(3);
+  ok(await waitFor(async () => (await selOf(M)) === 3, 1500, 50) && (await heldOf(M, mId)) === null, "모바일: 칸을 탭하면 선택(빈 손)");
+  await sleep(150);
+  await tapSlot(0);
+  ok(await waitFor(async () => (await selOf(M)) === 0 && (await heldOf(M, mId)) === "coffee", 1500, 50), "모바일: 1번 칸을 탭하면 커피를 듦");
+  await tapSlot(0);
+  ok(!!(await M.$('[data-testid="slot-menu"]')), "모바일: 선택된 칸을 다시 탭하면 사용 메뉴");
+  const menuR = await box(M, '[data-testid="slot-menu"]');
+  ok(menuR.x >= 0 && menuR.r <= 390, `모바일: 사용 메뉴가 화면 안 (${Math.round(menuR.x)}~${Math.round(menuR.r)})`);
+  await M.screenshot({ path: `${HSHOTS}/5-hotbar-mobile-portrait.png` });
+  await M.touchscreen.tap(menuR.x + 20, menuR.y + menuR.h / 2); // 마시기
+  ok(await waitFor(async () => (await slotsOf(M))[0] === "", 2500, 50), "모바일: 메뉴에서 마시기 → 사라짐");
+  await M.evaluate(() => window.__office.send({ t: "brew" }));
+  await sleep(300);
+  // 시트(패널)를 열어도 핫바와 겹치지 않음: 시트는 맵 위를 덮는 모달이라 핫바 뒤에 깔림 → 열려 있을 땐 핫바가 시트에 가려도 됨(backdrop)
+  await M.click('[data-testid="sheet-toggle"]');
+  await sleep(300);
+  const sheet = await box(M, '[data-testid="side-panel"]');
+  ok(sheet.vis === "visible", "모바일: 시트가 열림(핫바와 같이 쓰는 화면 아래쪽 모달)");
+  await M.click('[data-testid="sheet-close"]');
+  await sleep(300);
+  await M.setViewport(ML);
+  await sleep(700);
+  await checkMobile("가로");
+  await M.screenshot({ path: `${HSHOTS}/6-hotbar-mobile-landscape.png` });
+  const lm = await box(M, ".map");
+  ok(lm.h >= 390 * 0.65, `가로: 핫바를 넣어도 맵 높이가 충분함 (${Math.round(lm.h)}px)`);
+  await M.setViewport(MP);
+
+  for (const pg of [H1, H2, M]) await pg.browserContext().close();
+}
+
 const real = errors.filter((e) => !/favicon/.test(e));
 ok(real.length === 0, `콘솔 에러 없음 ${real.length ? JSON.stringify(real.slice(0, 5)) : ""}`);
 await browser.close();

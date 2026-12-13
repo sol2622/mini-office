@@ -13,6 +13,8 @@
 | 이모트 아이콘(손 흔들기, 하트, 커피: 픽셀맵 / 박수: 두 손바닥이 마주치는 2프레임 애니메이션 + 충격선, Canvas 2D 벡터) | `src/game/emotes.ts` | 이 저장소에서 직접 그림 |
 | 상태 배지 아이콘(집중 중=과녁, 자리비움=초승달, 수다 가능=말풍선) | `src/game/OfficeScene.ts` (`drawBadge`, Pixi Graphics) | 이 저장소에서 직접 그림 |
 | 홈 화면 아이콘(PNG 3종 + apple-touch-icon): 분홍 방 안의 미니미 | `scripts/make-icons.py`로 그려서 `public/icon-*.png`, `public/apple-touch-icon.png`에 저장 | 이 저장소에서 직접 그림(Pillow 사각형) |
+| 핫바 아이템 그림(커피 컵 10x10 픽셀맵: 핫바 칸 아이콘과 캐릭터가 손에 든 모습이 같은 그림) | `src/game/items.ts` (손에 든 모습·마시기/내려놓기 효과는 `src/game/OfficeScene.ts`, 반짝임은 Pixi Graphics) | 이 저장소에서 직접 그림(Canvas 2D 픽셀맵, 외부 이미지 없음) |
+| 핫바 UI(칸·선택 테두리·사용 메뉴) | `src/components/Hotbar.tsx` + `src/styles.css` | CSS로 그림(이미지 없음) |
 | 가상 조이스틱 | `src/components/Joystick.tsx` + `src/styles.css` | CSS로 그림(이미지 없음) |
 | 글꼴 | 시스템 글꼴(Gothic A1 / Noto Sans KR / Apple SD Gothic Neo / 맑은 고딕) | 웹폰트 파일을 포함하지 않음 |
 

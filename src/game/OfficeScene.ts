@@ -3,7 +3,7 @@
 import { Application, CanvasSource, Container, Graphics, Rectangle, Sprite, Text, Texture, type FederatedPointerEvent } from "pixi.js";
 import type { AvatarConfig } from "../shared/avatar";
 import { FURNITURE, TILE, planPath, seatAt, tileBlocked, walkable, type Furniture } from "../shared/map";
-import { MOVE_MAX_STEP_PX, MOVE_MIN_INTERVAL_MS, MOVE_SPEED, STATUS_LABEL, type Dir, type Emote, type Status, type TimerState, type UserState } from "../shared/protocol";
+import { MOVE_MAX_STEP_PX, MOVE_MIN_INTERVAL_MS, MOVE_SPEED, STATUS_LABEL, type Dir, type Emote, type ItemAction, type ItemKind, type Status, type TimerState, type UserState } from "../shared/protocol";
 import { DIR_ROWS, FRAME_H, FRAME_W, WALK_CYCLE, buildAvatarSheet } from "../avatar/draw";
 import { FURNITURE_ART } from "../assets/manifest";
 import { ART_RES, cachedFurnitureArt, drawBackground, trimFurnitureCache } from "./art";
@@ -11,6 +11,7 @@ import { dotCanvas, drawLighting, monitorGlowCanvas, monitorSpots, shadowCanvas,
 import { QUALITY_CONFIG, type Quality, type QualityConfig } from "./quality";
 import { VIEW_H, VIEW_W, depthOf, toFloor, toScreen } from "./iso";
 import { CLAP_FRAME_SEC, CLAP_SCALE, clapFrames, emoteCanvas } from "./emotes";
+import { itemCanvas } from "./items";
 import { canvasMeasure, wrapWords } from "./textwrap";
 
 const SPEED = MOVE_SPEED; // 바닥 px/s (서버 과속 검증과 같은 값)
@@ -70,6 +71,10 @@ interface Avatar {
   shadow?: Sprite;
   /** 숨쉬기 위상(사람마다 달라서 동시에 숨 쉬지 않아요) */
   phase: number;
+  /** 손에 든 아이템(스프라이트는 아바타 몸 스프라이트의 자식이라 같이 움직여요) */
+  held?: { kind: ItemKind; node: Sprite };
+  /** 아이템 효과(마시기·내려놓기·반짝임). 끝나면 스스로 지워요. */
+  fx: { node: Sprite | Graphics; t: number; kind: "drink" | "drop" | "spark"; delay: number; side: number; dx?: number }[];
 }
 
 function phaseOf(id: string): number {
@@ -136,6 +141,7 @@ export class OfficeScene {
   private motionQuery: MediaQueryList | null = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
   private furnitureTex = new Map<string, Texture>();
   private emoteTex = new Map<Emote, Texture[]>();
+  private itemTex = new Map<ItemKind, Texture>();
   /** 테스트용: 만들어진/해제된 아바타 시트 수 */
   private sheetsMade = 0;
   private sheetsFreed = 0;
@@ -350,6 +356,7 @@ export class OfficeScene {
     this.freeArt();
     this.furnitureTex.clear();
     this.emoteTex.clear();
+    this.itemTex.clear();
   }
 
   /** 테스트용: 텍스처 수명 상태 */
@@ -359,6 +366,7 @@ export class OfficeScene {
       avatarSheetsMade: this.sheetsMade,
       avatarSheetsFreed: this.sheetsFreed,
       emoteKinds: this.emoteTex.size,
+      itemKinds: this.itemTex.size,
       furnitureTextures: this.furnitureTex.size,
       quality: this.quality,
       /** 품질 효과(배경·가구·조명·그림자) 텍스처: 지금 살아 있는 수 / 만든 수 / 해제한 수 */
@@ -387,6 +395,100 @@ export class OfficeScene {
   }
 
   /** 이모트 텍스처(박수는 2프레임). 종류마다 한 번만 만들고 모든 아바타가 같이 써요. */
+  private itemTexture(kind: ItemKind): Texture {
+    let t = this.itemTex.get(kind);
+    if (!t) {
+      t = ownTex(itemCanvas(kind, 2)); // 2배로 그려서 0.5배로 줄여 써요(몸 스프라이트 배율 1.5 안에서 선명하게)
+      this.itemTex.set(kind, t);
+      this.shared.push(t);
+    }
+    return t;
+  }
+
+  /** 손에 든 아이템을 바꿔요(null이면 빈 손). */
+  setHeld(id: string, kind: ItemKind | null) {
+    const a = this.avatars.get(id);
+    if (!a) return;
+    if ((a.held?.kind ?? null) === kind) return;
+    if (a.held) {
+      a.held.node.destroy(); // 텍스처는 씬 소유
+      a.held = undefined;
+    }
+    if (!kind) return;
+    const node = new Sprite(this.itemTexture(kind));
+    node.anchor.set(0.5, 0.5);
+    node.scale.set(0.5);
+    a.sprite.addChild(node);
+    a.held = { kind, node };
+    this.placeHeld(a);
+  }
+
+  /** 손 위치: 정면(아래·오른쪽)을 보면 화면 오른쪽 손, 뒤를 보면 왼쪽 손에 들어요. */
+  private handSide(a: Avatar) {
+    return a.dir === "down" || a.dir === "right" ? 1 : -1;
+  }
+
+  private placeHeld(a: Avatar) {
+    if (!a.held) return;
+    a.held.node.x = this.handSide(a) * 9;
+    a.held.node.y = -12;
+    a.held.node.zIndex = 1;
+  }
+
+  /** 아이템을 썼을 때의 효과(마시기: 컵을 입가로 올리고 반짝임 / 내려놓기: 아래로 떨어지며 사라짐). */
+  itemFx(id: string, act: ItemAction, kind: ItemKind) {
+    const a = this.avatars.get(id);
+    if (!a) return;
+    const side = this.handSide(a);
+    const node = new Sprite(this.itemTexture(kind));
+    node.anchor.set(0.5, 0.5);
+    node.scale.set(0.5);
+    node.x = side * 9;
+    node.y = -12;
+    a.sprite.addChild(node);
+    a.fx.push({ node, t: 0, kind: act, delay: 0, side });
+    if (act === "drink") {
+      for (let i = 0; i < 3; i++) {
+        const g = new Graphics().star(0, 0, 4, 4, 1.6).fill({ color: 0xffd25e }).stroke({ color: 0x2a1f2e, width: 0.8 });
+        g.visible = false;
+        g.x = (i - 1) * 9;
+        g.y = -44;
+        a.overlay.addChild(g);
+        a.fx.push({ node: g, t: 0, kind: "spark", delay: 0.35 + i * 0.12, side, dx: (i - 1) * 9 });
+      }
+    }
+  }
+
+  private tickFx(a: Avatar, dt: number) {
+    if (!a.fx.length) return;
+    a.fx = a.fx.filter((f) => {
+      f.t += dt;
+      const t = f.t - f.delay;
+      if (f.kind === "drink") {
+        const up = Math.min(1, f.t / 0.35);
+        f.node.x = f.side * (9 - 6 * up);
+        f.node.y = -12 - 14 * up;
+        f.node.rotation = -f.side * 0.6 * up;
+        f.node.alpha = f.t < 0.55 ? 1 : Math.max(0, 1 - (f.t - 0.55) / 0.25);
+        if (f.t > 0.8) { f.node.destroy(); return false; }
+      } else if (f.kind === "drop") {
+        f.node.y = -12 + f.t * f.t * 90;
+        f.node.rotation = f.side * f.t * 2;
+        f.node.alpha = Math.max(0, 1 - Math.max(0, f.t - 0.3) / 0.25);
+        if (f.t > 0.55) { f.node.destroy(); return false; }
+      } else {
+        f.node.visible = t >= 0;
+        if (t >= 0) {
+          f.node.y = -44 - t * 22;
+          f.node.alpha = Math.max(0, 1 - t / 0.6);
+          f.node.rotation = t * 3;
+        }
+        if (t > 0.6) { f.node.destroy(); return false; }
+      }
+      return true;
+    });
+  }
+
   private emoteTextures(e: Emote): Texture[] {
     let hit = this.emoteTex.get(e);
     if (!hit) {
@@ -477,6 +579,7 @@ export class OfficeScene {
       this.setRemoteTarget(u.id, u.x, u.y, u.dir, u.moving);
       this.setStatus(u.id, u.status);
       this.applyTimer(existing, u.timer);
+      if (!existing.isMe) this.setHeld(u.id, u.held ?? null);
       this.redrawAvatar(existing, u.avatar);
       return;
     }
@@ -529,11 +632,13 @@ export class OfficeScene {
       badgeStatus: u.status,
       badgeText: "",
       emotes: [],
+      fx: [],
       phase: phaseOf(u.id),
     };
     this.avatars.set(u.id, a);
     this.addShadow(a);
     this.applyTimer(a, u.timer);
+    this.setHeld(u.id, u.held ?? null);
     if (a.isMe) this.lastSent = { x: a.x, y: a.y, dir: a.dir, moving: false, at: 0 };
   }
 
@@ -572,7 +677,7 @@ export class OfficeScene {
     const a = this.avatars.get(id);
     if (!a) return;
     a.shadow?.destroy(); // 그림자 텍스처는 씬이 주인이라 스프라이트만 없애요
-    a.sprite.destroy(); // 텍스처는 따로 해제
+    a.sprite.destroy({ children: true }); // 손에 든 아이템·효과 스프라이트도 같이(텍스처는 씬 소유라 그대로, 아바타 시트는 따로 해제)
     a.overlay.destroy({ children: true });
     this.freeAvatarTextures(a);
     this.avatars.delete(id);
@@ -856,6 +961,8 @@ export class OfficeScene {
       }
       a.sprite.scale.set(CHAR_SCALE * (1 - 0.006 * breathe), CHAR_SCALE * (1 + 0.014 * breathe));
       a.sprite.rotation = tilt;
+      this.placeHeld(a);
+      this.tickFx(a, dt);
       a.sprite.x = Math.round(sp.x);
       a.sprite.y = Math.round(sp.y) + 3 - bob;
       if (a.shadow) {

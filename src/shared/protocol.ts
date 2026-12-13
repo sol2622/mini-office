@@ -9,6 +9,22 @@ export type Emote = "wave" | "heart" | "clap" | "coffee";
 export const EMOTES: readonly Emote[] = ["wave", "heart", "clap", "coffee"];
 export const EMOTE_LABEL: Record<Emote, string> = { wave: "손 흔들기", heart: "하트", clap: "박수", coffee: "커피" };
 
+/** 핫바 아이템. 서버가 사람마다 소지품을 들고 있어서, 클라이언트는 없는 아이템을 가졌다고 우길 수 없어요. */
+export type ItemKind = "coffee";
+export const ITEM_KINDS: readonly ItemKind[] = ["coffee"];
+export const ITEM_LABEL: Record<ItemKind, string> = { coffee: "커피" };
+export type ItemAction = "drink" | "drop";
+export const ITEM_ACTIONS: readonly ItemAction[] = ["drink", "drop"];
+/** 핫바 칸 수(번호키 1~9) */
+export const HOTBAR_SLOTS = 9;
+/** 칸마다 아이템 또는 null */
+export type Slots = (ItemKind | null)[];
+/** 커피머신에서 이 거리(바닥 px) 안에서만 내릴 수 있어요. 클라이언트 판정(약 83px)보다 넉넉해요. */
+export const BREW_RANGE_PX = 104;
+/** 아이템 메시지 최소 간격(서버가 강제) */
+export const ITEM_RATE = { brewMs: 1500, useMs: 400, selectMs: 40 };
+export const emptySlots = (): Slots => Array.from({ length: HOTBAR_SLOTS }, () => null);
+
 export type Dir = "down" | "up" | "left" | "right";
 export const DIRS: readonly Dir[] = ["down", "up", "left", "right"];
 
@@ -79,6 +95,8 @@ export interface UserState {
   status: Status;
   /** 뽀모도로 타이머가 돌고 있으면 */
   timer?: TimerState;
+  /** 지금 손에 든 아이템(선택한 칸). 없으면 생략 */
+  held?: ItemKind;
 }
 
 export interface BoardPost {
@@ -110,11 +128,23 @@ export type ClientMsg =
   | { t: "timer"; phase: TimerPhase | "off"; ms?: number }
   /** 게시판 글쓰기. 작성자 이름·시각은 서버가 정해요. */
   | { t: "board_post"; text: string }
+  /** 커피머신 앞에서 커피를 내려요. 서버가 거리·간격·빈 칸을 확인하고 핫바에 넣어 줘요. */
+  | { t: "brew" }
+  /** 핫바 칸 선택(0~8). 선택한 칸의 아이템이 손에 들려요. */
+  | { t: "select"; slot: number }
+  /** 가진 아이템 쓰기: drink = 마시기(사라짐), drop = 내려놓기(사라짐) */
+  | { t: "item"; slot: number; act: ItemAction }
   | { t: "leave" };
 
 // 서버 → 클라이언트
 export type ServerMsg =
-  | { t: "welcome"; you: string; users: UserState[]; chat: ChatMessage[]; board: BoardPost[] }
+  /** 내 소지품(나에게만): 서버가 아는 진짜 값. 클라이언트는 이걸로 핫바를 그려요. */
+  | { t: "inv"; slots: Slots; sel: number }
+  /** 누가 손에 든 아이템이 바뀜(없으면 null) */
+  | { t: "held"; id: string; item: ItemKind | null }
+  /** 아이템을 썼을 때 보여 줄 효과(마시기·내려놓기) */
+  | { t: "item_fx"; id: string; act: ItemAction; item: ItemKind }
+  | { t: "welcome"; you: string; users: UserState[]; chat: ChatMessage[]; board: BoardPost[]; slots?: Slots; sel?: number }
   | { t: "joined"; user: UserState }
   | { t: "moved"; id: string; x: number; y: number; dir: Dir; moving: boolean }
   /** 서버가 이동을 거절했을 때(과속·벽 통과) 보낸 사람에게만: 서버가 아는 마지막 위치로 되돌려요 */
@@ -125,7 +155,7 @@ export type ServerMsg =
   | { t: "timer"; id: string; timer: TimerState | null }
   | { t: "board_post"; post: BoardPost }
   | { t: "left"; id: string }
-  | { t: "error"; code: "full" | "bad_join" | "name_taken" | "rate_limited" | "bad_message" | "join_timeout"; message: string };
+  | { t: "error"; code: "full" | "bad_join" | "name_taken" | "rate_limited" | "inv_full" | "bad_message" | "join_timeout"; message: string };
 
 /**
  * 게시판 글 정리: 보이지 않는 문자·제어문자(줄바꿈 제외) 제거, 줄바꿈 통일, NFC 정규화, 줄 끝 공백 제거,

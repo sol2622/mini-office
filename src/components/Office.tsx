@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { OfficeScene } from "../game/OfficeScene";
 import { DEFAULT_HEARTBEAT, OfficeConnection, type Heartbeat } from "../game/net";
-import { CHAT_MAX_LEN, STATUS_MIN_INTERVAL_MS, isValidRoomName, EMOTES, EMOTE_LABEL, STATUSES, STATUS_LABEL, type BoardPost, BOARD_MAX_POSTS, type ChatMessage, type ClientMsg, type Emote, type ServerMsg, type Status, type UserState } from "../shared/protocol";
+import { CHAT_MAX_LEN, STATUS_MIN_INTERVAL_MS, isValidRoomName, EMOTES, EMOTE_LABEL, STATUSES, STATUS_LABEL, type BoardPost, BOARD_MAX_POSTS, type ChatMessage, type ClientMsg, type Emote, type ItemAction, type ServerMsg, type Slots, emptySlots, ITEM_LABEL, type Status, type UserState } from "../shared/protocol";
 import { AvatarPreview } from "./AvatarPreview";
 import { BoardPanel } from "./Board";
+import { Hotbar } from "./Hotbar";
 import { Joystick, isTouchDevice } from "./Joystick";
 import { QualityMenu } from "./QualityMenu";
 import { clearSavedQuality, decideDefaultQuality, initialQuality, readDeviceSignals, saveQuality, type Quality } from "../game/quality";
@@ -32,6 +33,9 @@ function roomFromUrl() {
   return isValidRoomName(r) ? r : "main";
 }
 
+const ITEM_SELECT_GAP_MS = 60; // 서버 최소 간격(40ms)보다 길게
+const ITEM_USE_GAP_MS = 450; // 서버 최소 간격(400ms)보다 길게
+
 export function Office({ profile, onEdit, onLogout, onRename }: { profile: GuestProfile; onEdit: () => void; onLogout: () => void; onRename: (taken: string) => void }) {
   const host = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<OfficeScene | null>(null);
@@ -46,6 +50,13 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   const tabRef = useRef<"chat" | "board">("chat");
   tabRef.current = tab;
   const [conn, setConn] = useState<"connecting" | "open" | "closed">("connecting");
+  // 핫바: 서버가 주인(inv 메시지)이고, 칸 선택은 내 화면에서 먼저 바꿔요
+  const [slots, setSlots] = useState<Slots>(emptySlots);
+  const [sel, setSel] = useState(0);
+  const invRef = useRef<{ slots: Slots; sel: number }>({ slots: emptySlots(), sel: 0 });
+  const mapWrapRef = useRef<HTMLElement | null>(null);
+  const selSendRef = useRef({ last: 0, timer: 0 });
+  const useAtRef = useRef(0);
   const [toast, setToast] = useState<string | null>(null);
   const [fatal, setFatal] = useState<string | null>(null);
   const [nameTaken, setNameTaken] = useState(false);
@@ -103,12 +114,19 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
       onMove: (x, y, dir, moving) => connRef.current?.send({ t: "move", x, y, dir, moving }),
       onSeat: (kind) => setMyStatus(kind === "focus" ? "focus" : "chat", true),
       onInteract: () => {
-        connRef.current?.send({ t: "emote", emote: "coffee" });
-        flash("☕ 커피 한 잔 내렸어요! 오늘도 화이팅");
+        connRef.current?.send({ t: "brew" }); // 서버가 거리·간격·빈 칸을 확인하고 핫바에 넣어 줘요(이모트도 서버가 보내요)
       },
     }, qualityRef.current);
     sceneRef.current = scene;
     const ready = scene.init(host.current!);
+
+    const applyInv = (s: Slots, selected: number) => {
+      invRef.current = { slots: s, sel: selected };
+      setSlots(s);
+      setSel(selected);
+      const me = meRef.current;
+      if (me) scene.setHeld(me, s[selected] ?? null);
+    };
 
     const onMsg = (m: ServerMsg) => {
       switch (m.t) {
@@ -123,6 +141,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
             scene.upsertUser(u);
           }
           scene.setMe(m.you);
+          applyInv(m.slots ?? emptySlots(), m.sel ?? 0);
           usersRef.current = map;
           setUsers(map);
           setChat(m.chat);
@@ -150,6 +169,19 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
           setBoard((b) => [...b.filter((p) => p.id !== m.post.id), m.post].slice(-BOARD_MAX_POSTS));
           if (tabRef.current !== "board") setBoardUnread(true);
           break;
+        case "inv": {
+          const gained = m.slots.filter(Boolean).length > invRef.current.slots.filter(Boolean).length;
+          applyInv(m.slots, m.sel);
+          if (gained) flash("☕ 커피를 내려서 핫바에 담았어요! 손에 들었어요");
+          break;
+        }
+        case "held":
+          if (m.id !== meRef.current) scene.setHeld(m.id, m.item);
+          break;
+        case "item_fx":
+          scene.itemFx(m.id, m.act, m.item);
+          if (m.id === meRef.current) flash(m.act === "drink" ? "☕ 꿀꺽! 맛있다" : `${ITEM_LABEL[m.item]}을(를) 내려놓았어요`);
+          break;
         case "timer":
           scene.setTimer(m.id, m.timer);
           break;
@@ -173,6 +205,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
             setFatal(m.message);
             setNameTaken(true);
           } else if (m.code === "full" || m.code === "bad_join") setFatal(m.message);
+          else if (m.code === "inv_full") flash(`🎒 ${m.message}`);
           else flash(m.message);
           break;
       }
@@ -309,6 +342,32 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight });
   }, [chat]);
 
+  // 칸 선택: 내 화면에서 먼저 바꾸고(손에 든 모습 포함), 서버에는 간격을 지켜 마지막 선택만 보내요
+  const selectSlot = (i: number) => {
+    if (i === invRef.current.sel) return;
+    invRef.current.sel = i;
+    setSel(i);
+    const me = meRef.current;
+    if (me) sceneRef.current?.setHeld(me, invRef.current.slots[i] ?? null);
+    const st = selSendRef.current;
+    const send = () => {
+      st.last = Date.now();
+      connRef.current?.send({ t: "select", slot: invRef.current.sel });
+    };
+    window.clearTimeout(st.timer);
+    const wait = ITEM_SELECT_GAP_MS - (Date.now() - st.last);
+    if (wait <= 0) send();
+    else st.timer = window.setTimeout(send, wait);
+  };
+  const useItem = (act: ItemAction) => {
+    const { slots: s, sel: i } = invRef.current;
+    if (!s[i] || Date.now() - useAtRef.current < ITEM_USE_GAP_MS) return;
+    useAtRef.current = Date.now();
+    window.clearTimeout(selSendRef.current.timer);
+    connRef.current?.send({ t: "select", slot: i }); // 서버가 아는 선택과 맞춰요
+    connRef.current?.send({ t: "item", slot: i, act });
+  };
+
   const list = Object.values(users).sort((a, b) => (a.id === me ? -1 : b.id === me ? 1 : a.name.localeCompare(b.name, "ko")));
   const myStatus = me ? users[me]?.status : undefined;
 
@@ -343,9 +402,10 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
       </header>
 
       <div className="office-body">
-        <section className="map-wrap">
+        <section className="map-wrap" ref={mapWrapRef}>
           <div className="map" ref={host} />
-          <p className="hint">방향키 / WASD로 화면 방향대로 이동(두 키를 같이 누르면 바닥 줄을 따라 걸어요) · 바닥을 클릭하면 걸어가요 · 책상 의자에 앉으면 집중 중, 소파는 수다 가능 · 커피머신을 눌러 보세요</p>
+          <Hotbar slots={slots} sel={sel} onSelect={selectSlot} onUse={useItem} wheelRef={mapWrapRef} />
+          <p className="hint">방향키 / WASD로 화면 방향대로 이동(두 키를 같이 누르면 바닥 줄을 따라 걸어요) · 바닥을 클릭하면 걸어가요 · 책상 의자에 앉으면 집중 중, 소파는 수다 가능 · 커피머신을 눌러 커피를 내리면 핫바에 담겨요 · 숫자키 1~9/휠로 칸 선택, F 마시기, Q 내려놓기</p>
           {showTip && (
             <div className="a2hs" role="note" data-testid="a2hs-tip">
               <span>📲 주소창 없이 크게 보려면 공유 버튼 → <b>홈 화면에 추가</b>로 열어 보세요.</span>

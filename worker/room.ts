@@ -12,9 +12,14 @@ import {
 } from "./limits";
 import { parseAvatar, validateName, type AvatarConfig } from "../src/shared/avatar";
 import { nameKey } from "../src/shared/text";
-import { SPAWN_POINTS, WORLD_H, WORLD_W, segmentWalkable, walkable } from "../src/shared/map";
+import { FURNITURE, SPAWN_POINTS, TILE, WORLD_H, WORLD_W, segmentWalkable, walkable } from "../src/shared/map";
 import {
   BOARD_MAX_POSTS,
+  BREW_RANGE_PX,
+  HOTBAR_SLOTS,
+  ITEM_ACTIONS,
+  ITEM_RATE,
+  emptySlots,
   BOARD_RATE,
   CHAT_HISTORY,
   CHAT_RATE,
@@ -35,6 +40,7 @@ import {
   type ChatMessage,
   type ClientMsg,
   type ServerMsg,
+  type Slots,
   type TimerPhase,
   type TimerState,
   type UserState,
@@ -61,6 +67,12 @@ interface Attachment {
   lastTimerAt?: number;
   /** 게시판 글을 쓴 시각들(최근 BOARD_RATE.windowMs 안) */
   postTimes?: number[];
+  /** 핫바(서버가 주인): 칸별 아이템, 선택한 칸, 마지막 brew·item·select 시각 */
+  slots?: Slots;
+  sel?: number;
+  lastBrewAt?: number;
+  lastItemAt?: number;
+  lastSelectAt?: number;
   rate: RateState;
 }
 
@@ -194,6 +206,21 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
     } catch {
       /* 이미 닫힌 소켓 */
     }
+  }
+
+  private sendInv(ws: WebSocket, a: Attachment) {
+    this.send(ws, { t: "inv", slots: a.slots ?? emptySlots(), sel: a.sel ?? 0 });
+  }
+
+  /** 소지품·선택이 바뀐 뒤: 저장하고, 나에게 진짜 소지품을 알리고, 손에 든 게 바뀌었으면 모두에게 알려요. */
+  private afterInvChange(ws: WebSocket, a: Attachment, user: UserState, notifyOwner = true) {
+    const held = a.slots?.[a.sel ?? 0] ?? null;
+    const changed = (user.held ?? null) !== held;
+    if (held) user.held = held;
+    else delete user.held;
+    ws.serializeAttachment(a);
+    if (notifyOwner) this.sendInv(ws, a);
+    if (changed) this.broadcast({ t: "held", id: user.id, item: held });
   }
 
   /** 위반 점수를 더하고 한도를 넘으면 끊어요. 끊었으면 true. */
@@ -351,11 +378,13 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
       };
       a.joined = true;
       a.user = user;
+      a.slots = emptySlots();
+      a.sel = 0;
       a.sid = sid;
       ws.serializeAttachment(a);
       const chat = await this.loadChat();
       const board = await this.loadBoard();
-      this.send(ws, { t: "welcome", you: user.id, users: [user, ...others.map((o) => o.user)], chat: chat.slice(-50), board });
+      this.send(ws, { t: "welcome", you: user.id, users: [user, ...others.map((o) => o.user)], chat: chat.slice(-50), board, slots: emptySlots(), sel: 0 });
       this.broadcast({ t: "joined", user }, ws);
       await this.reschedule(); // 이제 join 타임아웃 대상이 아니에요
       return;
@@ -517,6 +546,73 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
         a.lastEmoteAt = now;
         ws.serializeAttachment(a);
         this.broadcast({ t: "emote", id: user.id, emote: msg.emote });
+        return;
+      }
+      case "brew": {
+        const m = FURNITURE.find((f) => f.interactive === "coffee");
+        const slots = a.slots ?? (a.slots = emptySlots());
+        if (!m || Math.hypot(user.x - (m.x * TILE + TILE / 2), user.y - (m.y * TILE + TILE / 2)) > BREW_RANGE_PX) {
+          this.sendInv(ws, a);
+          this.strike(ws, a, STRIKE.malformed, now); // 멀리서 내리려 함
+          return;
+        }
+        if (now - (a.lastBrewAt ?? 0) < ITEM_RATE.brewMs) {
+          this.sendInv(ws, a);
+          this.strike(ws, a, STRIKE.throttled, now);
+          return;
+        }
+        a.lastBrewAt = now;
+        const free = slots.indexOf(null);
+        if (free < 0) {
+          ws.serializeAttachment(a);
+          this.send(ws, { t: "error", code: "inv_full", message: "핫바가 가득 찼어요. 하나를 마시거나 내려놓아 주세요." });
+          return;
+        }
+        slots[free] = "coffee";
+        a.sel = free; // 새로 받은 아이템을 바로 손에 들어요
+        this.afterInvChange(ws, a, user);
+        this.broadcast({ t: "emote", id: user.id, emote: "coffee" });
+        return;
+      }
+      case "select": {
+        const slot = (msg as { slot?: unknown }).slot;
+        if (typeof slot !== "number" || !Number.isInteger(slot) || slot < 0 || slot >= HOTBAR_SLOTS) {
+          this.strike(ws, a, STRIKE.malformed, now);
+          return;
+        }
+        if (now - (a.lastSelectAt ?? 0) < ITEM_RATE.selectMs) {
+          this.sendInv(ws, a);
+          this.strike(ws, a, STRIKE.throttled, now);
+          return;
+        }
+        a.lastSelectAt = now;
+        a.sel = slot;
+        this.afterInvChange(ws, a, user, false);
+        return;
+      }
+      case "item": {
+        const { slot, act } = msg as { slot?: unknown; act?: unknown };
+        if (typeof slot !== "number" || !Number.isInteger(slot) || slot < 0 || slot >= HOTBAR_SLOTS || !ITEM_ACTIONS.includes(act as never)) {
+          this.strike(ws, a, STRIKE.malformed, now);
+          return;
+        }
+        const slots = a.slots ?? (a.slots = emptySlots());
+        const item = slots[slot];
+        if (!item) {
+          // 없는 아이템을 쓰려 함: 거절하고 진짜 소지품을 다시 알려 줘요
+          this.sendInv(ws, a);
+          this.strike(ws, a, STRIKE.malformed, now);
+          return;
+        }
+        if (now - (a.lastItemAt ?? 0) < ITEM_RATE.useMs) {
+          this.sendInv(ws, a);
+          this.strike(ws, a, STRIKE.throttled, now);
+          return;
+        }
+        a.lastItemAt = now;
+        slots[slot] = null;
+        this.broadcast({ t: "item_fx", id: user.id, act: act as "drink" | "drop", item });
+        this.afterInvChange(ws, a, user);
         return;
       }
       case "leave": {
