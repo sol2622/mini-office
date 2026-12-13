@@ -21,7 +21,16 @@ All textures in this project are licensed under **CC0 (Public Domain)** and sour
 
 ## Furniture Sprites
 
-The isometric furniture sprites in `furniture/` are procedurally generated and are not based on external assets.
+The isometric furniture sprites in `furniture/` are procedurally generated using Python/PIL with isometric projection and realistic lighting. They are original creations for this project.
+
+- `furniture/desk-realistic.webp` - Office desk with dual monitors
+- `furniture/chair-realistic.webp` - Office chair
+- `furniture/sofa-realistic-*.webp` - Sofa sections (left, middle, right)
+- `furniture/plant-realistic.webp` - Potted plant
+- `furniture/bookshelf-realistic.webp` - Bookshelf with books
+- `furniture/coffeetable-realistic.webp` - Coffee table
+- `furniture/counter-realistic.webp` - Kitchen counter
+- `furniture/coffeemachine-realistic.webp` - Coffee machine
 
 ---
 
