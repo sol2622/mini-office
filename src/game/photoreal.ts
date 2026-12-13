@@ -1,73 +1,115 @@
 // 포토리얼 그래픽: CC0 텍스처를 사용한 고품질 렌더링
 // 상 품질에서만 로드하고, 중·하에서는 기존 절차적 그래픽을 사용해요.
+// Vite를 통해 import하여 콘텐츠 해시가 포함된 URL을 얻어요.
 import { FURNITURE, TILE } from "../shared/map";
 import { ROOM, WALL_H, toScreen } from "./iso";
-
-/** 텍스처 경로 */
-const TEXTURE_BASE = "/assets/textures";
+import { TEXTURE_URLS, FURNITURE_URLS, type TextureKey, type FurnitureKey } from "../assets";
 
 /** 로드된 이미지 캐시 */
-const imageCache = new Map<string, HTMLImageElement>();
-let loading = false;
-let loaded = false;
+const textureCache = new Map<string, HTMLImageElement>();
+const furnitureCache = new Map<string, HTMLImageElement>();
+let texturesLoading = false;
+let texturesLoaded = false;
+let furnitureLoading = false;
+let furnitureLoaded = false;
+
+/** 이미지 로드 헬퍼 */
+function loadImage(url: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error(`Failed to load: ${url}`));
+    img.src = url;
+  });
+}
 
 /** 모든 고품질 텍스처를 미리 로드해요 */
 export async function preloadPhotorealTextures(): Promise<void> {
-  if (loaded || loading) return;
-  loading = true;
-  
-  const textures = [
-    "wood-floor.webp",
-    "wood-floor-ao.webp",
-    "wall-plaster.webp",
-    "rug-fabric.webp",
-    "rug-fabric-pink.webp",
-  ];
+  if (texturesLoaded || texturesLoading) return;
+  texturesLoading = true;
   
   try {
+    const entries = Object.entries(TEXTURE_URLS) as [TextureKey, string][];
     await Promise.all(
-      textures.map(
-        (name) =>
-          new Promise<void>((resolve) => {
-            const img = new Image();
-            img.crossOrigin = "anonymous";
-            img.onload = () => {
-              imageCache.set(name, img);
-              resolve();
-            };
-            img.onerror = () => {
-              console.warn(`Failed to load texture: ${name}`);
-              resolve(); // 실패해도 계속 진행
-            };
-            img.src = `${TEXTURE_BASE}/${name}`;
-          })
-      )
+      entries.map(async ([key, url]) => {
+        try {
+          const img = await loadImage(url);
+          textureCache.set(key, img);
+        } catch (e) {
+          console.warn(`Failed to load texture: ${key}`, e);
+        }
+      })
     );
-    loaded = true;
+    texturesLoaded = true;
   } finally {
-    loading = false;
+    texturesLoading = false;
+  }
+}
+
+/** 모든 가구 스프라이트를 미리 로드해요 */
+export async function preloadFurnitureSprites(): Promise<void> {
+  if (furnitureLoaded || furnitureLoading) return;
+  furnitureLoading = true;
+  
+  try {
+    const entries = Object.entries(FURNITURE_URLS) as [FurnitureKey, string][];
+    await Promise.all(
+      entries.map(async ([key, url]) => {
+        try {
+          const img = await loadImage(url);
+          furnitureCache.set(key, img);
+        } catch (e) {
+          console.warn(`Failed to load furniture: ${key}`, e);
+        }
+      })
+    );
+    furnitureLoaded = true;
+  } finally {
+    furnitureLoading = false;
   }
 }
 
 /** 텍스처 로드 여부 */
 export function areTexturesLoaded(): boolean {
-  return loaded;
+  return texturesLoaded;
 }
 
 /** 텍스처 로딩 중 여부 */
 export function areTexturesLoading(): boolean {
-  return loading;
+  return texturesLoading;
+}
+
+/** 가구 스프라이트 로드 여부 */
+export function areFurnitureLoaded(): boolean {
+  return furnitureLoaded;
+}
+
+/** 가구 스프라이트 로딩 중 여부 */
+export function areFurnitureLoading(): boolean {
+  return furnitureLoading;
 }
 
 /** 고품질 텍스처 해제 */
 export function unloadPhotorealTextures(): void {
-  imageCache.clear();
-  loaded = false;
+  textureCache.clear();
+  texturesLoaded = false;
+}
+
+/** 가구 스프라이트 해제 */
+export function unloadFurnitureSprites(): void {
+  furnitureCache.clear();
+  furnitureLoaded = false;
 }
 
 /** 텍스처 가져오기 */
-export function getTextureImage(name: string): HTMLImageElement | null {
-  return imageCache.get(name) ?? null;
+export function getTextureImage(key: TextureKey): HTMLImageElement | null {
+  return textureCache.get(key) ?? null;
+}
+
+/** 가구 스프라이트 가져오기 */
+export function getFurnitureImage(key: FurnitureKey): HTMLImageElement | null {
+  return furnitureCache.get(key) ?? null;
 }
 
 /** 텍스처를 isometric 마름모 타일에 그려요 */
@@ -113,7 +155,7 @@ function drawIsoTile(
 
 /** 포토리얼 바닥을 그려요 (상 품질 전용) */
 export function drawPhotorealFloor(ctx: CanvasRenderingContext2D): boolean {
-  const woodImg = getTextureImage("wood-floor.webp");
+  const woodImg = getTextureImage("woodFloor");
   if (!woodImg) return false;
 
   const { u0, v0, u1, v1 } = ROOM;
@@ -150,8 +192,8 @@ export function drawPhotorealFloor(ctx: CanvasRenderingContext2D): boolean {
 
 /** 포토리얼 러그를 그려요 (상 품질 전용) */
 export function drawPhotorealRug(ctx: CanvasRenderingContext2D): boolean {
-  const rugImg = getTextureImage("rug-fabric.webp");
-  const rugPinkImg = getTextureImage("rug-fabric-pink.webp");
+  const rugImg = getTextureImage("rugFabric");
+  const rugPinkImg = getTextureImage("rugFabricPink");
   if (!rugImg || !rugPinkImg) return false;
 
   for (const r of FURNITURE.filter((f) => f.kind === "rug")) {
@@ -236,7 +278,7 @@ export function drawPhotorealRug(ctx: CanvasRenderingContext2D): boolean {
   return true;
 }
 
-/** 가구 아래 부드러운 접지 그림자 (상 품질 전용) */
+/** 가구 아래 부드러운 접지 그림자 (상·중 품질) */
 export function drawContactShadows(ctx: CanvasRenderingContext2D): void {
   const { u0, v0, u1, v1 } = ROOM;
 
@@ -328,7 +370,7 @@ export function drawWarmWindowLight(ctx: CanvasRenderingContext2D): void {
 
 /** 포토리얼 벽 텍스처를 그려요 (상 품질 전용) */
 export function drawPhotorealWalls(ctx: CanvasRenderingContext2D): boolean {
-  const wallImg = getTextureImage("wall-plaster.webp");
+  const wallImg = getTextureImage("wallPlaster");
   if (!wallImg) return false;
 
   const { u0, v0, u1, v1 } = ROOM;

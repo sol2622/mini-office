@@ -5,11 +5,14 @@ import { FLOOR_THICK, ROOM, VIEW_H, VIEW_W, WALL_H, toScreen } from "./iso";
 import { SCONCES } from "./artfx";
 import {
   areTexturesLoaded,
+  areFurnitureLoaded,
+  getFurnitureImage,
   drawPhotorealFloor,
   drawPhotorealRug,
   drawContactShadows,
   drawWarmWindowLight,
 } from "./photoreal";
+import type { FurnitureKey } from "../assets";
 
 /** 지금 그리고 있는 그림의 디테일 단계(0 기본 = '하', 1 = '중', 2 = '상'). drawBackground/drawFurniture가 정해요. */
 let curLevel = 0;
@@ -485,9 +488,92 @@ function isoArt(it: Furniture, top: number, back: (g: Painter) => void, front?: 
   return { canvas: b.c, front: f, anchorX: it.h * HALF_W, anchorY: top, depthBias };
 }
 
+/** 가구 종류 → 스프라이트 키 매핑 */
+function furnitureToSpriteKey(it: Furniture): FurnitureKey | null {
+  switch (it.kind) {
+    case "desk": return "desk";
+    case "chair": return "chair";
+    case "sofa":
+      if (it.id === "sofa1") return "sofaLeft";
+      if (it.id === "sofa5") return "sofaRight";
+      return "sofaMid";
+    case "coffeeTable": return "coffeeTable";
+    case "counter": return "counter";
+    case "coffeeMachine": return "coffeeMachine";
+    case "plant": return "plant";
+    case "bookshelf": return "bookshelf";
+    default: return null;
+  }
+}
+
+/** 스프라이트 이미지로 가구를 그려요 (중·상 품질) */
+function drawFurnitureFromSprite(it: Furniture, img: HTMLImageElement, _level: number): FurnitureArt | null {
+  // 스프라이트 크기에 맞춰 캔버스 생성
+  const { c, ctx } = mk(img.width / R, img.height / R);
+  ctx.scale(1 / R, 1 / R);
+  ctx.drawImage(img, 0, 0);
+  ctx.scale(R, R);
+  
+  // 앵커 계산: 가구 종류에 따라 다르게
+  let anchorX = img.width / (2 * R);
+  let anchorY = img.height / (2 * R);
+  let depthBias = 0;
+  
+  switch (it.kind) {
+    case "desk":
+      anchorX = it.h * HALF_W;
+      anchorY = 64;
+      break;
+    case "chair":
+      anchorX = it.h * HALF_W;
+      anchorY = 44;
+      break;
+    case "sofa":
+      anchorX = it.h * HALF_W;
+      anchorY = 44;
+      break;
+    case "coffeeTable":
+      anchorX = it.h * HALF_W;
+      anchorY = 34;
+      break;
+    case "counter":
+      anchorX = it.h * HALF_W;
+      anchorY = 46;
+      break;
+    case "coffeeMachine":
+      anchorX = it.h * HALF_W;
+      anchorY = 96;
+      depthBias = 2;
+      break;
+    case "plant":
+      anchorX = it.h * HALF_W;
+      anchorY = 60;
+      break;
+    case "bookshelf":
+      anchorX = it.h * HALF_W;
+      anchorY = 92;
+      break;
+  }
+  
+  return { canvas: c, anchorX, anchorY, depthBias };
+}
+
 /** 가구 하나를 그려요. 같은 종류는 크기만 다르고 그림 규칙이 같아요. */
 function drawFurniture(it: Furniture, level = 0): FurnitureArt | null {
   curLevel = level;
+  
+  // 중·상 품질이고 스프라이트가 로드되어 있으면 스프라이트 사용
+  if (level >= 1 && areFurnitureLoaded()) {
+    const spriteKey = furnitureToSpriteKey(it);
+    if (spriteKey) {
+      const img = getFurnitureImage(spriteKey);
+      if (img) {
+        return drawFurnitureFromSprite(it, img, level);
+      }
+    }
+  }
+  
+  // 하 품질이거나 스프라이트가 없으면 절차적 렌더링
   const W = it.w;
   const D = it.h;
   switch (it.kind) {
