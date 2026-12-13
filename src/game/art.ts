@@ -1,8 +1,15 @@
 // 아이소메트릭 오피스 배경(뒤쪽 벽 두 면, 마름모 바닥, 러그, 벽걸이)과 가구를 코드로 그려요.
-// 외부 이미지 없이 Canvas 2D 다각형으로만 그려요.
+// 중·하 품질은 Canvas 2D 다각형으로, 상 품질은 CC0 텍스처로 그려요.
 import { FURNITURE, TILE, type Furniture } from "../shared/map";
 import { FLOOR_THICK, ROOM, VIEW_H, VIEW_W, WALL_H, toScreen } from "./iso";
 import { SCONCES } from "./artfx";
+import {
+  areTexturesLoaded,
+  drawPhotorealFloor,
+  drawPhotorealRug,
+  drawContactShadows,
+  drawWarmWindowLight,
+} from "./photoreal";
 
 /** 지금 그리고 있는 그림의 디테일 단계(0 기본 = '하', 1 = '중', 2 = '상'). drawBackground/drawFurniture가 정해요. */
 let curLevel = 0;
@@ -140,26 +147,42 @@ export function drawBackground(level = 0): HTMLCanvasElement {
   // 바닥 옆면(두께)
   g.faceL(v1, u0, u1, -FLOOR_THICK, 0, "#c99a62");
   g.faceR(u1, v0, v1, -FLOOR_THICK, 0, "#b3854f");
-  // 마루 타일
-  for (let v = v0; v < v1; v++)
-    for (let u = u0; u < u1; u++) {
-      const tone = level >= 1 ? (hash(u, v, 1) - 0.5) * 0.07 : 0;
-      const base = (u + v) % 2 ? "#eac793" : "#e3bb83";
-      g.top(u, v, u + 1, v + 1, 0, tone ? shade(base, tone) : base, "rgba(176, 126, 76, 0.35)");
-      // 나뭇결(바닥 x축과 나란한 판자 줄)
-      g.top(u + 0.06, v + 0.48, u + 0.94, v + 0.52, 0, "rgba(201, 150, 96, 0.45)", null);
-      if (level >= 1) woodGrain(g, ctx, u, v, level);
+  
+  // 상 품질 + 텍스처 로드 완료 시 포토리얼 렌더링
+  const usePhotoreal = level >= 2 && areTexturesLoaded();
+  
+  if (usePhotoreal) {
+    // 포토리얼 바닥 (CC0 나무 텍스처)
+    drawPhotorealFloor(ctx);
+    // 포토리얼 러그 (CC0 패브릭 텍스처)
+    drawPhotorealRug(ctx);
+    // 부드러운 접지 그림자
+    drawContactShadows(ctx);
+    // 따뜻한 창문 빛
+    drawWarmWindowLight(ctx);
+  } else {
+    // 중·하 품질: 기존 절차적 렌더링
+    // 마루 타일
+    for (let v = v0; v < v1; v++)
+      for (let u = u0; u < u1; u++) {
+        const tone = level >= 1 ? (hash(u, v, 1) - 0.5) * 0.07 : 0;
+        const base = (u + v) % 2 ? "#eac793" : "#e3bb83";
+        g.top(u, v, u + 1, v + 1, 0, tone ? shade(base, tone) : base, "rgba(176, 126, 76, 0.35)");
+        // 나뭇결(바닥 x축과 나란한 판자 줄)
+        g.top(u + 0.06, v + 0.48, u + 0.94, v + 0.52, 0, "rgba(201, 150, 96, 0.45)", null);
+        if (level >= 1) woodGrain(g, ctx, u, v, level);
+      }
+    // 러그
+    for (const r of FURNITURE.filter((f) => f.kind === "rug")) {
+      g.top(r.x + 0.15, r.y + 0.15, r.x + r.w - 0.15, r.y + r.h - 0.15, 0, "#b7e3e4", "rgba(80, 140, 150, 0.6)");
+      ctx.setLineDash([5, 4]);
+      g.top(r.x + 0.5, r.y + 0.5, r.x + r.w - 0.5, r.y + r.h - 0.5, 0, "rgba(0,0,0,0)", "#ffffff");
+      ctx.setLineDash([]);
+      g.top(r.x + 1.6, r.y + 1.6, r.x + r.w - 1.6, r.y + r.h - 1.6, 0, "#ffd1e0", null);
+      if (level >= 1) rugPattern(g, ctx, r, level);
     }
-  // 러그
-  for (const r of FURNITURE.filter((f) => f.kind === "rug")) {
-    g.top(r.x + 0.15, r.y + 0.15, r.x + r.w - 0.15, r.y + r.h - 0.15, 0, "#b7e3e4", "rgba(80, 140, 150, 0.6)");
-    ctx.setLineDash([5, 4]);
-    g.top(r.x + 0.5, r.y + 0.5, r.x + r.w - 0.5, r.y + r.h - 0.5, 0, "rgba(0,0,0,0)", "#ffffff");
-    ctx.setLineDash([]);
-    g.top(r.x + 1.6, r.y + 1.6, r.x + r.w - 1.6, r.y + r.h - 1.6, 0, "#ffd1e0", null);
-    if (level >= 1) rugPattern(g, ctx, r, level);
+    if (level >= 1) floorShadows(g, ctx, level);
   }
-  if (level >= 1) floorShadows(g, ctx, level);
 
   // 뒤쪽 오른편 벽(바닥 y = v0 평면)
   g.faceL(v0, u0, u1, 0, H, "#fde3ea");
@@ -264,8 +287,8 @@ export function drawBackground(level = 0): HTMLCanvasElement {
   return c;
 }
 
-/** 마루 한 칸의 나뭇결: 판자 이음선, 결 줄무늬(중), 이음선 하이라이트·옹이·판자 색 차이(상) */
-function woodGrain(g: Painter, ctx: CanvasRenderingContext2D, u: number, v: number, level: number) {
+/** 마루 한 칸의 나뭇결: 판자 이음선, 결 줄무늬(중), 이음선 하이라이트·판자 색 차이(상) - 옹이(노이즈) 제거됨 */
+function woodGrain(g: Painter, _ctx: CanvasRenderingContext2D, u: number, v: number, level: number) {
   const planks = 3;
   for (let k = 0; k < planks; k++) {
     const b0 = v + k / planks;
@@ -286,13 +309,6 @@ function woodGrain(g: Painter, ctx: CanvasRenderingContext2D, u: number, v: numb
       // 판자 끝 이음(엇갈리게)
       const ea = u + 0.2 + 0.6 * hash(u, v, 80 + k);
       g.top(ea - 0.006, b0 + 0.012, ea + 0.006, b1 - 0.012, 0, "rgba(140, 92, 52, 0.38)", null);
-      if (hash(u, v, 90 + k) > 0.86) {
-        const p = worldProj(u + 0.2 + 0.6 * hash(u, v, 95 + k), (b0 + b1) / 2, 0);
-        ctx.beginPath();
-        ctx.ellipse(p.x, p.y, 3, 1.5, 0, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(130, 84, 46, 0.5)";
-        ctx.fill();
-      }
     }
   }
 }

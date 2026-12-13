@@ -19,7 +19,7 @@ function canvas(w: number, h: number) {
 
 // ===== 절차적 텍스처: 나무결, 천, 식물 =====
 
-/** 고해상도 나무결 텍스처 (바닥·가구용) */
+/** 고해상도 나무결 텍스처 (바닥·가구용) - 옹이(노이즈) 제거됨 */
 export function proceduralWoodCanvas(w = 128, h = 128): HTMLCanvasElement {
   const { c, ctx } = canvas(w, h);
   const base = ctx.createLinearGradient(0, 0, w, 0);
@@ -31,22 +31,14 @@ export function proceduralWoodCanvas(w = 128, h = 128): HTMLCanvasElement {
   ctx.fillRect(0, 0, w, h);
   for (let i = 0; i < 20; i++) {
     const y = (i * h) / 20 + ((Math.sin(i * 2.3) + 1) * 2);
-    ctx.strokeStyle = `rgba(140, 90, 50, ${0.1 + Math.random() * 0.15})`;
-    ctx.lineWidth = 0.5 + Math.random();
+    ctx.strokeStyle = `rgba(140, 90, 50, ${0.1 + Math.random() * 0.08})`;
+    ctx.lineWidth = 0.5 + Math.random() * 0.5;
     ctx.beginPath();
     ctx.moveTo(0, y);
     for (let x = 0; x < w; x += 8) {
       ctx.lineTo(x, y + Math.sin(x * 0.1 + i) * 1.5);
     }
     ctx.stroke();
-  }
-  for (let i = 0; i < 4; i++) {
-    const x = 20 + Math.random() * (w - 40);
-    const y = 20 + Math.random() * (h - 40);
-    ctx.fillStyle = `rgba(100, 60, 30, ${0.2 + Math.random() * 0.2})`;
-    ctx.beginPath();
-    ctx.ellipse(x, y, 3 + Math.random() * 4, 2 + Math.random() * 3, Math.random() * Math.PI, 0, Math.PI * 2);
-    ctx.fill();
   }
   return c;
 }
@@ -137,19 +129,12 @@ export function bloomSourceCanvas(): HTMLCanvasElement {
   return c;
 }
 
-// ===== 필름 그레인 =====
+// ===== 필름 그레인 (제거됨 - 노이즈로 인해 비활성화) =====
+// 사용자 피드백: 그레인이 가짜처럼 보여서 제거함
 
 export function filmGrainCanvas(): HTMLCanvasElement {
   const { c, ctx } = canvas(VIEW_W / 2, VIEW_H / 2);
-  const img = ctx.createImageData(c.width, c.height);
-  for (let i = 0; i < img.data.length; i += 4) {
-    const v = Math.random() * 255;
-    img.data[i] = v;
-    img.data[i + 1] = v;
-    img.data[i + 2] = v;
-    img.data[i + 3] = Math.random() * 15;
-  }
-  ctx.putImageData(img, 0, 0);
+  ctx.clearRect(0, 0, c.width, c.height);
   return c;
 }
 
@@ -395,7 +380,8 @@ export function buildHighFx(state: HighFxState, lightLayer: Container, worldLaye
   state.grainSprite = new Sprite(state.grainTex);
   state.grainSprite.scale.set(2);
   state.grainSprite.blendMode = "normal";
-  state.grainSprite.alpha = 0.08;
+  state.grainSprite.alpha = 0; // 그레인 비활성화 - 노이즈 제거
+  state.grainSprite.visible = false;
   lightLayer.addChild(state.grainSprite);
   
   state.gradingTex = ownTex(colorGradingCanvas());
