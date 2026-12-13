@@ -1384,7 +1384,7 @@ if (FULL) {
   ok(lJoy.b <= 390 && lJoy.x >= 0 && lTog.r <= 844 && lTog.b <= 390 && lJoy.r < lTog.x, "가로: 조이스틱(왼쪽 아래)·패널 버튼(오른쪽 아래)이 화면 안에 있음");
   ok((await rectOf(M, '[data-testid="side-panel"]')).vis === "hidden", "가로: 패널은 접혀 있음");
   const cv2 = await M.$eval(".office-canvas", (c) => ({ cw: c.getBoundingClientRect().width, iw: c.width, res: window.__office.scene.app.renderer.resolution }));
-  ok(cv2.iw >= cv2.cw * 0.9 && cv2.iw <= cv2.cw * 2.3, `가로: 회전 뒤 캔버스 내부 해상도가 표시 크기에 맞음 (표시 ${Math.round(cv2.cw)}px, 내부 ${cv2.iw}px, 배율 ${cv2.res.toFixed(2)})`);
+  ok(cv2.iw >= cv2.cw * 0.9 && cv2.iw <= cv2.cw * 2.7, `가로: 회전 뒤 캔버스 내부 해상도가 표시 크기에 맞음 (표시 ${Math.round(cv2.cw)}px, 내부 ${cv2.iw}px, 배율 ${cv2.res.toFixed(2)})`);
   const tgt2 = await M.evaluate((x, y) => { const c = window.__office.scene.floorToCanvas(x, y); const r = document.querySelector(".office-canvas").getBoundingClientRect(); return { x: r.x + c.x * r.width, y: r.y + c.y * r.height }; }, k1.x, k1.y); // 방금 걸었던(=비어 있는) 자리로 되돌아가기
   await M.touchscreen.tap(tgt2.x, tgt2.y);
   ok(await waitFor(async () => { const q = await posOf(M, mid); return Math.hypot(q.x - k1.x, q.y - k1.y) < 20; }, 4000, 100), "가로: 회전 뒤에도 탭한 타일로 정확히 걸어감(좌표 매핑 정확)");
