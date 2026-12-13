@@ -21,6 +21,8 @@ const BUBBLE_MS = 5000;
 const FONT = '"Gothic A1", "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
 const SIT_LIFT = 9; // 앉으면 방석 높이만큼 올려 그려요
 const STATUS_COLOR: Record<Status, number> = { focus: 0xff6b6b, away: 0x9aa3b2, chat: 0x3ccf7a };
+/** 이름표 옆 상태 글자 색(흰 알약 위에서 읽히게 조금 진하게) */
+const STATUS_TEXT_COLOR: Record<Status, number> = { focus: 0xd94a4a, away: 0x6b7280, chat: 0x1f9d5a };
 
 /**
  * 캔버스마다 새 텍스처 소스를 만들어요(Texture.from은 같은 캔버스를 공유해서 한쪽이 destroy하면 다른 쪽도 깨져요).
@@ -53,11 +55,13 @@ interface Avatar {
   nameRow: Container;
   nameBg: Graphics;
   badge: Graphics;
-  /** 뽀모도로 남은 시간 글자(이름 옆, 타이머가 있을 때만 보여요) */
+  /** 이름 옆 배지 글자: 뽀모도로가 돌면 남은 시간("집중 중 mm:ss"/"휴식 mm:ss"), 아니면 상태 글자("집중 중"/"자리비움"/"수다 가능") */
   timerTag: Text;
   /** 뽀모도로: 이 화면 시계(performance.now) 기준 종료 시각. 서버에서 받은 "남은 시간"으로 계산해요. */
   timer?: { phase: "focus" | "break"; endsAt: number };
   timerSecs: number;
+  /** 테스트용: 지금 배지가 보여 주는 글자(타이머가 돌면 타이머 글자) */
+  badgeText: string;
   /** 테스트용: 지금 배지가 보여 주는 상태 */
   badgeStatus: Status;
   bubble?: { node: Container; until: number; h: number; lines: string[] };
@@ -523,6 +527,7 @@ export class OfficeScene {
       timerTag,
       timerSecs: -1,
       badgeStatus: u.status,
+      badgeText: "",
       emotes: [],
       phase: phaseOf(u.id),
     };
@@ -590,7 +595,10 @@ export class OfficeScene {
     const a = this.avatars.get(id);
     if (!a) return;
     a.status = s;
-    this.drawBadge(a);
+    if (!a.timer) {
+      a.timerSecs = -2;
+      this.refreshTimer(a, performance.now());
+    } else this.drawBadge(a);
   }
 
   /** 뽀모도로 타이머를 바꿔요(남은 시간은 받은 시점 기준, 이 화면 시계로 카운트다운). null이면 끔. */
@@ -621,8 +629,10 @@ export class OfficeScene {
       a.timerTag.style.fill = a.timer.phase === "focus" ? 0xd94a4a : 0x2f9e6a;
       a.timerTag.visible = true;
     } else {
-      a.timerTag.text = "";
-      a.timerTag.visible = false;
+      // 타이머가 없으면 상태 글자를 보여 줘요(상태 버튼·자동 자리비움·앉기 등으로 바뀐 상태)
+      a.timerTag.text = STATUS_LABEL[a.status];
+      a.timerTag.style.fill = STATUS_TEXT_COLOR[a.status];
+      a.timerTag.visible = true;
     }
     this.drawBadge(a);
   }
@@ -648,7 +658,7 @@ export class OfficeScene {
       g.circle(cx, 0, 4.2).stroke({ width: 1.4, color: 0xffffff });
       g.circle(cx, 0, 1.6).fill(0xffffff);
     } else if (a.status === "away") {
-      // 자리 비움: 초승달
+      // 자리비움: 초승달
       g.circle(cx - 0.6, 0.2, 4.2).fill(0xffffff);
       g.circle(cx + 1.4, -1.4, 3.6).fill(col);
     } else {
@@ -662,6 +672,7 @@ export class OfficeScene {
     a.timerTag.x = a.nameTag.x + a.nameTag.width + 7;
     a.timerTag.y = 0;
     a.badgeStatus = a.status;
+    a.badgeText = a.timerTag.text;
     // 접근성 라벨: 집중 타이머면 "이름 집중 중 mm:ss", 휴식이면 "이름 수다 가능, 휴식 mm:ss"처럼 상태와 남은 시간을 한 번씩만
     const timerText = a.timerTag.visible ? a.timerTag.text : "";
     a.nameRow.label = !timerText ? `${a.nameTag.text} ${STATUS_LABEL[a.status]}` : timerText.startsWith(STATUS_LABEL[a.status]) ? `${a.nameTag.text} ${timerText}` : `${a.nameTag.text} ${STATUS_LABEL[a.status]}, ${timerText}`;

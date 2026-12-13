@@ -229,9 +229,9 @@ ok(await waitFor(() => A.evaluate((id) => window.__office.scene.avatars.get(id).
 }
 
 // 상태: 수동 변경
-await clickText(A, ".status-picker .chip", "자리 비움");
-ok(await waitFor(async () => /진우[^\n]*\n?[^\n]*자리 비움/.test(await listText(B))), "A 상태(자리 비움)가 B 목록에 반영");
-ok(await waitFor(() => B.evaluate((id) => window.__office.scene.avatars.get(id).badgeStatus === "away", aId)), "B 화면 A 머리 위 상태 배지 = 자리 비움");
+await clickText(A, ".status-picker .chip", "자리비움");
+ok(await waitFor(async () => /진우[^\n]*\n?[^\n]*자리비움/.test(await listText(B))), "A 상태(자리비움)가 B 목록에 반영");
+ok(await waitFor(() => B.evaluate((id) => window.__office.scene.avatars.get(id).badgeStatus === "away", aId)), "B 화면 A 머리 위 상태 배지 = 자리비움");
 
 if (FULL) {
   // 상태: 의자에 앉으면 집중 중
@@ -282,8 +282,8 @@ if (FULL) {
   const cId = await me(C);
   ok(await waitFor(async () => (await C.$eval('[data-testid="chat-log"]', (e) => e.innerText)).includes("같이 일해요")), "새 입장자에게 최근 대화 기록");
   ok(await waitFor(async () => (await listText(A)).includes("세번째")), "A 목록에 세번째 입장");
-  ok(await waitFor(async () => /세번째[^\n]*\n?[^\n]*자리 비움/.test(await listText(A)), 6000), "세번째 입력 없음 → 자동 자리 비움");
-  ok(await waitFor(() => A.evaluate((id) => window.__office.scene.avatars.get(id)?.badgeStatus === "away", cId)), "A 화면 세번째 상태 배지 = 자리 비움");
+  ok(await waitFor(async () => /세번째[^\n]*\n?[^\n]*자리비움/.test(await listText(A)), 6000), "세번째 입력 없음 → 자동 자리비움");
+  ok(await waitFor(() => A.evaluate((id) => window.__office.scene.avatars.get(id)?.badgeStatus === "away", cId)), "A 화면 세번째 상태 배지 = 자리비움");
   await A.evaluate((id) => {
     const a = window.__office.scene.avatars.get(id);
     window.__cLeave = { src: a.sheet.source, sheet: a.sheet, frames: a.frames.flat() };
@@ -886,7 +886,7 @@ if (FULL) {
   const tb = await tagOf(W, oId);
   ok(tb.text.startsWith("휴식 ") && tb.status === "chat", `휴식 배지 '${tb.text}', 상태는 수다 가능`);
   await O.screenshot({ path: `${SHOTS}/4-pomodoro-break.png` });
-  ok(await waitFor(async () => { const t = await tagOf(W, oId); return t && !t.visible && t.phase === null; }, 5000, 50), "휴식이 끝나면 타이머 배지가 사라짐");
+  ok(await waitFor(async () => { const t = await tagOf(W, oId); return t && t.phase === null && t.text === "수다 가능"; }, 5000, 50), "휴식이 끝나면 타이머 배지 대신 상태 글자(수다 가능)가 다시 보임");
   ok(await waitFor(() => O.evaluate(() => document.querySelector('[data-testid="pomo-phase"]').innerText === "대기 중"), 2000, 50), "내 패널도 대기 중으로");
   const timerMsgs = await W.evaluate((n0) => window.__msgTypes.filter((t) => t === "timer").length - n0, types0);
   ok(timerMsgs === 3, `카운트다운 동안 서버 메시지는 단계가 바뀔 때만: 집중 시작·휴식 시작·끝 = ${timerMsgs}개(기대 3)`);
@@ -909,7 +909,7 @@ if (FULL) {
   await L.browserContext().close();
   await sleep(700);
   await O.click('[data-testid="pomo-stop"]');
-  ok(await waitFor(async () => { const t = await tagOf(W, oId); return t && !t.visible; }, 3000, 50), "그만하기 → 다른 사람 화면에서도 사라짐");
+  ok(await waitFor(async () => { const t = await tagOf(W, oId); return t && t.phase === null && !/\d\d:\d\d/.test(t.text); }, 3000, 50), "그만하기 → 다른 사람 화면에서도 타이머가 사라지고 상태 글자로 돌아감");
   await O.browserContext().close();
   await W.browserContext().close();
 
@@ -1740,6 +1740,149 @@ if (FULL) {
   ok(["low", "mid", "high"].every((q) => frame[q].frames >= 5 && Number.isFinite(frame[q].avg)), "품질별 프레임 시간을 모두 측정함");
 
   for (const pg of [D0, G]) await pg.browserContext().close();
+}
+
+if (FULL) {
+  // ---------- 상태 글자 배지: 버튼 3개, 다른 사람 화면, 늦은 입장, 잘못된 값 거부, 자동 자리비움, 뽀모도로 우선 ----------
+  const SSHOTS = "/workspace/mini-office-shots/status";
+  mkdirSync(SSHOTS, { recursive: true });
+  const sroom = `status-${Date.now().toString(36)}`;
+  const sEnter = async (p, name, extra = "") => {
+    await p.goto(`${BASE}?room=${sroom}${extra}`, { waitUntil: "networkidle0" });
+    await p.type("#guest-name", name);
+    await p.click(".guest-form button[type=submit]");
+    await p.waitForSelector(".preset-grid");
+    await p.click(".preset");
+    await p.click('[data-testid="save-avatar"]');
+  };
+  const badge = (p, id) => p.evaluate((id) => { const a = window.__office.scene.avatars.get(id); return a ? { text: a.badgeText, drawn: a.timerTag.text, status: a.status, phase: a.timer?.phase ?? null, label: a.nameRow.label } : null; }, id);
+  const zoom = async (p, id, path) => {
+    const box = await p.evaluate((id) => {
+      const c = document.querySelector(".office-canvas").getBoundingClientRect();
+      const a = window.__office.scene.avatars.get(id);
+      const q = window.__office.scene.floorToCanvas(a.x, a.y);
+      return { x: c.left + q.x * c.width, y: c.top + q.y * c.height };
+    }, id);
+    await p.screenshot({ path, clip: { x: Math.max(0, box.x - 120), y: Math.max(0, box.y - 120), width: 240, height: 150, scale: 3 } });
+  };
+  const S1 = await newPage("S1");
+  const S2 = await newPage("S2");
+  await sEnter(S1, "상태주인");
+  await sEnter(S2, "상태관찰");
+  ok(await waitFor(async () => (await me(S1)) && (await me(S2)), 15000), "상태 배지 확인용 두 사용자 입장");
+  const s1 = await me(S1);
+  ok(await waitFor(async () => (await listText(S2)).includes("상태주인")), "상태관찰 목록에 상태주인");
+  const chips = await S1.$$eval(".status-picker .chip", (els) => els.map((e) => e.innerText.trim()));
+  ok(chips.join("|") === "집중 중|자리비움|수다 가능", `상태 버튼 이름 3개 = 집중 중 / 자리비움 / 수다 가능 (${JSON.stringify(chips)})`);
+  const init = await badge(S2, s1);
+  ok(init?.text === "수다 가능" && init.drawn === "수다 가능", `기본 상태 글자가 머리 위 배지에 보임 (${init?.text})`);
+  for (const [label, val] of [["집중 중", "focus"], ["자리비움", "away"], ["수다 가능", "chat"]]) {
+    await sleep(600);
+    await clickText(S1, ".status-picker .chip", label);
+    ok(await waitFor(async () => (await badge(S1, s1))?.text === label, 300, 20), `내 화면: '${label}' 누르면 머리 위 배지에 바로 '${label}'`);
+    ok(await waitFor(async () => { const b = await badge(S2, s1); return b?.text === label && b.drawn === label && b.status === val; }, 3000, 50), `다른 사람 화면: 상태주인 배지 글자 = '${label}'`);
+    await zoom(S2, s1, `${SSHOTS}/badge-${val}.png`);
+  }
+  await S2.screenshot({ path: `${SSHOTS}/1-desktop-observer.png` });
+
+  // 늦은 입장자: welcome에 상태가 들어 있어 입장하자마자 배지 글자가 보임
+  await sleep(600);
+  await clickText(S1, ".status-picker .chip", "자리비움");
+  ok(await waitFor(async () => (await badge(S2, s1))?.text === "자리비움", 3000, 50), "자리비움으로 바꿈");
+  const S3 = await newPage("S3");
+  await sEnter(S3, "늦은사람");
+  ok(await waitFor(() => me(S3), 15000), "늦은 입장자 입장");
+  ok(await waitFor(async () => (await badge(S3, s1))?.text === "자리비움", 3000, 50), "늦게 들어온 사람도 상태주인의 '자리비움' 배지를 봄");
+  await S3.browserContext().close();
+
+  // 서버 검증: 3가지 값이 아닌 status는 무시되고 다른 사람에게 퍼지지 않음
+  const beforeBad = await badge(S2, s1);
+  for (const bad of ["sleeping", "자리비움", "<b>x</b>", 1, null, { v: "away" }]) {
+    await S1.evaluate((v) => window.__office.send({ t: "status", status: v }), bad);
+    await sleep(120);
+  }
+  await sleep(500);
+  const afterBad = await badge(S2, s1);
+  ok(afterBad?.status === "away" && beforeBad?.status === "away", `서버: 허용되지 않은 status 값은 무시 (${JSON.stringify(afterBad?.status)})`);
+  // 잘못된 값 반복 → 벌점이 쌓여 연결이 끊김(4008)
+  const badClose = await S1.evaluate(async () => {
+    for (let i = 0; i < 20; i++) { window.__office.send({ t: "status", status: "hack" + i }); await new Promise((r) => setTimeout(r, 40)); }
+    await new Promise((r) => setTimeout(r, 800));
+    return document.body.innerText.includes("연결");
+  });
+  ok(await waitFor(async () => !(await listText(S2)).includes("상태주인"), 4000) || badClose, "서버: 잘못된 status 반복 → 벌점으로 연결 끊김");
+  await S1.browserContext().close();
+  await S2.browserContext().close();
+
+  // 자동 자리비움 → 배지 '자리비움'
+  const aroom = `status-idle-${Date.now().toString(36)}`;
+  const I1 = await newPage("I1");
+  const I2 = await newPage("I2");
+  const iEnter = async (p, name, extra) => {
+    await p.goto(`${BASE}?room=${aroom}${extra}`, { waitUntil: "networkidle0" });
+    await p.type("#guest-name", name);
+    await p.click(".guest-form button[type=submit]");
+    await p.waitForSelector(".preset-grid");
+    await p.click(".preset");
+    await p.click('[data-testid="save-avatar"]');
+  };
+  await iEnter(I2, "지켜봄", "");
+  await iEnter(I1, "잠든이", "&idle=1500");
+  ok(await waitFor(async () => (await me(I1)) && (await me(I2)), 15000), "자동 자리비움 확인용 입장");
+  const i1 = await me(I1);
+  ok(await waitFor(async () => (await badge(I2, i1))?.text === "자리비움", 6000, 100), "입력 없음 → 자동 자리비움, 다른 사람 화면 배지에 '자리비움'");
+  await zoom(I2, i1, `${SSHOTS}/badge-auto-away.png`);
+  await I1.keyboard.press("Shift");
+  ok(await waitFor(async () => (await badge(I2, i1))?.text === "수다 가능", 3000, 50), "다시 입력하면 원래 상태 글자('수다 가능')로");
+  await I1.browserContext().close();
+  await I2.browserContext().close();
+
+  // 뽀모도로 우선: 타이머가 돌면 타이머 글자, 멈추면 상태 글자
+  const proom = `status-pomo-${Date.now().toString(36)}`;
+  const P1 = await newPage("P1");
+  const P2 = await newPage("P2");
+  const pEnter = async (p, name, extra = "") => {
+    await p.goto(`${BASE}?room=${proom}${extra}`, { waitUntil: "networkidle0" });
+    await p.type("#guest-name", name);
+    await p.click(".guest-form button[type=submit]");
+    await p.waitForSelector(".preset-grid");
+    await p.click(".preset");
+    await p.click('[data-testid="save-avatar"]');
+  };
+  await pEnter(P1, "뽀모주인");
+  await pEnter(P2, "뽀모관찰");
+  ok(await waitFor(async () => (await me(P1)) && (await me(P2)), 15000), "뽀모도로 우선 확인용 입장");
+  const p1 = await me(P1);
+  await sleep(600);
+  await clickText(P1, ".status-picker .chip", "자리비움");
+  ok(await waitFor(async () => (await badge(P2, p1))?.text === "자리비움", 3000, 50), "뽀모주인 상태 = 자리비움");
+  await P1.click('[data-testid="pomo-start"]');
+  ok(await waitFor(async () => { const b = await badge(P2, p1); return b?.phase === "focus" && /^집중 중 \d\d:\d\d$/.test(b.text); }, 3000, 50), "뽀모도로 집중 시작 → 다른 사람 화면 배지는 타이머 '집중 중 mm:ss'가 우선");
+  await zoom(P2, p1, `${SSHOTS}/badge-pomodoro-priority.png`);
+  // 타이머가 도는 동안 상태를 바꿔도(서버가 받아도) 배지는 타이머 글자
+  await sleep(600);
+  await clickText(P1, ".status-picker .chip", "수다 가능");
+  await sleep(800);
+  const mid = await badge(P2, p1);
+  ok(mid?.status === "chat" && /^집중 중 \d\d:\d\d$/.test(mid.text), `타이머 중 상태 변경(수다 가능)에도 배지는 타이머 (${mid?.text})`);
+  await P1.click('[data-testid="pomo-stop"]');
+  ok(await waitFor(async () => { const b = await badge(P2, p1); return b?.phase === null && b.text === "수다 가능"; }, 3000, 50), "뽀모도로 그만하기 → 상태 글자('수다 가능')가 다시 보임");
+  await zoom(P2, p1, `${SSHOTS}/badge-after-pomodoro.png`);
+
+  // 모바일: 상태 버튼·배지가 조이스틱/시트와 겹치지 않음
+  await P2.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  await sleep(800);
+  await P2.screenshot({ path: `${SSHOTS}/mobile-portrait.png` });
+  const mLayout = await P2.evaluate(() => {
+    const joy = document.querySelector('[data-testid="joystick"]')?.getBoundingClientRect();
+    return { joy: joy ? { x: joy.x, y: joy.y, r: joy.right, b: joy.bottom } : null, scrollW: document.documentElement.scrollWidth };
+  });
+  ok(mLayout.scrollW <= 390, `모바일 세로: 가로 스크롤 없음 (${mLayout.scrollW})`);
+  await P2.setViewport({ width: 844, height: 390, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  await sleep(800);
+  await P2.screenshot({ path: `${SSHOTS}/mobile-landscape.png` });
+  await P1.browserContext().close();
+  await P2.browserContext().close();
 }
 
 const real = errors.filter((e) => !/favicon/.test(e));

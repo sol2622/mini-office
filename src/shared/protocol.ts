@@ -3,7 +3,7 @@ import type { AvatarConfig } from "./avatar";
 
 export type Status = "focus" | "away" | "chat";
 export const STATUSES: readonly Status[] = ["focus", "away", "chat"];
-export const STATUS_LABEL: Record<Status, string> = { focus: "집중 중", away: "자리 비움", chat: "수다 가능" };
+export const STATUS_LABEL: Record<Status, string> = { focus: "집중 중", away: "자리비움", chat: "수다 가능" };
 
 export type Emote = "wave" | "heart" | "clap" | "coffee";
 export const EMOTES: readonly Emote[] = ["wave", "heart", "clap", "coffee"];
