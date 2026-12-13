@@ -13,7 +13,7 @@ import type { GuestProfile } from "../storage";
 
 const EMOTE_ICON: Record<Emote, string> = { wave: "👋", heart: "❤️", clap: "👏", coffee: "☕" };
 
-/** 입력이 없으면 자동으로 자리 비움이 되는 시간. 테스트용으로 ?idle=ms 로 바꿀 수 있어요. */
+/** 입력이 없으면 자동으로 자리비움이 되는 시간. 테스트용으로 ?idle=ms 로 바꿀 수 있어요. */
 function idleMsFromUrl() {
   const v = Number(new URLSearchParams(location.search).get("idle"));
   return Number.isFinite(v) && v >= 1000 ? v : 5 * 60 * 1000;
@@ -219,7 +219,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
     setUsers(usersRef.current);
   };
 
-  // 서버는 status를 500ms에 한 번만 받아요. 너무 붙어서 보내야 하면(예: 자동 자리 비움 직후 복귀) 마지막 것만 조금 미뤄서 보내요.
+  // 서버는 status를 500ms에 한 번만 받아요. 너무 붙어서 보내야 하면(예: 자동 자리비움 직후 복귀) 마지막 것만 조금 미뤄서 보내요.
   const lastStatusSent = useRef(0);
   const pendingStatus = useRef<{ s: Status; timer: number } | null>(null);
   function sendStatus(s: Status) {
@@ -231,11 +231,17 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
       lastStatusSent.current = Date.now();
       connRef.current?.send({ t: "status", status: s });
     };
+    // 내 머리 위 배지는 서버 응답을 기다리지 않고 바로 바꿔요(서버가 거절하면 서버가 알려 준 지금 상태로 돌아가요).
+    const id = meRef.current;
+    if (id) {
+      sceneRef.current?.setStatus(id, s);
+      updateUsers((u) => (u[id] ? { ...u, [id]: { ...u[id], status: s } } : u));
+    }
     if (wait <= 0) go();
     else pendingStatus.current = { s, timer: window.setTimeout(go, wait) };
   }
 
-  // 자동 자리 비움: 한동안 키보드·마우스 입력이 없으면 자리 비움, 다시 입력하면 원래 상태로
+  // 자동 자리비움: 한동안 키보드·마우스 입력이 없으면 자리비움, 다시 입력하면 원래 상태로
   const autoAwayPrev = useRef<Status | null>(null);
   useEffect(() => {
     const idleMs = idleMsFromUrl();
@@ -253,10 +259,10 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
       const id = meRef.current;
       const cur = id ? usersRef.current[id]?.status : undefined;
       if (!id || !cur || cur === "away" || Date.now() - last < idleMs) return;
-      if (pomoRef.current?.run?.phase === "focus") return; // 집중 타이머가 도는 동안은 자리 비움으로 바꾸지 않아요
+      if (pomoRef.current?.run?.phase === "focus") return; // 집중 타이머가 도는 동안은 자리비움으로 바꾸지 않아요
       autoAwayPrev.current = cur;
       sendStatus("away");
-      flash("🌙 한동안 입력이 없어서 자리 비움으로 바꿨어요");
+      flash("🌙 한동안 입력이 없어서 자리비움으로 바꿨어요");
     }, 500);
     const evs = ["keydown", "pointerdown", "wheel"] as const;
     evs.forEach((e) => window.addEventListener(e, active, { passive: true }));
