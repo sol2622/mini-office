@@ -1,11 +1,10 @@
-// 상(high) 품질 전용 심즈풍 미니미.
-// 실사/GTA 느낌이 아니라: 큰 머리, 짧은 몸, 부드러운 셀 셰이딩, 또렷한 큰 눈.
-// 하·중은 avatar/draw.ts를 그대로 써요.
+// 상(high) 품질 전용 — 의도적으로 과한 GTA/실사풍 이스터에그 아바타.
+// 하·중(avatar/draw.ts)과 다른 파이프라인: 사실적 비율·사진형 음영·과도한 디테일.
 import { SKIN_TONES, type AvatarConfig } from "../shared/avatar";
 import { DIR_ROWS, FRAMES, WALK_CYCLE, shade } from "./draw";
 
-export const FRAME_W_HQ = 56;
-export const FRAME_H_HQ = 84;
+export const FRAME_W_HQ = 72;
+export const FRAME_H_HQ = 112;
 export { WALK_CYCLE };
 
 type Ctx = CanvasRenderingContext2D;
@@ -38,266 +37,324 @@ function fillRound(ctx: Ctx, x: number, y: number, w: number, h: number, r: numb
   ctx.fill();
 }
 
-/** 심즈식 2톤 셀 셰이딩: 밝은 면 + 가장자리 살짝 어두운 면 */
-function celShade(ctx: Ctx, x: number, y: number, w: number, h: number, r: number, color: string) {
-  fillRound(ctx, x, y, w, h, r, color);
-  fillRound(ctx, x, y + h * 0.55, w, h * 0.45, r, shade(color, -0.14));
-  // 윗면 하이라이트 밴드
-  ctx.fillStyle = "rgba(255,255,255,0.22)";
-  ctx.beginPath();
-  ctx.ellipse(x + w * 0.35, y + h * 0.28, w * 0.22, h * 0.14, 0, 0, Math.PI * 2);
-  ctx.fill();
+function softNoise(ctx: Ctx, x: number, y: number, w: number, h: number, a = 0.04) {
+  const img = ctx.getImageData(Math.floor(x), Math.floor(y), Math.max(1, Math.floor(w)), Math.max(1, Math.floor(h)));
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const n = (Math.random() - 0.5) * 255 * a;
+    d[i] = Math.max(0, Math.min(255, d[i] + n));
+    d[i + 1] = Math.max(0, Math.min(255, d[i + 1] + n));
+    d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + n));
+  }
+  ctx.putImageData(img, Math.floor(x), Math.floor(y));
 }
 
-/**
- * 심즈풍 캐릭터 (앞/뒤).
- * 비율: 머리 ≈ 프레임의 42%, 몸통 짧고 다리는 통통.
- */
-function drawSimsChar(ctx: Ctx, ox: number, oy: number, a: AvatarConfig, frame: number, back: boolean) {
+/** GTA급 과도한 실사 미니미 */
+function drawGtaChar(ctx: Ctx, ox: number, oy: number, a: AvatarConfig, frame: number, back: boolean) {
   const skin = SKIN_TONES[a.skin];
-  const skinD = shade(skin, -0.12);
-  const skinL = shade(skin, 0.16);
-  const bounce = frame === 0 ? 0 : 1.4;
-  const lLift = frame === 1 ? 2.5 : 0;
-  const rLift = frame === 2 ? 2.5 : 0;
-  const faceX = back ? 0 : -1.5;
-  const cx = 28;
+  const skinD = shade(skin, -0.22);
+  const skinL = shade(skin, 0.28);
+  const skinM = shade(skin, -0.08);
+  const bounce = frame === 0 ? 0 : 2;
+  const lLift = frame === 1 ? 4 : 0;
+  const rLift = frame === 2 ? 4 : 0;
+  const faceX = back ? 0 : -2;
+  const cx = 36;
 
   ctx.save();
   ctx.translate(ox, oy);
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
 
-  // 발 그림자 (타원, 또렷하지 않게)
-  fillEllipse(ctx, cx - 11, 78, 22, 6, "rgba(50, 28, 40, 0.2)");
+  // 접지 그림자 (사진처럼 부드러운 타원)
+  const sh = ctx.createRadialGradient(cx, 106, 1, cx, 107, 20);
+  sh.addColorStop(0, "rgba(20,10,14,0.45)");
+  sh.addColorStop(0.5, "rgba(20,10,14,0.15)");
+  sh.addColorStop(1, "rgba(20,10,14,0)");
+  ctx.fillStyle = sh;
+  ctx.beginPath();
+  ctx.ellipse(cx, 107, 18, 5, 0, 0, Math.PI * 2);
+  ctx.fill();
 
   const legColor = a.bottom === "pants" && a.top !== "dress" ? a.bottomColor : skin;
 
-  // --- 다리 (짧고 통통)
-  const leg = (x: number, lift: number) => {
-    const y = 58 + bounce - lift;
-    celShade(ctx, x, y, 8, 16 - lift * 0.25, 4, legColor);
-    if (a.bottom === "shorts" && a.top !== "dress") {
-      celShade(ctx, x - 0.5, y, 9, 6, 3, a.bottomColor);
-    }
-    const sy = 72 + bounce - lift;
-    if (a.shoes === "boots") {
-      celShade(ctx, x - 1.5, sy - 4, 11, 10, 3, a.shoeColor);
-      fillRound(ctx, x - 1.5, sy + 3, 11, 3, 1.5, shade(a.shoeColor, -0.25));
-    } else {
-      // 심즈풍 통굽 스니커
-      fillRound(ctx, x - 2, sy, 12, 6, 3, a.shoeColor);
-      fillRound(ctx, x - 2, sy + 3.5, 12, 2.5, 1.2, shade(a.shoeColor, -0.28));
-      fillEllipse(ctx, x + 1, sy + 0.5, 5, 2, "rgba(255,255,255,0.35)");
-    }
+  const limb = (x: number, y: number, w: number, h: number, color: string) => {
+    const g = ctx.createLinearGradient(x, y, x + w, y);
+    g.addColorStop(0, shade(color, -0.25));
+    g.addColorStop(0.35, shade(color, 0.12));
+    g.addColorStop(0.7, color);
+    g.addColorStop(1, shade(color, -0.3));
+    fillRound(ctx, x, y, w, h, w * 0.45, g);
+    // 스펙큘러
+    ctx.fillStyle = "rgba(255,255,255,0.12)";
+    ctx.fillRect(x + w * 0.25, y + 2, 1.5, h * 0.55);
   };
-  leg(17, lLift);
-  leg(31, rLift);
 
-  // --- 하의 / 치마
-  if (a.top === "dress") {
-    celShade(ctx, 14, 48 + bounce, 28, 14, 8, a.topColor);
-    fillRound(ctx, 13, 58 + bounce, 30, 5, 2.5, shade(a.topColor, -0.18));
-  } else if (a.bottom === "skirt") {
-    celShade(ctx, 14, 52 + bounce, 28, 11, 7, a.bottomColor);
-    fillRound(ctx, 13, 60 + bounce, 30, 4, 2, shade(a.bottomColor, -0.2));
-  } else {
-    celShade(ctx, 16, 52 + bounce, 24, 9, 5, a.bottomColor);
-    fillRound(ctx, 16, 52 + bounce, 24, 2.5, 1.5, shade(a.bottomColor, -0.22));
+  // 다리 — 사실적 길이
+  limb(22, 72 + bounce - lLift, 10, 26 - lLift * 0.3, legColor);
+  limb(40, 72 + bounce - rLift, 10, 26 - rLift * 0.3, legColor);
+  if (a.bottom === "shorts" && a.top !== "dress") {
+    limb(21, 72 + bounce - lLift, 12, 9, a.bottomColor);
+    limb(39, 72 + bounce - rLift, 12, 9, a.bottomColor);
   }
 
-  // --- 팔 (짧고 둥글)
+  // 신발
+  const shoe = (x: number, lift: number) => {
+    const sy = 96 + bounce - lift;
+    if (a.shoes === "boots") {
+      limb(x - 1, sy - 8, 14, 14, a.shoeColor);
+      fillRound(ctx, x - 1, sy + 3, 14, 4, 2, shade(a.shoeColor, -0.35));
+    } else {
+      fillRound(ctx, x - 2, sy, 15, 8, 3.5, a.shoeColor);
+      fillRound(ctx, x - 2, sy + 4.5, 15, 3.5, 1.5, shade(a.shoeColor, -0.35));
+      const gloss = ctx.createLinearGradient(x, sy, x + 10, sy + 4);
+      gloss.addColorStop(0, "rgba(255,255,255,0.35)");
+      gloss.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.fillStyle = gloss;
+      ctx.fillRect(x, sy + 1, 8, 3);
+    }
+  };
+  shoe(22, lLift);
+  shoe(40, rLift);
+
+  // 하의
+  if (a.top === "dress") {
+    const g = ctx.createLinearGradient(18, 60 + bounce, 54, 60 + bounce);
+    g.addColorStop(0, shade(a.topColor, -0.2));
+    g.addColorStop(0.5, shade(a.topColor, 0.15));
+    g.addColorStop(1, shade(a.topColor, -0.25));
+    fillRound(ctx, 18, 60 + bounce, 36, 20, 10, g);
+  } else if (a.bottom === "skirt") {
+    limb(18, 66 + bounce, 36, 14, a.bottomColor);
+  } else {
+    limb(20, 66 + bounce, 32, 12, a.bottomColor);
+    fillRound(ctx, 20, 66 + bounce, 32, 3, 1.5, shade(a.bottomColor, -0.35));
+  }
+
+  // 팔
   const longSleeve = a.top === "hoodie" || a.top === "suit";
   const arm = (x: number, swing: number) => {
-    const y = 34 + bounce + swing;
-    celShade(ctx, x, y, 7, 18, 3.5, skin);
-    celShade(ctx, x - 0.5, y, 8, longSleeve ? 15 : 6, 3.5, shade(a.topColor, -0.06));
+    const y = 42 + bounce + swing;
+    limb(x, y, 9, 28, skin);
+    limb(x - 0.5, y, 10, longSleeve ? 22 : 8, shade(a.topColor, -0.05));
   };
-  arm(10, frame === 1 ? -1.8 : frame === 2 ? 1.8 : 0);
-  arm(39, frame === 1 ? 1.8 : frame === 2 ? -1.8 : 0);
+  arm(12, frame === 1 ? -2.5 : frame === 2 ? 2.5 : 0);
+  arm(51, frame === 1 ? 2.5 : frame === 2 ? -2.5 : 0);
 
-  // --- 몸통 (짧게)
+  // 몸통 — PBR 느낌 그라데이션
   {
-    const y = 32 + bounce;
-    celShade(ctx, 16, y, 24, 22, 7, a.topColor);
+    const y = 40 + bounce;
+    const g = ctx.createLinearGradient(20, y, 52, y + 28);
+    g.addColorStop(0, shade(a.topColor, 0.2));
+    g.addColorStop(0.4, a.topColor);
+    g.addColorStop(1, shade(a.topColor, -0.28));
+    fillRound(ctx, 20, y, 32, 30, 8, g);
+    // 패브릭 마이크로 디테일
+    ctx.fillStyle = "rgba(0,0,0,0.06)";
+    for (let i = 0; i < 6; i++) ctx.fillRect(22 + i * 5, y + 4, 1, 22);
+    ctx.fillStyle = "rgba(255,255,255,0.18)";
+    ctx.fillRect(24, y + 3, 6, 18);
     if (!back) {
-      if (a.top === "tshirt") fillRound(ctx, 23, y, 10, 4, 2, skin);
+      if (a.top === "tshirt") fillRound(ctx, 30, y, 12, 6, 3, skin);
       if (a.top === "hoodie") {
-        fillRound(ctx, 16, y, 24, 5, 3, shade(a.topColor, -0.18));
-        fillRound(ctx, 22, y + 6, 4, 7, 1.5, "#ffffff");
-        fillRound(ctx, 30, y + 6, 4, 7, 1.5, "#ffffff");
+        fillRound(ctx, 20, y, 32, 7, 4, shade(a.topColor, -0.22));
+        fillRound(ctx, 28, y + 8, 5, 10, 2, "#f2f2f2");
+        fillRound(ctx, 39, y + 8, 5, 10, 2, "#f2f2f2");
       }
       if (a.top === "suit") {
-        fillRound(ctx, 23, y, 10, 16, 2.5, "#ffffff");
-        fillRound(ctx, 26, y + 2, 4, 12, 1.5, "#e0485a");
+        fillRound(ctx, 30, y, 12, 22, 3, "#f8f8f8");
+        fillRound(ctx, 34, y + 3, 4, 16, 1.5, "#b83240");
       }
     } else if (a.top === "hoodie") {
-      fillRound(ctx, 18, y, 20, 10, 5, shade(a.topColor, -0.16));
+      fillRound(ctx, 24, y, 24, 14, 6, shade(a.topColor, -0.2));
     }
   }
 
-  // --- 목
-  fillRound(ctx, 24, 27 + bounce, 8, 7, 3, skin);
-  fillEllipse(ctx, 23, 32 + bounce, 10, 3, "rgba(80, 40, 50, 0.12)");
+  // 목 + AO
+  fillRound(ctx, 31, 34 + bounce, 10, 9, 4, skin);
+  fillEllipse(ctx, 29, 40 + bounce, 14, 4, "rgba(60,25,30,0.22)");
 
-  // --- 머리 (크게, 심즈 핵심)
-  const hy = 2 + bounce;
-  const hx = 10 + faceX;
-  // 얼굴 베이스
-  fillEllipse(ctx, hx, hy, 34, 36, skin);
-  // 셀 셰이딩: 아래쪽 살짝 어둡게
-  fillEllipse(ctx, hx + 2, hy + 16, 30, 18, shade(skin, -0.08));
-  // 이마·광대 하이라이트
-  fillEllipse(ctx, hx + 8, hy + 4, 14, 10, skinL);
-  // 볼터치 (심즈 핑크)
-  fillEllipse(ctx, hx + 3, hy + 18, 8, 5, "rgba(255, 150, 160, 0.4)");
-  fillEllipse(ctx, hx + 22, hy + 18, 8, 5, "rgba(255, 150, 160, 0.4)");
+  // 머리 — 사실적 비율 + 과한 SSS/스펙큘러
+  const hy = 4 + bounce;
+  const hx = 16 + faceX;
+  const headG = ctx.createRadialGradient(hx + 14, hy + 12, 2, hx + 18, hy + 20, 24);
+  headG.addColorStop(0, skinL);
+  headG.addColorStop(0.45, skin);
+  headG.addColorStop(1, skinD);
+  fillEllipse(ctx, hx, hy, 40, 42, headG);
+  // 광대·턱 조각감
+  fillEllipse(ctx, hx + 4, hy + 18, 12, 14, skinM);
+  fillEllipse(ctx, hx + 24, hy + 18, 12, 14, skinM);
+  fillEllipse(ctx, hx + 12, hy + 6, 16, 10, "rgba(255,255,255,0.2)");
+  // 볼 혈색
+  fillEllipse(ctx, hx + 4, hy + 22, 10, 6, "rgba(220,90,100,0.28)");
+  fillEllipse(ctx, hx + 26, hy + 22, 10, 6, "rgba(220,90,100,0.28)");
 
   if (!back) {
-    // 큰 눈
     const eye = (x: number) => {
-      // 흰자
-      fillEllipse(ctx, x, hy + 13, 9, 8, "#ffffff");
+      // 눈꺼풀 홈
+      fillEllipse(ctx, x, hy + 15, 11, 9, shade(skin, -0.12));
+      fillEllipse(ctx, x + 0.5, hy + 16, 10, 8, "#f5f2ec");
       if (a.eyes === "smile") {
-        ctx.strokeStyle = "#2a2430";
-        ctx.lineWidth = 1.8;
-        ctx.lineCap = "round";
+        ctx.strokeStyle = "#1a1518";
+        ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.arc(x + 4.5, hy + 18, 3, Math.PI * 1.05, Math.PI * 1.95);
+        ctx.arc(x + 5.5, hy + 22, 3.5, Math.PI * 1.05, Math.PI * 1.95);
         ctx.stroke();
       } else if (a.eyes === "sleepy") {
-        ctx.strokeStyle = "#2a2430";
-        ctx.lineWidth = 1.8;
-        ctx.lineCap = "round";
+        ctx.strokeStyle = "#1a1518";
+        ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.moveTo(x + 0.5, hy + 17);
-        ctx.quadraticCurveTo(x + 4.5, hy + 15, x + 8.5, hy + 17);
+        ctx.moveTo(x + 1, hy + 20);
+        ctx.quadraticCurveTo(x + 5.5, hy + 17.5, x + 10, hy + 20);
         ctx.stroke();
       } else {
-        // 홍채 + 동공 + 캐치라이트 (심즈 기본)
-        const iris = a.eyes === "sparkle" ? "#4a7fd4" : "#3a3a4a";
-        fillEllipse(ctx, x + 1.5, hy + 14, 6, 6.2, iris);
-        fillEllipse(ctx, x + 2.8, hy + 15.2, 3.2, 3.4, "#1a1a22");
-        fillEllipse(ctx, x + 4.2, hy + 14.5, 2.2, 2.2, "#ffffff");
-        if (a.eyes === "sparkle") fillEllipse(ctx, x + 5.5, hy + 17.5, 1.2, 1.2, "#ffffff");
+        const iris = a.eyes === "sparkle" ? "#3a6fc4" : "#2a3340";
+        fillEllipse(ctx, x + 2, hy + 17, 7, 7, iris);
+        // 홍채 링
+        ctx.strokeStyle = shade(iris, -0.3);
+        ctx.lineWidth = 1;
+        ellipse(ctx, x + 2.5, hy + 17.5, 6, 6);
+        ctx.stroke();
+        fillEllipse(ctx, x + 3.5, hy + 18.5, 3.8, 3.8, "#0c0c10");
+        fillEllipse(ctx, x + 5.2, hy + 17.8, 2.4, 2.4, "#ffffff");
+        fillEllipse(ctx, x + 6.5, hy + 21, 1.2, 1.2, "rgba(255,255,255,0.7)");
       }
-      // 눈썹
-      ctx.strokeStyle = shade(a.hairColor, -0.25);
-      ctx.lineWidth = 1.5;
+      // 눈썹 (두껍게)
+      ctx.strokeStyle = shade(a.hairColor, -0.35);
+      ctx.lineWidth = 2.2;
       ctx.lineCap = "round";
       ctx.beginPath();
-      ctx.moveTo(x + 0.5, hy + 12);
-      ctx.quadraticCurveTo(x + 4.5, hy + 10.5, x + 8.5, hy + 12);
+      ctx.moveTo(x + 0.5, hy + 14);
+      ctx.quadraticCurveTo(x + 5.5, hy + 11.5, x + 10.5, hy + 14.5);
       ctx.stroke();
     };
-    eye(15 + faceX);
-    eye(30 + faceX);
+    eye(20 + faceX);
+    eye(39 + faceX);
 
-    // 코 (작은 점)
-    fillEllipse(ctx, cx - 1.5 + faceX * 0.3, hy + 22, 3, 2.2, skinD);
-    // 입 (하트/미소)
-    fillEllipse(ctx, cx - 4 + faceX * 0.2, hy + 25.5, 8, 3.2, "#e07080");
-    fillEllipse(ctx, cx - 3 + faceX * 0.2, hy + 25, 6, 1.6, "rgba(255,200,200,0.45)");
+    // 코 (입체)
+    fillEllipse(ctx, cx - 3 + faceX * 0.2, hy + 26, 6, 5, skinD);
+    fillEllipse(ctx, cx - 2 + faceX * 0.2, hy + 25, 4, 3, skinL);
+    // 입술
+    fillEllipse(ctx, cx - 6 + faceX * 0.15, hy + 32, 12, 5, "#a04855");
+    fillEllipse(ctx, cx - 5 + faceX * 0.15, hy + 31.5, 10, 2.5, "rgba(255,160,170,0.4)");
+    ctx.strokeStyle = "rgba(80,20,30,0.35)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(cx - 4 + faceX * 0.15, hy + 34);
+    ctx.quadraticCurveTo(cx + faceX * 0.15, hy + 35.5, cx + 4 + faceX * 0.15, hy + 34);
+    ctx.stroke();
   } else if (a.hair !== "long" && a.hair !== "bob") {
-    fillEllipse(ctx, 38, hy + 14, 7, 9, skinD);
+    fillEllipse(ctx, 48, hy + 16, 8, 11, skinD);
   }
 
-  // --- 헤어 (볼륨감 있는 심즈 헤어)
+  // 헤어 — 가닥·볼륨 과장
   const hc = a.hairColor;
-  const hd = shade(hc, -0.18);
-  const hl = shade(hc, 0.2);
+  const hd = shade(hc, -0.28);
+  const hl = shade(hc, 0.25);
   if (back) {
-    fillEllipse(ctx, 9, hy - 2, 38, 38, hc);
-    fillEllipse(ctx, 14, hy + 4, 28, 24, hd);
-    if (a.hair === "long") fillRound(ctx, 10, hy + 20, 36, 26, 10, hc);
-    if (a.hair === "bob") fillRound(ctx, 9, hy + 10, 38, 22, 12, hc);
-    fillEllipse(ctx, 18, hy + 2, 16, 8, hl);
+    fillEllipse(ctx, 14, hy - 2, 44, 46, hc);
+    fillEllipse(ctx, 18, hy + 6, 36, 32, hd);
+    if (a.hair === "long") fillRound(ctx, 14, hy + 24, 44, 36, 12, hc);
+    if (a.hair === "bob") fillRound(ctx, 13, hy + 12, 46, 28, 14, hc);
+    fillEllipse(ctx, 24, hy + 4, 20, 10, hl);
   } else {
-    // 정수리 반구
-    fillEllipse(ctx, 10 + faceX, hy - 5, 34, 22, hc);
-    // 옆머리
-    fillRound(ctx, 9 + faceX, hy + 4, 8, 14, 4, hc);
-    fillRound(ctx, 37 + faceX, hy + 4, 8, 14, 4, hc);
-    // 앞머리 덩어리
-    fillRound(ctx, 14 + faceX, hy + 1, 10, 10, 5, hc);
-    fillRound(ctx, 26 + faceX, hy, 12, 9, 5, hc);
+    fillEllipse(ctx, 14 + faceX, hy - 6, 42, 26, hc);
+    fillRound(ctx, 13 + faceX, hy + 4, 10, 16, 5, hc);
+    fillRound(ctx, 47 + faceX, hy + 4, 10, 16, 5, hc);
+    fillRound(ctx, 18 + faceX, hy + 1, 12, 12, 6, hc);
+    fillRound(ctx, 32 + faceX, hy, 14, 11, 6, hc);
     if (a.hair === "short" || a.hair === "spiky" || a.hair === "bun") {
-      fillRound(ctx, 8 + faceX, hy + 8, 6, 10, 3, hc);
-      fillRound(ctx, 40 + faceX, hy + 8, 6, 10, 3, hc);
+      fillRound(ctx, 12 + faceX, hy + 10, 8, 12, 4, hc);
+      fillRound(ctx, 50 + faceX, hy + 10, 8, 12, 4, hc);
     }
     if (a.hair === "bob") {
-      fillRound(ctx, 8 + faceX, hy + 6, 7, 20, 4, hc);
-      fillRound(ctx, 39 + faceX, hy + 6, 7, 20, 4, hc);
+      fillRound(ctx, 12 + faceX, hy + 8, 9, 24, 5, hc);
+      fillRound(ctx, 49 + faceX, hy + 8, 9, 24, 5, hc);
     }
     if (a.hair === "long") {
-      fillRound(ctx, 8 + faceX, hy + 6, 7, 36, 4, hc);
-      fillRound(ctx, 39 + faceX, hy + 6, 7, 36, 4, hc);
+      fillRound(ctx, 12 + faceX, hy + 8, 9, 44, 5, hc);
+      fillRound(ctx, 49 + faceX, hy + 8, 9, 44, 5, hc);
     }
-    // 가르마 하이라이트
-    fillEllipse(ctx, 18 + faceX, hy - 2, 14, 7, "rgba(255,255,255,0.2)");
-    ctx.fillStyle = hd;
-    ctx.fillRect(22 + faceX, hy + 1, 10, 2);
+    // 가닥 하이라이트
+    ctx.strokeStyle = rgbaLike(hl, 0.55);
+    ctx.lineWidth = 1.4;
+    for (const x of [22, 30, 38, 46]) {
+      ctx.beginPath();
+      ctx.moveTo(x + faceX, hy);
+      ctx.quadraticCurveTo(x + 2 + faceX, hy + 10, x - 1 + faceX, hy + 18);
+      ctx.stroke();
+    }
   }
   if (a.hair === "spiky") {
     ctx.fillStyle = hc;
-    for (const x of [14, 22, 30, 38]) {
+    for (const x of [20, 30, 40, 50]) {
       ctx.beginPath();
       ctx.moveTo(x + faceX, hy + 2);
-      ctx.lineTo(x + 3 + faceX, hy - 8);
-      ctx.lineTo(x + 6 + faceX, hy + 2);
+      ctx.lineTo(x + 4 + faceX, hy - 10);
+      ctx.lineTo(x + 8 + faceX, hy + 2);
       ctx.fill();
     }
   }
   if (a.hair === "bun") {
-    fillEllipse(ctx, 20 + faceX, hy - 12, 16, 14, hc);
-    fillEllipse(ctx, 23 + faceX, hy - 10, 10, 8, hd);
-    fillEllipse(ctx, 24 + faceX, hy - 11, 6, 4, hl);
+    fillEllipse(ctx, 26 + faceX, hy - 14, 20, 16, hc);
+    fillEllipse(ctx, 30 + faceX, hy - 12, 12, 10, hd);
+    fillEllipse(ctx, 32 + faceX, hy - 13, 7, 5, hl);
   }
 
-  // --- 액세서리
   if (a.accessory === "glasses" && !back) {
-    ctx.strokeStyle = "#2a2438";
-    ctx.lineWidth = 1.7;
-    for (const x of [15 + faceX, 30 + faceX]) {
+    ctx.strokeStyle = "#1a1a22";
+    ctx.lineWidth = 2;
+    for (const x of [20 + faceX, 39 + faceX]) {
       ctx.beginPath();
-      ctx.ellipse(x + 4.5, hy + 17, 5.2, 4.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(x + 5.5, hy + 20, 6.5, 5.5, 0, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.fillStyle = "rgba(160, 200, 255, 0.15)";
+      ctx.fillStyle = "rgba(140,190,255,0.18)";
       ctx.fill();
     }
     ctx.beginPath();
-    ctx.moveTo(24.5 + faceX, hy + 17);
-    ctx.lineTo(30 + faceX, hy + 17);
+    ctx.moveTo(31.5 + faceX, hy + 20);
+    ctx.lineTo(39 + faceX, hy + 20);
     ctx.stroke();
   }
   if (a.accessory === "hat") {
     const accent = "#ff6f91";
-    fillRound(ctx, 10 + faceX, hy - 8, 34, 12, 5, accent);
-    fillRound(ctx, 13 + faceX, hy - 4, 28, 4, 2, shade(accent, 0.25));
-    if (!back) fillRound(ctx, 8 + faceX, hy + 4, 38, 4, 2, shade(accent, -0.18));
+    fillRound(ctx, 14 + faceX, hy - 10, 42, 14, 6, accent);
+    fillRound(ctx, 18 + faceX, hy - 5, 34, 5, 2, shade(accent, 0.3));
+    if (!back) fillRound(ctx, 12 + faceX, hy + 5, 46, 5, 2, shade(accent, -0.2));
   }
   if (a.accessory === "headphones") {
-    fillRound(ctx, 14 + faceX, hy - 4, 26, 5, 2.5, "#3a3a4a");
-    celShade(ctx, 8 + faceX, hy + 8, 8, 12, 4, "#ff6f91");
-    celShade(ctx, 38 + faceX, hy + 8, 8, 12, 4, "#ff6f91");
+    fillRound(ctx, 18 + faceX, hy - 5, 34, 6, 3, "#22222c");
+    limb(12 + faceX, hy + 10, 10, 16, "#ff6f91");
+    limb(50 + faceX, hy + 10, 10, 16, "#ff6f91");
   }
 
-  // 부드러운 얼굴 외곽 (검정 라인 대신 피부 톤)
-  ctx.strokeStyle = shade(skin, -0.22);
-  ctx.lineWidth = 1.1;
-  ctx.globalAlpha = 0.35;
-  ellipse(ctx, hx + 1, hy + 1, 32, 34);
+  // 림라이트
+  ctx.strokeStyle = "rgba(255,240,220,0.25)";
+  ctx.lineWidth = 1.5;
+  ellipse(ctx, hx + 2, hy + 2, 36, 38);
   ctx.stroke();
-  ctx.globalAlpha = 1;
 
   ctx.restore();
+
+  // 필름 그레인급 노이즈 (transform 영향 없는 절대 좌표)
+  try {
+    softNoise(ctx, ox + 12, oy + 2, 48, 100, 0.035);
+  } catch {
+    /* getImageData 실패 시 무시 */
+  }
+}
+
+function rgbaLike(hex: string, a: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
 }
 
 const cache = new Map<string, HTMLCanvasElement>();
 
-/** 상 품질 심즈풍 스프라이트 시트 */
+/** 상 품질 GTA/실사 이스터에그 스프라이트 시트 */
 export function buildAvatarSheetHq(a: AvatarConfig): HTMLCanvasElement {
-  const key = `sims4:${FRAME_W_HQ}x${FRAME_H_HQ}:${JSON.stringify(a)}`;
+  const key = `gta:${FRAME_W_HQ}x${FRAME_H_HQ}:${JSON.stringify(a)}`;
   const hit = cache.get(key);
   if (hit) return hit;
 
@@ -311,7 +368,7 @@ export function buildAvatarSheetHq(a: AvatarConfig): HTMLCanvasElement {
   for (let f = 0; f < FRAMES; f++) {
     for (const [row, dir] of DIR_ROWS.entries()) {
       if (dir === "right" || dir === "left") continue;
-      drawSimsChar(ctx, f * FRAME_W_HQ, row * FRAME_H_HQ, a, f, dir === "up");
+      drawGtaChar(ctx, f * FRAME_W_HQ, row * FRAME_H_HQ, a, f, dir === "up");
     }
   }
 

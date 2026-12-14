@@ -104,8 +104,8 @@ export function drawLighting(detail: 1 | 2): LightingCanvases {
         const g0 = toScreen(g.at(0, 0.5).a * TILE, g.at(0, 0.5).b * TILE);
         const g1 = toScreen(g.at(1, 0.5).a * TILE, g.at(1, 0.5).b * TILE);
         const grad = ctx.createLinearGradient(g0.x, g0.y, g1.x, g1.y);
-        grad.addColorStop(0, `rgba(255, 244, 206, ${high ? 0.58 : 0.4})`);
-        grad.addColorStop(0.55, `rgba(255, 244, 206, ${high ? 0.22 : 0.12})`);
+        grad.addColorStop(0, `rgba(255, 244, 206, ${high ? 0.82 : 0.4})`);
+        grad.addColorStop(0.55, `rgba(255, 244, 206, ${high ? 0.38 : 0.12})`);
         grad.addColorStop(1, "rgba(255, 244, 206, 0)");
         ctx.beginPath();
         p.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)));
