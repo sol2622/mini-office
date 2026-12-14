@@ -680,31 +680,19 @@ function drawWideDesk(it: Furniture): FurnitureArt {
   });
 }
 
-/** 메이플식 세로 빛 포탈 */
-function drawMaplePortal(it: Furniture): FurnitureArt {
+/** 이동 지점: 세워진 포탈 없이 바닥 칸만 빛나요 */
+function drawFloorGlow(it: Furniture): FurnitureArt {
   const W = it.w;
   const D = it.h;
-  return isoArt(it, 110, (g) => {
-    const cx = W / 2;
-    const cy = D * 0.55;
-    g.top(0.02, 0.08, W - 0.02, D - 0.02, 0, "rgba(90, 40, 180, 0.35)", null);
-    g.top(0.18, 0.22, W - 0.18, D - 0.12, 1, "rgba(160, 90, 255, 0.4)", null);
-    g.glow(cx, cy, 52, 28, 10, "rgba(140, 70, 255, 0.22)");
-    g.glow(cx, cy, 52, 20, 8, "rgba(190, 140, 255, 0.35)");
-    // 세로 타원 링
-    for (let i = 0; i <= 10; i++) {
-      const t = i / 10;
-      const z = 12 + t * 78;
-      const bulge = Math.sin(t * Math.PI);
-      g.glow(cx, cy, z, 7 + bulge * 14, 5 + bulge * 4, t > 0.35 && t < 0.7 ? "rgba(255,255,255,0.85)" : "rgba(170, 110, 255, 0.75)");
+  return isoArt(it, 6, (g) => {
+    const tiles = Math.max(1, Math.round(W));
+    for (let i = 0; i < tiles; i++) {
+      const a0 = i + 0.06;
+      const a1 = i + 0.94;
+      g.top(a0, 0.06, a1, D - 0.06, 0.5, "rgba(130, 80, 255, 0.62)", null);
+      g.top(a0 + 0.14, 0.16, a1 - 0.14, D - 0.16, 1.2, "rgba(220, 200, 255, 0.75)", null);
+      g.glow(i + 0.5, D / 2, 3, 11, 6, "rgba(255, 255, 255, 0.4)");
     }
-    g.glow(cx, cy, 50, 8, 18, "rgba(210, 170, 255, 0.55)");
-    g.glow(cx, cy, 52, 4, 12, "rgba(255, 252, 255, 0.95)");
-    // 반짝임
-    g.glow(cx - 0.42, cy, 78, 3.2, 3.2, "#ffffff");
-    g.glow(cx + 0.48, cy, 64, 2.6, 2.6, "#f0d8ff");
-    g.glow(cx + 0.1, cy, 92, 2.4, 2.4, "#ffffff");
-    g.glow(cx - 0.2, cy, 28, 2.2, 2.2, "#e8d0ff");
   });
 }
 
@@ -971,7 +959,7 @@ function drawFurniture(it: Furniture, level = 0): FurnitureArt | null {
         }
       });
     case "portal":
-      return drawMaplePortal(it);
+      return drawFloorGlow(it);
     case "fountain":
       return isoArt(it, 72, (g) => {
         g.box(0.05, 0.05, W - 0.05, D - 0.05, 0, 10, "#9aa3b2");
