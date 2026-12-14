@@ -65,45 +65,59 @@ export function getTextureImage(key: TextureKey): HTMLImageElement | null {
   return textureCache.get(key) ?? null;
 }
 
-/** 텍스처를 isometric 마름모 타일에 그려요 */
+/**
+ * 바닥 UV 사각형(u0,v0)–(u1,v1)을 아이소 평행사변형에 아핀 매핑해서 텍스처를 그려요.
+ * (축정렬 blit + 마름모 클립은 나뭇결이 화면축으로 남고 타일이 어긋나서 쓰지 않아요.)
+ */
+function drawTexturedIsoQuad(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  u0: number,
+  v0: number,
+  u1: number,
+  v1: number,
+  sx: number,
+  sy: number,
+  sw: number,
+  sh: number,
+  toneAdjust = 0,
+): void {
+  const top = toScreen(u0 * TILE, v0 * TILE);
+  const right = toScreen(u1 * TILE, v0 * TILE);
+  const left = toScreen(u0 * TILE, v1 * TILE);
+  const a = right.x - top.x;
+  const b = right.y - top.y;
+  const c = left.x - top.x;
+  const d = left.y - top.y;
+
+  ctx.save();
+  ctx.transform(a, b, c, d, top.x, top.y);
+  // 살짝 키워 타일 사이 틈을 메워요
+  ctx.drawImage(img, sx, sy, sw, sh, -0.02, -0.02, 1.04, 1.04);
+  if (toneAdjust !== 0) {
+    ctx.globalCompositeOperation = "source-atop";
+    ctx.fillStyle =
+      toneAdjust > 0
+        ? `rgba(255, 242, 220, ${toneAdjust})`
+        : `rgba(45, 22, 12, ${-toneAdjust})`;
+    ctx.fillRect(0, 0, 1, 1);
+  }
+  ctx.restore();
+}
+
+/** 한 타일(1×1) 나무 바닥 */
 function drawIsoTile(
   ctx: CanvasRenderingContext2D,
   img: HTMLImageElement,
   u: number,
   v: number,
-  toneAdjust = 0
+  toneAdjust = 0,
 ): void {
-  const tileW = TILE * 2;
-  const tileH = TILE;
-  const { x, y } = toScreen(u * TILE, v * TILE);
-
-  ctx.save();
-
-  // 마름모 클리핑 패스
-  ctx.beginPath();
-  ctx.moveTo(x + tileW / 2, y); // top
-  ctx.lineTo(x + tileW, y + tileH / 2); // right
-  ctx.lineTo(x + tileW / 2, y + tileH); // bottom
-  ctx.lineTo(x, y + tileH / 2); // left
-  ctx.closePath();
-  ctx.clip();
-
-  // 텍스처 그리기
-  const sx = (u % 4) * (img.width / 4);
-  const sy = (v % 4) * (img.height / 4);
+  const sx = ((((u % 4) + 4) % 4) * img.width) / 4;
+  const sy = ((((v % 4) + 4) % 4) * img.height) / 4;
   const sw = img.width / 4;
   const sh = img.height / 4;
-  
-  ctx.drawImage(img, sx, sy, sw, sh, x, y, tileW, tileH);
-
-  // 톤 조절 (밝거나 어둡게)
-  if (toneAdjust !== 0) {
-    ctx.globalCompositeOperation = toneAdjust > 0 ? "lighter" : "darken";
-    ctx.fillStyle = `rgba(255, 240, 220, ${Math.abs(toneAdjust)})`;
-    ctx.fill();
-  }
-
-  ctx.restore();
+  drawTexturedIsoQuad(ctx, img, u, v, u + 1, v + 1, sx, sy, sw, sh, toneAdjust);
 }
 
 /** 포토리얼 바닥을 그려요 (상 품질 전용) */
@@ -122,19 +136,20 @@ export function drawPhotorealFloor(ctx: CanvasRenderingContext2D): boolean {
     }
   }
 
-  // 바닥 테두리선 (부드럽게)
-  ctx.strokeStyle = "rgba(176, 126, 76, 0.25)";
+  // 바닥 테두리선 (올바른 아이소 꼭짓점)
+  ctx.strokeStyle = "rgba(176, 126, 76, 0.22)";
   ctx.lineWidth = 0.5;
   for (let v = v0; v < v1; v++) {
     for (let u = u0; u < u1; u++) {
-      const tileW = TILE * 2;
-      const tileH = TILE;
-      const { x, y } = toScreen(u * TILE, v * TILE);
+      const top = toScreen(u * TILE, v * TILE);
+      const right = toScreen((u + 1) * TILE, v * TILE);
+      const bottom = toScreen((u + 1) * TILE, (v + 1) * TILE);
+      const left = toScreen(u * TILE, (v + 1) * TILE);
       ctx.beginPath();
-      ctx.moveTo(x + tileW / 2, y);
-      ctx.lineTo(x + tileW, y + tileH / 2);
-      ctx.lineTo(x + tileW / 2, y + tileH);
-      ctx.lineTo(x, y + tileH / 2);
+      ctx.moveTo(top.x, top.y);
+      ctx.lineTo(right.x, right.y);
+      ctx.lineTo(bottom.x, bottom.y);
+      ctx.lineTo(left.x, left.y);
       ctx.closePath();
       ctx.stroke();
     }
@@ -151,65 +166,48 @@ export function drawPhotorealRug(ctx: CanvasRenderingContext2D): boolean {
 
   for (const r of FURNITURE.filter((f) => f.kind === "rug")) {
     const P = (a: number, b: number) => toScreen(a * TILE, b * TILE);
-    
-    // 러그 테두리 (청록색 바깥 영역)
-    const outer = [
-      P(r.x + 0.15, r.y + 0.15),
-      P(r.x + r.w - 0.15, r.y + 0.15),
-      P(r.x + r.w - 0.15, r.y + r.h - 0.15),
-      P(r.x + 0.15, r.y + r.h - 0.15),
-    ];
-    
-    ctx.save();
-    ctx.beginPath();
-    outer.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
-    ctx.closePath();
-    ctx.clip();
 
-    // 패브릭 텍스처 그리기
-    const bounds = {
-      minX: Math.min(...outer.map((p) => p.x)),
-      maxX: Math.max(...outer.map((p) => p.x)),
-      minY: Math.min(...outer.map((p) => p.y)),
-      maxY: Math.max(...outer.map((p) => p.y)),
+    const fillRug = (
+      img: HTMLImageElement,
+      x0: number,
+      y0: number,
+      x1: number,
+      y1: number,
+    ) => {
+      const wu = Math.max(0.001, x1 - x0);
+      const hv = Math.max(0.001, y1 - y0);
+      const top = toScreen(x0 * TILE, y0 * TILE);
+      const right = toScreen(x1 * TILE, y0 * TILE);
+      const left = toScreen(x0 * TILE, y1 * TILE);
+      const a = right.x - top.x;
+      const b = right.y - top.y;
+      const c = left.x - top.x;
+      const d = left.y - top.y;
+      ctx.save();
+      ctx.transform(a, b, c, d, top.x, top.y);
+      // 타일마다 패브릭이 반복되도록 UV 공간에 나눠 그려요
+      const tilesU = Math.max(1, Math.ceil(wu));
+      const tilesV = Math.max(1, Math.ceil(hv));
+      for (let iv = 0; iv < tilesV; iv++) {
+        for (let iu = 0; iu < tilesU; iu++) {
+          ctx.drawImage(
+            img,
+            0,
+            0,
+            img.width,
+            img.height,
+            iu / tilesU,
+            iv / tilesV,
+            1 / tilesU,
+            1 / tilesV,
+          );
+        }
+      }
+      ctx.restore();
     };
-    
-    // 청록색 패브릭을 패턴으로 채우기
-    const pattern = ctx.createPattern(rugImg, "repeat");
-    if (pattern) {
-      ctx.fillStyle = pattern;
-      ctx.fillRect(bounds.minX, bounds.minY, bounds.maxX - bounds.minX, bounds.maxY - bounds.minY);
-    }
-    
-    ctx.restore();
 
-    // 핑크색 가운데 영역
-    const inner = [
-      P(r.x + 1.6, r.y + 1.6),
-      P(r.x + r.w - 1.6, r.y + 1.6),
-      P(r.x + r.w - 1.6, r.y + r.h - 1.6),
-      P(r.x + 1.6, r.y + r.h - 1.6),
-    ];
-
-    ctx.save();
-    ctx.beginPath();
-    inner.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
-    ctx.closePath();
-    ctx.clip();
-
-    const pinkPattern = ctx.createPattern(rugPinkImg, "repeat");
-    if (pinkPattern) {
-      ctx.fillStyle = pinkPattern;
-      const innerBounds = {
-        minX: Math.min(...inner.map((p) => p.x)),
-        maxX: Math.max(...inner.map((p) => p.x)),
-        minY: Math.min(...inner.map((p) => p.y)),
-        maxY: Math.max(...inner.map((p) => p.y)),
-      };
-      ctx.fillRect(innerBounds.minX, innerBounds.minY, innerBounds.maxX - innerBounds.minX, innerBounds.maxY - innerBounds.minY);
-    }
-    
-    ctx.restore();
+    fillRug(rugImg, r.x + 0.15, r.y + 0.15, r.x + r.w - 0.15, r.y + r.h - 0.15);
+    fillRug(rugPinkImg, r.x + 1.6, r.y + 1.6, r.x + r.w - 1.6, r.y + r.h - 1.6);
 
     // 테두리 장식선
     ctx.setLineDash([5, 4]);
