@@ -3,7 +3,7 @@
 import { Application, CanvasSource, Container, Graphics, Rectangle, Sprite, Text, Texture, type FederatedPointerEvent } from "pixi.js";
 import type { AvatarConfig } from "../shared/avatar";
 import { FURNITURE, TILE, planPath, seatAt, tileBlocked, walkable, type Furniture } from "../shared/map";
-import { MOVE_MAX_STEP_PX, MOVE_MIN_INTERVAL_MS, MOVE_SPEED, STATUS_LABEL, type Dir, type Emote, type Status, type TimerState, type UserState } from "../shared/protocol";
+import { MOVE_MAX_STEP_PX, MOVE_MIN_INTERVAL_MS, MOVE_SPEED, STATUS_LABEL, type Dir, type Emote, type HeldItem, type Status, type TimerState, type UserState } from "../shared/protocol";
 import { DIR_ROWS, FRAME_H, FRAME_W, WALK_CYCLE, buildAvatarSheet } from "../avatar/draw";
 import { FRAME_H_HQ, FRAME_W_HQ, buildAvatarSheetHq } from "../avatar/drawHq";
 import { FURNITURE_ART } from "../assets/manifest";
@@ -82,6 +82,10 @@ interface Avatar {
   shadow?: Sprite;
   /** 숨쉬기 위상(사람마다 달라서 동시에 숨 쉬지 않아요) */
   phase: number;
+  /** 손에 든 물건 */
+  held: HeldItem;
+  /** 손에 든 컵 스프라이트(아바타 스프라이트 자식) */
+  heldNode?: Container;
 }
 
 function phaseOf(id: string): number {
@@ -363,8 +367,8 @@ export class OfficeScene {
       this.lightLayer.addChild(sp);
       return sp;
     };
-    // 상은 샤프트+볼류메트릭을 둘 다 세게 써서 창문 빛이 중보다 더 잘 보이게 해요.
-    this.shaftsSprite = mk(lc.shafts, "add", high ? 1.05 : 0.9);
+    // 상 빛은 중보다 살짝만 세게 — 너무 불투명하면 가구가 가려져요.
+    this.shaftsSprite = mk(lc.shafts, "add", high ? 0.62 : 0.9);
     this.glowSprite = mk(lc.glow, "add", 1);
     // 모니터 빛: 중은 고정, 상은 깜빡여요
     const mtex = this.artTexture(monitorGlowCanvas());
@@ -562,11 +566,13 @@ export class OfficeScene {
       this.setStatus(u.id, u.status);
       this.applyTimer(existing, u.timer);
       this.redrawAvatar(existing, u.avatar);
+      this.setHeld(u.id, u.held ?? null);
       return;
     }
     const { sheet, frames } = this.makeFrames(u.avatar);
     const sprite = new Sprite(frames[0][0]);
     sprite.anchor.set(0.5, 1);
+    sprite.sortableChildren = true;
     sprite.scale.set(this.avatarScale());
     const sp = toScreen(u.x, u.y);
     sprite.x = sp.x;
@@ -614,16 +620,87 @@ export class OfficeScene {
       badgeText: "",
       emotes: [],
       phase: phaseOf(u.id),
+      held: null,
     };
     this.avatars.set(u.id, a);
     this.addShadow(a);
     this.applyTimer(a, u.timer);
+    this.setHeld(u.id, u.held ?? null);
     if (a.isMe) this.lastSent = { x: a.x, y: a.y, dir: a.dir, moving: false, at: 0 };
+  }
+
+  /** 손에 든 커피/맨손 표시 */
+  setHeld(id: string, item: HeldItem) {
+    const a = this.avatars.get(id);
+    if (!a) return;
+    a.held = item;
+    if (a.heldNode) {
+      a.heldNode.destroy({ children: true });
+      a.heldNode = undefined;
+    }
+    if (!item) return;
+    const cup = this.makeCupNode(item);
+    a.sprite.addChild(cup);
+    a.heldNode = cup;
+    this.layoutHeld(a);
+  }
+
+  private makeCupNode(item: NonNullable<HeldItem>): Container {
+    const root = new Container();
+    const iced = item === "iced";
+    const g = new Graphics();
+    // 컵 몸체
+    g.roundRect(-6, -18, 12, 16, 2).fill({ color: iced ? 0xe8f4ff : 0xf5f0e8 });
+    g.roundRect(-5, -16, 10, 12, 1.5).fill({ color: iced ? 0x7ec8ff : 0x4a2c1a });
+    if (iced) {
+      g.rect(-4, -14, 3, 3).fill({ color: 0xffffff, alpha: 0.7 });
+      g.rect(0, -11, 2.5, 2.5).fill({ color: 0xffffff, alpha: 0.55 });
+      g.rect(2, -15, 2, 2).fill({ color: 0xffffff, alpha: 0.5 });
+    } else {
+      // 김
+      g.circle(-2, -22, 2).fill({ color: 0xffffff, alpha: 0.35 });
+      g.circle(2, -25, 1.5).fill({ color: 0xffffff, alpha: 0.28 });
+    }
+    // 뚜껑/홀더
+    g.roundRect(-6.5, -19, 13, 3, 1).fill({ color: iced ? 0xffffff : 0x2a1f2e });
+    g.roundRect(-7, -6, 14, 4, 1).fill({ color: 0xd4a574 });
+    root.addChild(g);
+    return root;
+  }
+
+  private layoutHeld(a: Avatar) {
+    const n = a.heldNode;
+    if (!n) return;
+    // 앵커가 발(0.5,1)이라 로컬 y는 음수 = 위
+    const fh = this.avatarFrameH();
+    const handY = -fh * 0.42;
+    switch (a.dir) {
+      case "down":
+        n.x = 14;
+        n.y = handY;
+        n.zIndex = 2;
+        break;
+      case "up":
+        n.x = -12;
+        n.y = handY - 2;
+        n.zIndex = -1;
+        break;
+      case "left":
+        n.x = -16;
+        n.y = handY;
+        n.zIndex = 2;
+        break;
+      case "right":
+        n.x = 16;
+        n.y = handY;
+        n.zIndex = 2;
+        break;
+    }
   }
 
   private avatarScale() {
     // HQ 프레임이 커서 스케일을 줄여 화면 크기는 비슷하게, 살짝만 키워요
-    return this.quality === "high" ? CHAR_SCALE * (FRAME_H / FRAME_H_HQ) * 1.55 : CHAR_SCALE;
+    return this.quality === "high" ? CHAR_SCALE * (FRAME_H / FRAME_H_HQ) * 2.05 : CHAR_SCALE;
   }
 
   private avatarFrameH() {
@@ -982,6 +1059,7 @@ export class OfficeScene {
       a.sprite.zIndex = depthOf(a.x, a.y);
       a.overlay.x = Math.round(sp.x);
       a.overlay.y = Math.round(sp.y);
+      if (a.heldNode) this.layoutHeld(a);
 
       if (a.timer || a.timerSecs >= 0) this.refreshTimer(a, now);
 
@@ -1043,13 +1121,13 @@ export class OfficeScene {
       if (this.dust.length) for (const d of this.dust) d.sprite.alpha = 0;
       for (const p of this.plants) p.sprite.skew.x = 0;
       for (const m of this.monitorGlows) m.sprite.alpha = 0.3;
-      if (this.shaftsSprite) this.shaftsSprite.alpha = this.qcfg.detail >= 2 ? 1.05 : 0.9;
+      if (this.shaftsSprite) this.shaftsSprite.alpha = this.qcfg.detail >= 2 ? 0.62 : 0.9;
       if (this.glowSprite) this.glowSprite.alpha = 1;
       return;
     }
     if (this.shaftsSprite) {
-      const base = this.qcfg.detail >= 2 ? 1.0 : 0.85;
-      this.shaftsSprite.alpha = base + 0.12 * Math.sin(t * 0.5) + 0.04 * Math.sin(t * 1.9);
+      const base = this.qcfg.detail >= 2 ? 0.55 : 0.85;
+      this.shaftsSprite.alpha = base + 0.08 * Math.sin(t * 0.5) + 0.03 * Math.sin(t * 1.9);
     }
     if (this.glowSprite) this.glowSprite.alpha = 0.93 + 0.05 * Math.sin(t * 1.6) + 0.025 * Math.sin(t * 7.3);
     for (const m of this.monitorGlows) {

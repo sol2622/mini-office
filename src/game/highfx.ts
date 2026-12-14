@@ -204,8 +204,8 @@ export function volumetricRaysCanvas(): HTMLCanvasElement {
       const g0 = toScreen(geo.at(0, (s0 + s1) / 2).a * TILE, geo.at(0, (s0 + s1) / 2).b * TILE);
       const g1 = toScreen(geo.at(1, (s0 + s1) / 2).a * TILE, geo.at(1, (s0 + s1) / 2).b * TILE);
       const grad = ctx.createLinearGradient(g0.x, g0.y, g1.x, g1.y);
-      grad.addColorStop(0, "rgba(255, 250, 220, 0.55)");
-      grad.addColorStop(0.45, "rgba(255, 245, 210, 0.28)");
+      grad.addColorStop(0, "rgba(255, 250, 220, 0.22)");
+      grad.addColorStop(0.45, "rgba(255, 245, 210, 0.1)");
       grad.addColorStop(1, "rgba(255, 245, 200, 0)");
       ctx.beginPath();
       poly.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
@@ -218,7 +218,7 @@ export function volumetricRaysCanvas(): HTMLCanvasElement {
         toScreen(q.a * TILE, q.b * TILE),
       );
       const cg = ctx.createLinearGradient(g0.x, g0.y, g1.x, g1.y);
-      cg.addColorStop(0, "rgba(255, 255, 245, 0.42)");
+      cg.addColorStop(0, "rgba(255, 255, 245, 0.16)");
       cg.addColorStop(1, "rgba(255, 255, 245, 0)");
       ctx.beginPath();
       core.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
@@ -385,7 +385,7 @@ export function buildHighFx(state: HighFxState, lightLayer: Container, worldLaye
   state.volumetricTex = ownTex(volumetricRaysCanvas());
   state.volumetricSprite = new Sprite(state.volumetricTex);
   state.volumetricSprite.blendMode = "add";
-  state.volumetricSprite.alpha = 0.95;
+  state.volumetricSprite.alpha = 0.45;
   lightLayer.addChild(state.volumetricSprite);
   
   state.aoTex = ownTex(ambientOcclusionCanvas());
@@ -427,11 +427,11 @@ export function updateHighFx(state: HighFxState, dt: number, motionOk: boolean):
   }
   
   if (state.volumetricSprite && motionOk) {
-    state.volumetricSprite.alpha = 0.88 + 0.1 * Math.sin(t * 0.3) + 0.05 * Math.sin(t * 1.1);
+    state.volumetricSprite.alpha = 0.38 + 0.08 * Math.sin(t * 0.3) + 0.04 * Math.sin(t * 1.1);
   }
   
   if (state.bloomLayer && motionOk) {
-    state.bloomLayer.sprite.alpha = 0.35 + 0.08 * Math.sin(t * 0.5);
+    state.bloomLayer.sprite.alpha = 0.18 + 0.05 * Math.sin(t * 0.5);
   }
   
   if (state.reflectSprite && motionOk) {

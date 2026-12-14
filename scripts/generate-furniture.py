@@ -124,6 +124,7 @@ def desk():
     i.finish("desk-realistic.webp", 480, 360)
 
 def chair():
+    # 책상 남쪽(y+1)에 두는 의자: 등받이는 카메라쪽(+y), 앉는 면은 책상쪽(-y)
     i = Iso(1200, 95)
     i.shadow(0, 0.2, 1.6, 1.1)
     for ang in range(0, 360, 72):
@@ -132,14 +133,16 @@ def chair():
         i.line(i.p(0, 0, 0.2), i.p(x2, y2, 0.1), shade(METAL, 0.55), 8)
         i.ellipse(i.p(x2, y2, 0.05), 10, 6, METAL)
     i.box(-0.18, -0.18, 0.18, 0.18, 0.1, 1.65, METAL)
-    i.box(-1.1, -0.95, 1.1, 1.0, 1.65, 2.0, BLUE)
-    i.box(-0.9, -0.7, 0.9, 0.75, 2.0, 2.12, BLUE_L, edge=False)
-    i.box(-1.05, -1.05, 1.05, -0.55, 2.0, 3.95, BLUE)
-    i.box(-0.85, -0.98, 0.85, -0.62, 2.25, 3.7, BLUE_L, edge=False)
-    i.box(-0.6, -0.95, 0.6, -0.65, 2.7, 3.0, rgba(210, 220, 255), edge=False)
+    i.box(-1.1, -1.0, 1.1, 0.95, 1.65, 2.0, BLUE)
+    i.box(-0.9, -0.75, 0.9, 0.7, 2.0, 2.12, BLUE_L, edge=False)
+    # 등받이: +y(화면 앞/카메라) — 절차적 의자와 같은 방향
+    i.box(-1.05, 0.55, 1.05, 1.05, 2.0, 3.95, BLUE)
+    i.box(-0.85, 0.62, 0.85, 0.98, 2.25, 3.7, BLUE_L, edge=False)
+    i.box(-0.6, 0.65, 0.6, 0.95, 2.7, 3.0, rgba(210, 220, 255), edge=False)
     for x0, x1 in ((-1.22, -0.9), (0.9, 1.22)):
-        i.box(x0, -0.5, x1, 0.6, 2.0, 2.18, METAL_L)
-        i.box(x0, -0.78, x1, -0.5, 2.18, 2.7, METAL)
+        # 팔걸이 기둥은 등받이 쪽, 막대는 책상(-y) 쪽으로
+        i.box(x0, -0.6, x1, 0.5, 2.0, 2.18, METAL_L)
+        i.box(x0, 0.5, x1, 0.78, 2.18, 2.7, METAL)
     i.finish("chair-realistic.webp", 240, 320)
 
 def sofa(kind):

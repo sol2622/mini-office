@@ -340,8 +340,8 @@ export function drawWarmWindowLight(ctx: CanvasRenderingContext2D): void {
     const mid1 = toScreen((win.x + win.w / 2 + 2.2) * TILE, (v0 + 5.8) * TILE);
 
     const gradient = ctx.createLinearGradient(mid0.x, mid0.y, mid1.x, mid1.y);
-    gradient.addColorStop(0, "rgba(255, 248, 220, 0.32)");
-    gradient.addColorStop(0.55, "rgba(255, 245, 200, 0.16)");
+    gradient.addColorStop(0, "rgba(255, 248, 220, 0.14)");
+    gradient.addColorStop(0.55, "rgba(255, 245, 200, 0.06)");
     gradient.addColorStop(1, "rgba(255, 245, 200, 0)");
 
     ctx.fillStyle = gradient;

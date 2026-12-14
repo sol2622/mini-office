@@ -174,75 +174,76 @@ function drawGtaChar(ctx: Ctx, ox: number, oy: number, a: AvatarConfig, frame: n
   fillRound(ctx, 31, 34 + bounce, 10, 9, 4, skin);
   fillEllipse(ctx, 29, 40 + bounce, 14, 4, "rgba(60,25,30,0.22)");
 
-  // 머리 — 사실적 비율 + 과한 SSS/스펙큘러
-  const hy = 4 + bounce;
-  const hx = 16 + faceX;
-  const headG = ctx.createRadialGradient(hx + 14, hy + 12, 2, hx + 18, hy + 20, 24);
+  // 머리 — 사실적 비율 + 과한 SSS/스펙큘러 (실사 미니미)
+  const hy = 2 + bounce;
+  const hx = 15 + faceX;
+  const headG = ctx.createRadialGradient(hx + 16, hy + 14, 3, hx + 20, hy + 22, 28);
   headG.addColorStop(0, skinL);
-  headG.addColorStop(0.45, skin);
+  headG.addColorStop(0.4, skin);
+  headG.addColorStop(0.75, skinM);
   headG.addColorStop(1, skinD);
-  fillEllipse(ctx, hx, hy, 40, 42, headG);
+  fillEllipse(ctx, hx, hy, 42, 44, headG);
   // 광대·턱 조각감
-  fillEllipse(ctx, hx + 4, hy + 18, 12, 14, skinM);
-  fillEllipse(ctx, hx + 24, hy + 18, 12, 14, skinM);
-  fillEllipse(ctx, hx + 12, hy + 6, 16, 10, "rgba(255,255,255,0.2)");
+  fillEllipse(ctx, hx + 3, hy + 18, 14, 16, skinM);
+  fillEllipse(ctx, hx + 25, hy + 18, 14, 16, skinM);
+  fillEllipse(ctx, hx + 13, hy + 5, 18, 12, "rgba(255,255,255,0.28)");
+  // 이마 SSS
+  fillEllipse(ctx, hx + 10, hy + 8, 22, 10, "rgba(255,210,190,0.18)");
   // 볼 혈색
-  fillEllipse(ctx, hx + 4, hy + 22, 10, 6, "rgba(220,90,100,0.28)");
-  fillEllipse(ctx, hx + 26, hy + 22, 10, 6, "rgba(220,90,100,0.28)");
+  fillEllipse(ctx, hx + 3, hy + 24, 12, 7, "rgba(220,90,100,0.32)");
+  fillEllipse(ctx, hx + 27, hy + 24, 12, 7, "rgba(220,90,100,0.32)");
 
   if (!back) {
     const eye = (x: number) => {
       // 눈꺼풀 홈
-      fillEllipse(ctx, x, hy + 15, 11, 9, shade(skin, -0.12));
-      fillEllipse(ctx, x + 0.5, hy + 16, 10, 8, "#f5f2ec");
+      fillEllipse(ctx, x, hy + 16, 12, 10, shade(skin, -0.14));
+      fillEllipse(ctx, x + 0.5, hy + 17, 11, 8.5, "#f7f3ec");
       if (a.eyes === "smile") {
         ctx.strokeStyle = "#1a1518";
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.arc(x + 5.5, hy + 22, 3.5, Math.PI * 1.05, Math.PI * 1.95);
+        ctx.arc(x + 6, hy + 23, 3.8, Math.PI * 1.05, Math.PI * 1.95);
         ctx.stroke();
       } else if (a.eyes === "sleepy") {
         ctx.strokeStyle = "#1a1518";
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.moveTo(x + 1, hy + 20);
-        ctx.quadraticCurveTo(x + 5.5, hy + 17.5, x + 10, hy + 20);
+        ctx.moveTo(x + 1, hy + 21);
+        ctx.quadraticCurveTo(x + 6, hy + 18, x + 11, hy + 21);
         ctx.stroke();
       } else {
         const iris = a.eyes === "sparkle" ? "#3a6fc4" : "#2a3340";
-        fillEllipse(ctx, x + 2, hy + 17, 7, 7, iris);
-        // 홍채 링
-        ctx.strokeStyle = shade(iris, -0.3);
-        ctx.lineWidth = 1;
-        ellipse(ctx, x + 2.5, hy + 17.5, 6, 6);
+        fillEllipse(ctx, x + 2, hy + 18, 8, 7.5, iris);
+        ctx.strokeStyle = shade(iris, -0.35);
+        ctx.lineWidth = 1.1;
+        ellipse(ctx, x + 2.4, hy + 18.4, 7, 6.5);
         ctx.stroke();
-        fillEllipse(ctx, x + 3.5, hy + 18.5, 3.8, 3.8, "#0c0c10");
-        fillEllipse(ctx, x + 5.2, hy + 17.8, 2.4, 2.4, "#ffffff");
-        fillEllipse(ctx, x + 6.5, hy + 21, 1.2, 1.2, "rgba(255,255,255,0.7)");
+        fillEllipse(ctx, x + 3.6, hy + 19.5, 4.2, 4.2, "#0a0a10");
+        fillEllipse(ctx, x + 5.4, hy + 18.6, 2.6, 2.6, "#ffffff");
+        fillEllipse(ctx, x + 6.8, hy + 22, 1.3, 1.3, "rgba(255,255,255,0.75)");
       }
-      // 눈썹 (두껍게)
-      ctx.strokeStyle = shade(a.hairColor, -0.35);
-      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = shade(a.hairColor, -0.4);
+      ctx.lineWidth = 2.4;
       ctx.lineCap = "round";
       ctx.beginPath();
-      ctx.moveTo(x + 0.5, hy + 14);
-      ctx.quadraticCurveTo(x + 5.5, hy + 11.5, x + 10.5, hy + 14.5);
+      ctx.moveTo(x + 0.5, hy + 15);
+      ctx.quadraticCurveTo(x + 6, hy + 12, x + 11.5, hy + 15.5);
       ctx.stroke();
     };
     eye(20 + faceX);
-    eye(39 + faceX);
+    eye(40 + faceX);
 
     // 코 (입체)
-    fillEllipse(ctx, cx - 3 + faceX * 0.2, hy + 26, 6, 5, skinD);
-    fillEllipse(ctx, cx - 2 + faceX * 0.2, hy + 25, 4, 3, skinL);
+    fillEllipse(ctx, cx - 3.5 + faceX * 0.2, hy + 27, 7, 6, skinD);
+    fillEllipse(ctx, cx - 2.5 + faceX * 0.2, hy + 26, 5, 3.5, skinL);
     // 입술
-    fillEllipse(ctx, cx - 6 + faceX * 0.15, hy + 32, 12, 5, "#a04855");
-    fillEllipse(ctx, cx - 5 + faceX * 0.15, hy + 31.5, 10, 2.5, "rgba(255,160,170,0.4)");
-    ctx.strokeStyle = "rgba(80,20,30,0.35)";
-    ctx.lineWidth = 1;
+    fillEllipse(ctx, cx - 7 + faceX * 0.15, hy + 34, 14, 5.5, "#a04855");
+    fillEllipse(ctx, cx - 6 + faceX * 0.15, hy + 33.2, 12, 2.8, "rgba(255,160,170,0.45)");
+    ctx.strokeStyle = "rgba(80,20,30,0.4)";
+    ctx.lineWidth = 1.1;
     ctx.beginPath();
-    ctx.moveTo(cx - 4 + faceX * 0.15, hy + 34);
-    ctx.quadraticCurveTo(cx + faceX * 0.15, hy + 35.5, cx + 4 + faceX * 0.15, hy + 34);
+    ctx.moveTo(cx - 5 + faceX * 0.15, hy + 36);
+    ctx.quadraticCurveTo(cx + faceX * 0.15, hy + 37.5, cx + 5 + faceX * 0.15, hy + 36);
     ctx.stroke();
   } else if (a.hair !== "long" && a.hair !== "bob") {
     fillEllipse(ctx, 48, hy + 16, 8, 11, skinD);

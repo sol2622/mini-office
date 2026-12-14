@@ -9,6 +9,18 @@ export type Emote = "wave" | "heart" | "clap" | "coffee";
 export const EMOTES: readonly Emote[] = ["wave", "heart", "clap", "coffee"];
 export const EMOTE_LABEL: Record<Emote, string> = { wave: "손 흔들기", heart: "하트", clap: "박수", coffee: "커피" };
 
+/** 손에 든 물건(핫바). null = 맨손 */
+export type HeldItem = "americano" | "iced" | null;
+export const HELD_KINDS = ["americano", "iced"] as const;
+export type HeldKind = (typeof HELD_KINDS)[number];
+export const HELD_LABEL: Record<HeldKind, string> = {
+  americano: "아메리카노",
+  iced: "아이스 아메리카노",
+};
+export function isHeldKind(v: unknown): v is HeldKind {
+  return v === "americano" || v === "iced";
+}
+
 export type Dir = "down" | "up" | "left" | "right";
 export const DIRS: readonly Dir[] = ["down", "up", "left", "right"];
 
@@ -79,6 +91,8 @@ export interface UserState {
   status: Status;
   /** 뽀모도로 타이머가 돌고 있으면 */
   timer?: TimerState;
+  /** 손에 든 물건(없으면 맨손) */
+  held?: HeldItem;
 }
 
 export interface BoardPost {
@@ -106,6 +120,8 @@ export type ClientMsg =
   | { t: "chat"; text: string }
   | { t: "status"; status: Status }
   | { t: "emote"; emote: Emote }
+  /** 손에 든 물건 바꾸기(맨손이면 null) */
+  | { t: "hold"; item: HeldItem }
   /** 개인 뽀모도로: 시작할 때(단계가 바뀔 때)만 한 번 보내요. ms = 이 단계의 남은 시간. 끝났거나 멈추면 phase "off". */
   | { t: "timer"; phase: TimerPhase | "off"; ms?: number }
   /** 게시판 글쓰기. 작성자 이름·시각은 서버가 정해요. */
@@ -122,6 +138,7 @@ export type ServerMsg =
   | { t: "chat"; msg: ChatMessage }
   | { t: "status"; id: string; status: Status }
   | { t: "emote"; id: string; emote: Emote }
+  | { t: "hold"; id: string; item: HeldItem }
   | { t: "timer"; id: string; timer: TimerState | null }
   | { t: "board_post"; post: BoardPost }
   | { t: "left"; id: string }
