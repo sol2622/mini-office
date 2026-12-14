@@ -1,4 +1,4 @@
-// 그래픽 품질(하/중/상) 선택 메뉴. 고르면 바로 적용되고 이 브라우저에 저장돼요.
+// 그래픽 품질(하/중) 선택 메뉴. 고르면 바로 적용되고 이 브라우저에 저장돼요.
 import { useEffect, useRef, useState } from "react";
 import { QUALITIES, QUALITY_DESC, QUALITY_LABEL, type Quality } from "../game/quality";
 

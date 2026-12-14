@@ -1,8 +1,10 @@
-// 그래픽 품질(하/중/상) 설정과 기본값 판정.
-// 하 = 기존 그래픽 그대로(성능 기준선). 중·상은 그림자, 조명, 질감, 애니메이션을 더해요.
+// 그래픽 품질(하/중) 설정과 기본값 판정.
+// 하 = 기존 그래픽 그대로(성능 기준선). 중은 그림자, 조명, 질감을 더해요.
+// 상은 메뉴에서 빼 두었어요. 예전에 상으로 저장한 값은 중으로 읽어요.
 
 export type Quality = "low" | "mid" | "high";
-export const QUALITIES: Quality[] = ["low", "mid", "high"];
+/** 메뉴에 보이는 품질. 상은 선택지에 없어요. */
+export const QUALITIES: Quality[] = ["low", "mid"];
 export const QUALITY_LABEL: Record<Quality, string> = { low: "하", mid: "중", high: "상" };
 export const QUALITY_DESC: Record<Quality, string> = {
   low: "기본 그래픽 (가장 가벼움)",
@@ -58,12 +60,17 @@ export const QUALITY_CONFIG: Record<Quality, QualityConfig> = {
 const KEY = "mini-office:quality:v1";
 
 export function parseQuality(v: unknown): Quality | null {
-  return v === "low" || v === "mid" || v === "high" ? v : null;
+  // 상은 더 이상 고를 수 없어요. 저장돼 있던 상은 중으로 봐요.
+  if (v === "high") return "mid";
+  return v === "low" || v === "mid" ? v : null;
 }
 
 export function loadSavedQuality(): Quality | null {
   try {
-    return parseQuality(localStorage.getItem(KEY));
+    const raw = localStorage.getItem(KEY);
+    const q = parseQuality(raw);
+    if (raw === "high" && q) saveQuality(q);
+    return q;
   } catch {
     return null;
   }
@@ -95,7 +102,7 @@ export interface DeviceSignals {
 
 /**
  * 저장된 설정이 없을 때의 기본 품질. 항상 '중'을 기본값으로 써요.
- * '하'와 '상'은 사용자가 직접 선택할 때만 적용돼요.
+ * '하'는 사용자가 직접 선택할 때만 적용돼요.
  * 이유(reasons)는 화질 메뉴에 보여 줘요.
  */
 export function decideDefaultQuality(_s: DeviceSignals): { quality: Quality; reasons: string[] } {
