@@ -64,7 +64,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   const [text, setText] = useState("");
   const logRef = useRef<HTMLOListElement>(null);
   const rootRef = useRef<HTMLElement>(null);
-  // 그래픽 품질: 저장된 값이 있으면 그것, 없으면 기기를 보고 하/중 중에서 정해요(상은 직접 고를 때만).
+  // 그래픽 품질: 저장된 값이 있으면 그것(예전에 고른 상은 중), 없으면 중.
   const [q0] = useState(initialQuality);
   const [quality, setQuality] = useState<Quality>(q0.quality);
   const [qSource, setQSource] = useState<"saved" | "auto">(q0.source);

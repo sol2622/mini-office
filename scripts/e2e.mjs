@@ -723,11 +723,11 @@ if (FULL) {
   {
     const Q = await newPage("Q");
     await Q.setViewport({ width: 1280, height: 820, deviceScaleFactor: 3 });
-    await Q.evaluateOnNewDocument(() => { try { localStorage.setItem("mini-office:quality:v1", "high"); } catch {} }); // 해상도 상한은 '상'에서 2
+    await Q.evaluateOnNewDocument(() => { try { localStorage.setItem("mini-office:quality:v1", "high"); } catch {} }); // 예전에 저장한 상은 중으로 내려가요
     await quickEnter(Q, `res-${stampU}`, "고해상도");
     ok(await waitFor(() => me(Q), 15000), "고해상도(DPR 3) 화면 입장");
-    const res = await Q.evaluate(() => window.__office.scene.app.renderer.resolution);
-    ok(res === 2, `devicePixelRatio 3에서도 렌더 resolution은 2로 제한 (${res})`);
+    const res = await Q.evaluate(() => ({ r: window.__office.scene.app.renderer.resolution, q: window.__office.quality(), saved: localStorage.getItem("mini-office:quality:v1") }));
+    ok(res.q === "mid" && res.saved === "mid" && res.r === 1.5, `저장된 상은 중으로 바뀌고 DPR 3에서도 resolution은 1.5 (품질 ${res.q}, 저장 ${res.saved}, resolution ${res.r})`);
     await Q.browserContext().close();
   }
 
@@ -1478,7 +1478,7 @@ if (FULL) {
 }
 
 
-// ---------- 그래픽 품질 하/중/상 (PR 4) ----------
+// ---------- 그래픽 품질 하/중 (상은 메뉴에서 제외) ----------
 if (FULL) {
   console.log("--- 그래픽 품질 ---");
   const GSHOTS = SHOTS;
@@ -1556,6 +1556,7 @@ if (FULL) {
   ok((await qNow(D0)) === "mid" && (await D0.evaluate((k) => localStorage.getItem(k), QKEY)) === null, "저장된 설정이 없으면 항상 중(기본값), 판정만으로는 저장하지 않음");
   await D0.click('[data-testid="quality-btn"]');
   ok((await D0.$eval('[data-testid="quality-note"]', (e) => e.innerText)).includes("자동") && (await D0.$eval('[data-testid="quality-note"]', (e) => e.innerText)).includes("기본값"), "화질 메뉴에 기본값 이유가 보임");
+  ok((await D0.$('[data-testid="quality-low"]')) && (await D0.$('[data-testid="quality-mid"]')) && !(await D0.$('[data-testid="quality-high"]')), "화질 메뉴는 하·중만 있고 상은 없음");
   // 실제 페이지: 일반 PC처럼 보이게 만들면(코어 8개, 메모리 8GB, 일반 GPU 이름) 기본이 중
   const D1 = await newPage("D1");
   await D1.evaluateOnNewDocument(() => {
@@ -1590,46 +1591,46 @@ if (FULL) {
   const shot = {};
   const frame = {};
   const levelStats = {};
-  for (const q of ["low", "mid", "high"]) {
+  for (const q of ["low", "mid"]) {
     await pickQ(G, q);
     await sleep(1500);
     ok((await qNow(G)) === q && (await G.$eval('[data-testid="office-root"]', (e) => e.dataset.quality)) === q, `품질 '${q}'를 고르면 바로 적용됨`);
     ok((await G.evaluate(() => window.__marker === "same-page" && window.__office.scene === window.__scene0 && document.querySelector(".office-canvas") === window.__canvas0)), `'${q}' 전환은 새로고침·씬 재생성 없이 이뤄짐`);
     ok((await G.evaluate((k) => localStorage.getItem(k), QKEY)) === q, `'${q}'가 localStorage에 저장됨`);
     levelStats[q] = await stats(G);
-    await G.screenshot({ path: `${GSHOTS}/${{ low: 1, mid: 2, high: 3 }[q]}-graphics-${q}.png` });
+    await G.screenshot({ path: `${GSHOTS}/${{ low: 1, mid: 2 }[q]}-graphics-${q}.png` });
     const m = await G.$eval(".map", (e) => { const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height }; });
     shot[q] = (await G.screenshot({ clip: { x: m.x, y: m.y, width: m.w, height: m.h }, encoding: "base64" })).length;
     frame[q] = await frameStats(G, 2000);
   }
-  ok(new Set(Object.values(shot)).size === 3, "하·중·상 화면이 서로 다르게 그려짐(캔버스 캡처 크기 비교)");
+  ok(shot.low !== shot.mid, "하·중 화면이 서로 다르게 그려짐(캔버스 캡처 크기 비교)");
   ok(levelStats.low.lightChildren === 0 && levelStats.low.shadowChildren === 0, `하: 조명·그림자 레이어 없음 (조명 ${levelStats.low.lightChildren}, 그림자 ${levelStats.low.shadowChildren})`);
-  ok(levelStats.mid.lightChildren > 0 && levelStats.mid.shadowChildren >= 1 && levelStats.high.lightChildren > levelStats.mid.lightChildren, `중: 조명·그림자 있음, 상은 먼지 입자까지 더 많음 (조명 ${levelStats.mid.lightChildren} → ${levelStats.high.lightChildren})`);
-  ok(!levelStats.low.highFxActive && !levelStats.mid.highFxActive && levelStats.high.highFxActive, `상 품질에서만 고급 효과(highFx) 활성: 하 ${levelStats.low.highFxActive}, 중 ${levelStats.mid.highFxActive}, 상 ${levelStats.high.highFxActive}`);
+  ok(levelStats.mid.lightChildren > 0 && levelStats.mid.shadowChildren >= 1, `중: 조명·그림자 있음 (조명 ${levelStats.mid.lightChildren}, 그림자 ${levelStats.mid.shadowChildren})`);
+  ok(!levelStats.low.highFxActive && !levelStats.mid.highFxActive, `하·중에는 상 전용 효과(highFx)가 없음: 하 ${levelStats.low.highFxActive}, 중 ${levelStats.mid.highFxActive}`);
   // 확대 비교(같은 장면): 걷고 있는 캐릭터 주변을 3배 확대로
   await G.setViewport({ width: 1280, height: 820, deviceScaleFactor: 3 });
   await sleep(600);
   const zm = await G.$eval(".map", (e) => { const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height }; });
-  for (const q of ["low", "mid", "high"]) {
+  for (const q of ["low", "mid"]) {
     await pickQ(G, q);
     await sleep(1500);
-    await G.screenshot({ path: `${GSHOTS}/${{ low: 4, mid: 5, high: 6 }[q]}-graphics-zoom-${q}.png`, clip: { x: zm.x + zm.w * 0.28, y: zm.y + zm.h * 0.22, width: zm.w * 0.36, height: zm.h * 0.42 } });
+    await G.screenshot({ path: `${GSHOTS}/${{ low: 4, mid: 5 }[q]}-graphics-zoom-${q}.png`, clip: { x: zm.x + zm.w * 0.28, y: zm.y + zm.h * 0.22, width: zm.w * 0.36, height: zm.h * 0.42 } });
   }
   await G.setViewport({ width: 1280, height: 820 });
 
-  // 해상도 상한: 하 1, 중 1.5, 상 2(DPR 3에서도 2를 넘지 않음)
+  // 해상도 상한: 하 1, 중 1.5 (DPR 3에서도 중은 1.5를 넘지 않음)
   await G.setViewport({ width: 1280, height: 820, deviceScaleFactor: 3 });
   const resBy = {};
-  for (const q of ["low", "mid", "high"]) {
+  for (const q of ["low", "mid"]) {
     await pickQ(G, q);
     await sleep(500);
     resBy[q] = await G.evaluate(() => window.__office.scene.app.renderer.resolution);
   }
-  ok(resBy.low === 1 && resBy.mid === 1.5 && resBy.high === 2, `렌더 해상도 상한: 하 ${resBy.low} / 중 ${resBy.mid} / 상 ${resBy.high} (DPR 3 화면)`);
+  ok(resBy.low === 1 && resBy.mid === 1.5, `렌더 해상도 상한: 하 ${resBy.low} / 중 ${resBy.mid} (DPR 3 화면)`);
   await G.setViewport({ width: 1280, height: 820 });
   await sleep(400);
 
-  // 애니메이션: 하는 기존 그대로(정지), 중은 숨쉬기, 상은 환경 움직임까지
+  // 애니메이션: 하는 기존 그대로(정지), 중은 숨쉬기
   const anim = async (q) => {
     await pickQ(G, q);
     await sleep(800);
@@ -1653,11 +1654,9 @@ if (FULL) {
   };
   const aLow = await anim("low");
   const aMid = await anim("mid");
-  const aHigh = await anim("high");
   ok(aLow.breath === 0 && aLow.dust === 0 && !aLow.plantMoves && !aLow.monMoves, "하: 숨쉬기·환경 움직임 없음(기존 그대로)");
   ok(aMid.breath > 0.005 && aMid.dust === 0 && !aMid.plantMoves && !aMid.monMoves && aMid.monitors > 0, `중: 숨쉬기 있음(${aMid.breath.toFixed(3)}), 먼지·식물·모니터 깜빡임은 없음`);
-  ok(aHigh.breath > 0.005 && aHigh.dust > 0 && aHigh.plantMoves && aHigh.monMoves && aHigh.plants === 5, `상: 숨쉬기 + 먼지 입자·식물 흔들림(${aHigh.plants}그루)·모니터 깜빡임`);
-  // 걸을 때 흔들림(중·상)
+  // 걸을 때 흔들림(중)
   const walkWobble = async (q) => {
     await pickQ(G, q);
     await sleep(300);
@@ -1678,10 +1677,14 @@ if (FULL) {
   ok(wLow === 0 && wMid > 0.005, `걸을 때 흔들림: 하 ${wLow}, 중 ${wMid.toFixed(3)}`);
 
   // ③ 저장 복원: 새로고침해도 유지, 자동으로 되돌리기
-  await pickQ(G, "high");
+  await pickQ(G, "mid");
   await G.reload({ waitUntil: "load" });
   ok(await waitFor(() => me(G), 15000), "새로고침 후 재입장");
-  ok((await qNow(G)) === "high", "새로고침해도 저장된 품질 '상' 복원");
+  ok((await qNow(G)) === "mid", "새로고침해도 저장된 품질 '중' 복원");
+  await G.evaluate((k) => localStorage.setItem(k, "high"), QKEY);
+  await G.reload({ waitUntil: "load" });
+  ok(await waitFor(() => me(G), 15000), "저장된 상으로 다시 입장");
+  ok((await qNow(G)) === "mid" && (await G.evaluate((k) => localStorage.getItem(k), QKEY)) === "mid", "예전에 저장한 상은 중으로 바뀌어 복원");
   await G.click('[data-testid="quality-btn"]');
   ok((await G.$eval('[data-testid="quality-note"]', (e) => e.innerText)).includes("직접 고른"), "저장된 설정이면 '직접 고른 설정'으로 표시");
   await G.click('[data-testid="quality-auto"]');
@@ -1700,7 +1703,7 @@ if (FULL) {
   const base = {};
   const leak = [];
   for (let round = 0; round < 6; round++) {
-    for (const q of ["mid", "high", "low"]) {
+    for (const q of ["mid", "low"]) {
       await pickQ(G, q);
       await sleep(250);
       const st = await stats(G);
@@ -1709,13 +1712,13 @@ if (FULL) {
     }
   }
   const fin = await stats(G);
-  ok(leak.length > 0 && leak.every((l) => l.live === 0 && l.world === 0 && l.light === 0 && l.shadow === 0 && l.sheets === 0), `품질을 18번 바꿔도 아트 텍스처·스프라이트 수가 처음 한 바퀴와 같음 ${JSON.stringify(leak.find((l) => l.live || l.world || l.light || l.shadow || l.sheets) ?? "(변화 없음)")}`);
+  ok(leak.length > 0 && leak.every((l) => l.live === 0 && l.world === 0 && l.light === 0 && l.shadow === 0 && l.sheets === 0), `품질을 여러 번 바꿔도 아트 텍스처·스프라이트 수가 처음 한 바퀴와 같음 ${JSON.stringify(leak.find((l) => l.live || l.world || l.light || l.shadow || l.sheets) ?? "(변화 없음)")}`);
   ok(leak.every((l) => l.gpu <= 0) && fin.artTexturesMade - fin.artTexturesFreed === fin.artTexturesLive, `GPU 텍스처도 늘지 않음 (최대 증가 ${Math.max(...leak.map((l) => l.gpu))}), 만든 ${fin.artTexturesMade} - 해제 ${fin.artTexturesFreed} = 살아 있는 ${fin.artTexturesLive}`);
   // 품질을 바꾸는 동안 사람이 들어오고 나가도 그림자·텍스처가 새지 않음
   const O = await newPage("GO");
   await enterG(O, "손님", `${roomG}-g`);
   ok(await waitFor(async () => (await G.evaluate(() => window.__office.scene.avatars.size)) === 2, 6000), "다른 사람 입장(품질 전환 중에도 목록 유지)");
-  await pickQ(G, "high");
+  await pickQ(G, "mid");
   await sleep(600);
   const sh2 = await stats(G);
   await O.browserContext().close();
@@ -1734,12 +1737,12 @@ if (FULL) {
     for (let i = 0; i < 20; i++) { ys.push(av.sprite.scale.y); dust.push(sc.dust.reduce((a, d) => a + d.sprite.alpha, 0)); await new Promise((r) => setTimeout(r, 40)); }
     return { breath: Math.max(...ys) - Math.min(...ys), dust: Math.max(...dust), light: sc.textureStats().lightChildren };
   });
-  ok((await qNow(G)) === "high" && aRed.breath === 0 && aRed.dust === 0 && aRed.light > 0, `움직임 줄이기: 상이어도 움직임은 멈추고 조명은 유지 (숨쉬기 ${aRed.breath}, 먼지 ${aRed.dust}, 조명 ${aRed.light})`);
+  ok((await qNow(G)) === "mid" && aRed.breath === 0 && aRed.dust === 0 && aRed.light > 0, `움직임 줄이기: 중이어도 움직임은 멈추고 조명은 유지 (숨쉬기 ${aRed.breath}, 먼지 ${aRed.dust}, 조명 ${aRed.light})`);
   await G.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "no-preference" }]);
 
   // ⑥ 품질별 프레임 시간(이 환경은 소프트웨어 렌더링이라 절대값보다 상대 비교용)
-  for (const q of ["low", "mid", "high"]) console.log(`info 프레임 시간 ${q}: 평균 ${frame[q].avg.toFixed(1)}ms (p95 ${frame[q].p95.toFixed(1)}ms, ${frame[q].frames}프레임)`);
-  ok(["low", "mid", "high"].every((q) => frame[q].frames >= 5 && Number.isFinite(frame[q].avg)), "품질별 프레임 시간을 모두 측정함");
+  for (const q of ["low", "mid"]) console.log(`info 프레임 시간 ${q}: 평균 ${frame[q].avg.toFixed(1)}ms (p95 ${frame[q].p95.toFixed(1)}ms, ${frame[q].frames}프레임)`);
+  ok(["low", "mid"].every((q) => frame[q].frames >= 5 && Number.isFinite(frame[q].avg)), "품질별 프레임 시간을 모두 측정함");
 
   for (const pg of [D0, G]) await pg.browserContext().close();
 }

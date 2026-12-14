@@ -50,7 +50,7 @@ async function takeScreenshots() {
   await sleep(3000);
 
   // 품질별 스크린샷
-  const qualities = ["low", "mid", "high"];
+  const qualities = ["low", "mid"];
   for (const q of qualities) {
     console.log(`Taking screenshot for ${q} quality...`);
     
@@ -58,21 +58,7 @@ async function takeScreenshots() {
     await page.evaluate((quality) => {
       window.__office?.scene?.setQuality(quality);
     }, q);
-    
-    // 렌더링 완료 대기 (high는 텍스처 로딩 시간 필요)
-    if (q === "high") {
-      // 텍스처 로딩 상태 확인
-      const isLoading = await page.evaluate(() => {
-        const scene = window.__office?.scene;
-        if (!scene) return "no scene";
-        const quality = scene.getQuality();
-        return `scene at ${quality}`;
-      });
-      console.log(`High quality status: ${isLoading}`);
-      await sleep(5000); // 텍스처 로딩에 충분한 시간
-    } else {
-      await sleep(1500);
-    }
+    await sleep(1500);
     
     // 스크린샷
     await page.screenshot({
