@@ -5,12 +5,15 @@ import { FLOOR_THICK, ROOM, VIEW_H, VIEW_W, WALL_H, toScreen } from "./iso";
 import { SCONCES } from "./artfx";
 import {
   areTexturesLoaded,
+  areFurnitureLoaded,
+  getFurnitureImage,
   drawPhotorealFloor,
   drawPhotorealRug,
   drawPhotorealWalls,
   drawContactShadows,
   drawWarmWindowLight,
 } from "./photoreal";
+import type { FurnitureKey } from "../assets";
 
 /** 지금 그리고 있는 그림의 디테일 단계(0 기본 = '하', 1 = '중', 2 = '상'). drawBackground/drawFurniture가 정해요. */
 let curLevel = 0;
@@ -492,9 +495,93 @@ function isoArt(it: Furniture, top: number, back: (g: Painter) => void, front?: 
   return { canvas: b.c, front: f, anchorX: it.h * HALF_W, anchorY: top, depthBias };
 }
 
-/** 가구 하나를 그려요. 하·중·상 모두 같은 아이소 앵커·배치(절차적). 스프라이트는 배치가 어긋나서 쓰지 않아요. */
+/** 상 품질 실사 스프라이트 키 (하·중은 쓰지 않아요) */
+function furnitureToSpriteKey(it: Furniture): FurnitureKey | null {
+  switch (it.kind) {
+    case "desk":
+      return "desk";
+    case "chair":
+      return "chair";
+    case "sofa":
+      if (it.id === "sofa1") return "sofaLeft";
+      if (it.id === "sofa5") return "sofaRight";
+      return "sofaMid";
+    case "coffeeTable":
+      return "coffeeTable";
+    case "counter":
+      return "counter";
+    case "coffeeMachine":
+      return "coffeeMachine";
+    case "plant":
+      return "plant";
+    case "bookshelf":
+      return "bookshelf";
+    default:
+      return null;
+  }
+}
+
+/**
+ * 실사 스프라이트를 절차적 가구와 같은 footprint 캔버스·앵커에 맞춰 넣어요.
+ * (예전 하단중앙 앵커는 떠 보이고 소파가 갈라져서, isoArt와 동일한 뒤쪽 모서리 앵커를 써요.)
+ */
+function drawFurnitureFromSprite(it: Furniture, img: HTMLImageElement, top: number, depthBias = 0): FurnitureArt {
+  const w = (it.w + it.h) * HALF_W;
+  const h = (it.w + it.h) * HALF_H + top + 2;
+  const { c, ctx } = mk(w, h);
+
+  const aspect = img.height / Math.max(1, img.width);
+  let dw = w * 0.98;
+  let dh = dw * aspect;
+  if (dh > h - 2) {
+    dh = h - 2;
+    dw = dh / aspect;
+  }
+  const dx = (w - dw) / 2;
+  // 바닥 마름모 아랫변에 맞추도록 하단 정렬
+  const dy = h - dh - 1;
+  ctx.drawImage(img, dx, dy, dw, dh);
+
+  return { canvas: c, anchorX: it.h * HALF_W, anchorY: top, depthBias };
+}
+
+function spriteTopFor(it: Furniture): number {
+  switch (it.kind) {
+    case "desk":
+      return 64;
+    case "chair":
+    case "sofa":
+      return 44;
+    case "coffeeTable":
+      return 34;
+    case "counter":
+      return 46;
+    case "coffeeMachine":
+      return 96;
+    case "plant":
+      return 60;
+    case "bookshelf":
+      return 92;
+    default:
+      return 48;
+  }
+}
+
+/** 가구 하나. 상(level>=2)+스프라이트면 실사 이스터에그, 아니면 절차적(하·중과 동일 배치). */
 function drawFurniture(it: Furniture, level = 0): FurnitureArt | null {
   curLevel = level;
+
+  if (level >= 2 && areFurnitureLoaded()) {
+    const key = furnitureToSpriteKey(it);
+    if (key) {
+      const img = getFurnitureImage(key);
+      if (img) {
+        const bias = it.kind === "coffeeMachine" ? 2 : 0;
+        return drawFurnitureFromSprite(it, img, spriteTopFor(it), bias);
+      }
+    }
+  }
+
   const W = it.w;
   const D = it.h;
   switch (it.kind) {

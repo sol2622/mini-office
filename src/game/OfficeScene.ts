@@ -7,15 +7,19 @@ import { MOVE_MAX_STEP_PX, MOVE_MIN_INTERVAL_MS, MOVE_SPEED, STATUS_LABEL, type 
 import { DIR_ROWS, FRAME_H, FRAME_W, WALK_CYCLE, buildAvatarSheet } from "../avatar/draw";
 import { FRAME_H_HQ, FRAME_W_HQ, buildAvatarSheetHq } from "../avatar/drawHq";
 import { FURNITURE_ART } from "../assets/manifest";
-import { ART_RES, cachedFurnitureArt, drawBackground, trimFurnitureCache } from "./art";
+import { ART_RES, cachedFurnitureArt, drawBackground, invalidateFurnitureCache, trimFurnitureCache } from "./art";
 import { dotCanvas, drawLighting, monitorGlowCanvas, monitorSpots, shadowCanvas, shaftGeometry } from "./artfx";
 import { QUALITY_CONFIG, type Quality, type QualityConfig } from "./quality";
 import { buildHighFx, createHighFxState, teardownHighFx, updateHighFx, type HighFxState } from "./highfx";
 import { 
   preloadPhotorealTextures, 
-  unloadPhotorealTextures, 
+  unloadPhotorealTextures,
+  preloadFurnitureSprites,
+  unloadFurnitureSprites,
   areTexturesLoaded, 
   areTexturesLoading,
+  areFurnitureLoaded,
+  areFurnitureLoading,
 } from "./photoreal";
 import { VIEW_H, VIEW_W, depthOf, toFloor, toScreen } from "./iso";
 import { CLAP_FRAME_SEC, CLAP_SCALE, clapFrames, emoteCanvas } from "./emotes";
@@ -249,12 +253,23 @@ export class OfficeScene {
     this.bgSprite.texture = this.artTexture(drawBackground(this.qcfg.detail));
   }
 
+  /** 실사 가구 스프라이트 로드 후 footprint 앵커로 다시 배치해요. */
+  private rebuildFurnitureSprites() {
+    invalidateFurnitureCache();
+    for (const sp of this.furnitureSprites) sp.destroy();
+    this.furnitureSprites = [];
+    this.plants = [];
+    this.coffeeSprite = null;
+    this.furnitureTex.clear();
+    for (const it of FURNITURE) this.addFurniture(it);
+  }
+
   private buildArt() {
     const cfg = this.qcfg;
     const epoch = this.artEpoch;
     const quality = this.quality;
 
-    // 상 품질 텍스처 lazy load — 완료 후 현재 품질/세대가 같으면 배경만 교체
+    // 상 품질 텍스처·실사가구 lazy load
     if (cfg.detail >= 2 && !areTexturesLoaded() && !areTexturesLoading()) {
       preloadPhotorealTextures().then(() => {
         if (this.destroyed || this.artEpoch !== epoch || this.quality !== quality) return;
@@ -263,6 +278,16 @@ export class OfficeScene {
           return;
         }
         this.redrawBackground();
+      });
+    }
+    if (cfg.detail >= 2 && !areFurnitureLoaded() && !areFurnitureLoading()) {
+      preloadFurnitureSprites().then(() => {
+        if (this.destroyed || this.artEpoch !== epoch || this.quality !== quality) return;
+        if (this.qcfg.detail < 2) {
+          unloadFurnitureSprites();
+          return;
+        }
+        this.rebuildFurnitureSprites();
       });
     }
 
@@ -286,9 +311,10 @@ export class OfficeScene {
       teardownHighFx(this.highFx);
       this.highFx = null;
     }
-    // 품질이 낮아지면 포토리얼 텍스처 해제
-    if (this.qcfg.detail < 2 && areTexturesLoaded()) {
-      unloadPhotorealTextures();
+    // 품질이 낮아지면 포토리얼·실사 가구 해제
+    if (this.qcfg.detail < 2) {
+      if (areTexturesLoaded()) unloadPhotorealTextures();
+      if (areFurnitureLoaded()) unloadFurnitureSprites();
     }
     // 스프라이트를 먼저 떼고(텍스처 참조 끊기), 그다음 텍스처를 해제해요.
     if (this.bgSprite) this.bgSprite.texture = Texture.EMPTY;
@@ -337,8 +363,8 @@ export class OfficeScene {
       this.lightLayer.addChild(sp);
       return sp;
     };
-    // 상은 볼류메트릭이 빛줄기를 담당해서, 중용 샤프트는 약하게만 깔아요 (겹치면 중·상이 비슷해 보여요).
-    this.shaftsSprite = mk(lc.shafts, "add", high ? 0.35 : 0.9);
+    // 상은 샤프트+볼류메트릭을 둘 다 세게 써서 창문 빛이 중보다 더 잘 보이게 해요.
+    this.shaftsSprite = mk(lc.shafts, "add", high ? 1.05 : 0.9);
     this.glowSprite = mk(lc.glow, "add", 1);
     // 모니터 빛: 중은 고정, 상은 깜빡여요
     const mtex = this.artTexture(monitorGlowCanvas());
@@ -597,7 +623,7 @@ export class OfficeScene {
 
   private avatarScale() {
     // HQ 프레임이 커서 스케일을 줄여 화면 크기는 비슷하게, 살짝만 키워요
-    return this.quality === "high" ? CHAR_SCALE * (FRAME_H / FRAME_H_HQ) * 1.45 : CHAR_SCALE;
+    return this.quality === "high" ? CHAR_SCALE * (FRAME_H / FRAME_H_HQ) * 1.55 : CHAR_SCALE;
   }
 
   private avatarFrameH() {
@@ -1017,11 +1043,14 @@ export class OfficeScene {
       if (this.dust.length) for (const d of this.dust) d.sprite.alpha = 0;
       for (const p of this.plants) p.sprite.skew.x = 0;
       for (const m of this.monitorGlows) m.sprite.alpha = 0.3;
-      if (this.shaftsSprite) this.shaftsSprite.alpha = 0.9;
+      if (this.shaftsSprite) this.shaftsSprite.alpha = this.qcfg.detail >= 2 ? 1.05 : 0.9;
       if (this.glowSprite) this.glowSprite.alpha = 1;
       return;
     }
-    if (this.shaftsSprite) this.shaftsSprite.alpha = 0.85 + 0.1 * Math.sin(t * 0.5) + 0.03 * Math.sin(t * 1.9);
+    if (this.shaftsSprite) {
+      const base = this.qcfg.detail >= 2 ? 1.0 : 0.85;
+      this.shaftsSprite.alpha = base + 0.12 * Math.sin(t * 0.5) + 0.04 * Math.sin(t * 1.9);
+    }
     if (this.glowSprite) this.glowSprite.alpha = 0.93 + 0.05 * Math.sin(t * 1.6) + 0.025 * Math.sin(t * 7.3);
     for (const m of this.monitorGlows) {
       const flick = Math.sin(t * 23 + m.phase * 9) > 0.96 ? -0.2 : 0; // 가끔 깜빡
