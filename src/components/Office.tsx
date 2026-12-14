@@ -341,7 +341,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
     setOwnedCoffee((prev) => new Set(prev).add(kind));
     connRef.current?.send({ t: "emote", emote: "coffee" });
     applyHold(kind);
-    flash(`${kind === "iced" ? "🧊" : "☕"} ${HELD_LABEL[kind]} 내렸어요! 핫바에서 바꿔 들 수 있어요`);
+    flash(`${kind === "iced" ? "🥤" : "☕"} ${HELD_LABEL[kind]} 내렸어요! 핫바에서 바꿔 들 수 있어요`);
   };
 
   const ownedCoffeeRef = useRef(ownedCoffee);
