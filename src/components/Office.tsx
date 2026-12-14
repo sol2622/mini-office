@@ -474,7 +474,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
       <div className="office-body">
         <section className="map-wrap">
           <div className="map" ref={host} />
-          <p className="hint">이동 · 책상=집중(분당 1원) · 아래 포탈로 광장 · 광장 상점·푸드트럭 · 핫바 1~3</p>
+          <p className="hint">이동 · 책상=집중(분당 1원) · 아래 빛나는 바닥으로 광장 · 광장 상점·푸드트럭 · 핫바 1~3</p>
           {showTip && (
             <div className="a2hs" role="note" data-testid="a2hs-tip">
               <span>📲 주소창 없이 크게 보려면 공유 버튼 → <b>홈 화면에 추가</b>로 열어 보세요.</span>
