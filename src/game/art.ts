@@ -124,6 +124,15 @@ class Painter {
     c.lineWidth = 1;
     c.stroke();
   }
+  /** 테두리 없는 빛(포탈·글로우) */
+  glow(a: number, b: number, z: number, rx: number, ry: number, fill: string) {
+    const p = this.P(a, b, z);
+    const c = this.ctx;
+    c.beginPath();
+    c.ellipse(p.x, p.y, rx, ry, 0, 0, Math.PI * 2);
+    c.fillStyle = fill;
+    c.fill();
+  }
 }
 
 function mk(w: number, h: number) {
@@ -645,13 +654,137 @@ function spriteTopFor(it: Furniture): number {
   }
 }
 
+/** 상 품질 책상: 모니터를 줄이지 않고 와이드(가로로 긴) 화면으로 그려요. */
+function drawWideDesk(it: Furniture): FurnitureArt {
+  const W = it.w;
+  const D = it.h;
+  return isoArt(it, 72, (g) => {
+    g.box(0.1, 0.12, W - 0.1, 0.24, 6, 26, WOOD);
+    g.box(0.08, 0.12, 0.2, D - 0.1, 0, 26, WOOD_D);
+    g.box(W - 0.2, 0.12, W - 0.08, D - 0.1, 0, 26, WOOD_D);
+    g.box(0, 0, W, D, 26, 31, WOOD_L);
+    // 좌·우 와이드 모니터 (높이 유지, 가로만 넓게)
+    const slots = [0.04, W / 2 + 0.02];
+    const mw = W / 2 - 0.08;
+    for (const m of slots) {
+      g.box(m + mw * 0.38, 0.22, m + mw * 0.58, 0.34, 31, 36, "#2c3140");
+      g.box(m, 0.08, m + mw, 0.22, 36, 56, "#141820");
+      g.faceL(0.22, m + 0.04, m + mw - 0.04, 38, 54, "#5ec4ff", null);
+      g.faceL(0.22, m + 0.08, m + mw * 0.72, 50, 52, "#ffffff", null);
+      g.faceL(0.22, m + 0.08, m + mw * 0.55, 46.5, 48, "#ffd25e", null);
+      g.faceL(0.22, m + 0.08, m + mw * 0.82, 43, 44.5, "#b6f0c0", null);
+      g.faceL(0.22, m + mw * 0.15, m + mw * 0.22, 40, 52, "rgba(255,255,255,0.35)", null);
+      g.box(m + 0.06, 0.48, m + mw - 0.06, 0.68, 31, 33.2, "#f4f4f4");
+    }
+    g.box(W / 2 - 0.08, 0.72, W / 2 + 0.08, 0.86, 31, 38, "#ff8fb1");
+  });
+}
+
+/** 메이플식 세로 빛 포탈 */
+function drawMaplePortal(it: Furniture): FurnitureArt {
+  const W = it.w;
+  const D = it.h;
+  return isoArt(it, 110, (g) => {
+    const cx = W / 2;
+    const cy = D * 0.55;
+    g.top(0.02, 0.08, W - 0.02, D - 0.02, 0, "rgba(90, 40, 180, 0.35)", null);
+    g.top(0.18, 0.22, W - 0.18, D - 0.12, 1, "rgba(160, 90, 255, 0.4)", null);
+    g.glow(cx, cy, 52, 28, 10, "rgba(140, 70, 255, 0.22)");
+    g.glow(cx, cy, 52, 20, 8, "rgba(190, 140, 255, 0.35)");
+    // 세로 타원 링
+    for (let i = 0; i <= 10; i++) {
+      const t = i / 10;
+      const z = 12 + t * 78;
+      const bulge = Math.sin(t * Math.PI);
+      g.glow(cx, cy, z, 7 + bulge * 14, 5 + bulge * 4, t > 0.35 && t < 0.7 ? "rgba(255,255,255,0.85)" : "rgba(170, 110, 255, 0.75)");
+    }
+    g.glow(cx, cy, 50, 8, 18, "rgba(210, 170, 255, 0.55)");
+    g.glow(cx, cy, 52, 4, 12, "rgba(255, 252, 255, 0.95)");
+    // 반짝임
+    g.glow(cx - 0.42, cy, 78, 3.2, 3.2, "#ffffff");
+    g.glow(cx + 0.48, cy, 64, 2.6, 2.6, "#f0d8ff");
+    g.glow(cx + 0.1, cy, 92, 2.4, 2.4, "#ffffff");
+    g.glow(cx - 0.2, cy, 28, 2.2, 2.2, "#e8d0ff");
+  });
+}
+
+function truckWheels(g: Painter, W: number, D: number) {
+  for (const [a, b] of [
+    [0.35, D - 0.18],
+    [W - 0.45, D - 0.18],
+    [0.4, 0.22],
+    [W - 0.5, 0.22],
+  ] as const) {
+    g.blob(a, b, 6, 5, "#1a1c22");
+    g.blob(a, b, 7, 2.2, "#8a909c");
+  }
+}
+
+/** 아이스크림 트럭: 파스텔 + 콘 + 스쿱 */
+function drawIcecreamTruck(it: Furniture): FurnitureArt {
+  const W = it.w;
+  const D = it.h;
+  return isoArt(it, 110, (g) => {
+    truckWheels(g, W, D);
+    g.box(0.12, 0.18, W - 0.12, D - 0.12, 8, 18, "#f7c6dc");
+    g.box(0.08, 0.12, W - 0.08, D - 0.08, 18, 58, "#fff6fb");
+    // 민트 스트라이프
+    g.faceL(D - 0.08, 0.15, W - 0.15, 28, 34, "#7ee0c8", null);
+    g.faceL(D - 0.08, 0.15, W - 0.15, 40, 46, "#ffb7d5", null);
+    // 서빙 창
+    g.box(0.35, 0.28, W * 0.62, D - 0.22, 30, 50, "#1a2430");
+    g.faceL(D - 0.22, 0.42, W * 0.58, 33, 47, "#b9ecff", null);
+    g.box(0.4, D - 0.28, W * 0.7, D - 0.08, 22, 28, "#ffd0e4");
+    // 차양
+    g.box(0.2, D - 0.35, W * 0.75, D + 0.05, 56, 64, "#ff8fb8");
+    g.box(0.2, D - 0.35, W * 0.75, D + 0.05, 64, 68, "#fff");
+    // 지붕 아이스크림
+    const cx = W * 0.42;
+    g.box(cx - 0.12, 0.35, cx + 0.12, 0.7, 58, 78, "#e8c07a");
+    g.blob(cx, 0.5, 84, 9, "#ff8fb8");
+    g.blob(cx - 0.08, 0.48, 92, 8, "#fff7ea");
+    g.blob(cx + 0.06, 0.5, 100, 7, "#7ee0c8");
+    g.blob(cx, 0.48, 106, 3.5, "#ffffff");
+  });
+}
+
+/** 핫도그 트럭: 빨강·노랑 + 빵·소시지 */
+function drawHotdogTruck(it: Furniture): FurnitureArt {
+  const W = it.w;
+  const D = it.h;
+  return isoArt(it, 100, (g) => {
+    truckWheels(g, W, D);
+    g.box(0.1, 0.16, W - 0.1, D - 0.1, 8, 16, "#c43b3b");
+    g.box(0.08, 0.12, W - 0.08, D - 0.08, 16, 56, "#ffd25e");
+    g.faceL(D - 0.08, 0.12, W - 0.12, 22, 30, "#e94f4f", null);
+    g.faceL(D - 0.08, 0.12, W - 0.12, 44, 52, "#e94f4f", null);
+    // 그릴 창
+    g.box(0.4, 0.3, W * 0.7, D - 0.2, 28, 48, "#2a1a14");
+    g.faceL(D - 0.2, 0.48, W * 0.66, 32, 46, "#ffb080", null);
+    for (let i = 0; i < 3; i++) g.faceL(D - 0.2, 0.52 + i * 0.28, 0.7 + i * 0.28, 36, 38, "#3a2418", null);
+    // 차양
+    g.box(0.15, D - 0.4, W * 0.78, D + 0.02, 54, 62, "#e94f4f");
+    g.box(0.15, D - 0.4, W * 0.78, D + 0.02, 62, 66, "#ffd25e");
+    // 지붕 핫도그
+    const cx = W * 0.45;
+    g.blob(cx, 0.48, 74, 14, "#f3d7a2");
+    g.blob(cx, 0.5, 78, 11, "#e7c07a");
+    g.box(cx - 0.55, 0.42, cx + 0.55, 0.62, 78, 86, "#d4532c");
+    g.box(cx - 0.4, 0.46, cx + 0.35, 0.56, 86, 89, "#ffe14a");
+    g.blob(cx + 0.15, 0.5, 90, 3, "#6fbf4a");
+  });
+}
+
 /** 가구 하나. 상(level>=2)+스프라이트면 실사 이스터에그, 아니면 절차적(하·중과 동일 배치). */
 function drawFurniture(it: Furniture, level = 0): FurnitureArt | null {
   curLevel = level;
 
+  // 상 책상은 스프라이트로 줄이지 않고, 와이드 모니터를 직접 그려요
+  if (level >= 2 && it.kind === "desk") return drawWideDesk(it);
+
   if (level >= 2 && areFurnitureLoaded()) {
     const key = furnitureToSpriteKey(it);
-    if (key) {
+    if (key && it.kind !== "desk") {
       const img = getFurnitureImage(key);
       if (img) {
         const bias = it.kind === "coffeeMachine" ? 2 : 0;
@@ -838,15 +971,7 @@ function drawFurniture(it: Furniture, level = 0): FurnitureArt | null {
         }
       });
     case "portal":
-      return isoArt(it, 28, (g) => {
-        g.box(0.05, 0.1, W - 0.05, D - 0.05, 0, 4, "#3d2a6b");
-        g.top(0.12, 0.18, W - 0.12, D - 0.12, 4, "#7b5cff", null);
-        g.top(0.28, 0.3, W - 0.28, D - 0.25, 5, "#c4b5ff", null);
-        if (level >= 1) {
-          g.top(0.2, 0.22, W - 0.2, 0.32, 5.5, "rgba(255,255,255,0.45)", null);
-          g.box(W / 2 - 0.08, D / 2 - 0.08, W / 2 + 0.08, D / 2 + 0.08, 5, 18, "#a78bfa");
-        }
-      });
+      return drawMaplePortal(it);
     case "fountain":
       return isoArt(it, 72, (g) => {
         g.box(0.05, 0.05, W - 0.05, D - 0.05, 0, 10, "#9aa3b2");
@@ -874,27 +999,8 @@ function drawFurniture(it: Furniture, level = 0): FurnitureArt | null {
           if (level >= 1) g.faceL(D - 0.08, 0.2, W - 0.2, 22, 24, "rgba(255,255,255,0.2)", null);
         },
       );
-    case "foodTruck": {
-      const ice = it.food === "icecream";
-      const body = ice ? "#ffb4d0" : "#ffd25e";
-      const accent = ice ? "#7ec8ff" : "#e94f4f";
-      return isoArt(it, 88, (g) => {
-        g.box(0.05, 0.1, W - 0.05, D - 0.05, 0, 8, "#3b3f4e");
-        g.box(0.05, 0.1, W - 0.05, D - 0.05, 8, 52, body);
-        g.box(0.15, 0.18, W - 0.55, D - 0.15, 28, 46, "#1a1f2a");
-        g.faceL(D - 0.05, 0.2, W - 0.6, 30, 44, "#8fd6ff", null);
-        g.box(W - 0.55, 0.15, W - 0.1, D - 0.1, 8, 52, accent);
-        g.box(0.2, 0.2, 0.55, 0.55, 52, 70, accent); // 간판
-        if (ice) {
-          g.blob(0.38, 0.35, 72, 5, "#fff5f8");
-          g.blob(0.38, 0.35, 78, 3.5, "#ff9ec4");
-        } else {
-          g.box(0.25, 0.28, 0.5, 0.48, 70, 78, "#ff8a3d");
-          g.box(0.28, 0.3, 0.48, 0.46, 78, 82, "#fff5e8");
-        }
-        if (level >= 1) g.faceL(D - 0.05, 0.1, W - 0.1, 50, 52, "rgba(255,255,255,0.35)", null);
-      });
-    }
+    case "foodTruck":
+      return it.food === "hotdog" ? drawHotdogTruck(it) : drawIcecreamTruck(it);
     case "tree":
       return isoArt(it, 96, (g) => {
         g.box(0.38, 0.38, 0.62, 0.62, 0, 28, WOOD_D);
