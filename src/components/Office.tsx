@@ -2,16 +2,18 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { OfficeScene } from "../game/OfficeScene";
 import { DEFAULT_HEARTBEAT, OfficeConnection, type Heartbeat } from "../game/net";
 import { CHAT_MAX_LEN, HELD_LABEL, STATUS_MIN_INTERVAL_MS, isValidRoomName, EMOTES, EMOTE_LABEL, STATUSES, STATUS_LABEL, type BoardPost, BOARD_MAX_POSTS, type ChatMessage, type ClientMsg, type Emote, type HeldKind, type ServerMsg, type Status, type UserState } from "../shared/protocol";
+import { MAP_LABEL } from "../shared/map";
 import { AvatarPreview } from "./AvatarPreview";
 import { BoardPanel } from "./Board";
 import { CoffeePicker } from "./CoffeePicker";
 import { Hotbar, type HotbarSlot } from "./Hotbar";
 import { Joystick, isTouchDevice } from "./Joystick";
 import { QualityMenu } from "./QualityMenu";
+import { ShopPanel } from "./ShopPanel";
 import { clearSavedQuality, decideDefaultQuality, initialQuality, readDeviceSignals, saveQuality, type Quality } from "../game/quality";
 import { isStandalone, useFullscreen } from "./useFullscreen";
 import { PomodoroPanel, usePomodoro, type PomodoroApi } from "./Pomodoro";
-import type { GuestProfile } from "../storage";
+import { defaultProgress, loadAccount, saveProgress, SHOP_SHOES, type GuestProfile, type PlayerProgress } from "../storage";
 
 const EMOTE_ICON: Record<Emote, string> = { wave: "👋", heart: "❤️", clap: "👏", coffee: "☕" };
 
@@ -50,8 +52,13 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   const [conn, setConn] = useState<"connecting" | "open" | "closed">("connecting");
   const [toast, setToast] = useState<string | null>(null);
   const [coffeeOpen, setCoffeeOpen] = useState(false);
+  const [shopOpen, setShopOpen] = useState(false);
   const [hotbarSlot, setHotbarSlot] = useState<HotbarSlot>("hands");
   const [ownedCoffee, setOwnedCoffee] = useState<Set<HeldKind>>(() => new Set());
+  const [progress, setProgress] = useState<PlayerProgress>(() => loadAccount(profile.name)?.progress ?? defaultProgress());
+  const progressRef = useRef(progress);
+  progressRef.current = progress;
+  const workEarnAcc = useRef(0);
   const [fatal, setFatal] = useState<string | null>(null);
   const [nameTaken, setNameTaken] = useState(false);
   const [text, setText] = useState("");
@@ -104,14 +111,46 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   };
 
   useEffect(() => {
+    sceneRef.current?.setSpeedMult(progress.shoes ? 1 + SHOP_SHOES.speedBonus : 1);
+  }, [progress.shoes]);
+
+  // 업무 의자(집중)에 앉아 있으면 1분당 1원
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const meId = meRef.current;
+      const u = meId ? usersRef.current[meId] : null;
+      if (!u || u.status !== "focus") {
+        workEarnAcc.current = 0;
+        return;
+      }
+      workEarnAcc.current += 1;
+      if (workEarnAcc.current < 60) return;
+      workEarnAcc.current = 0;
+      setProgress((p) => {
+        const next = { ...p, coins: p.coins + 1 };
+        saveProgress(profile.name, next);
+        return next;
+      });
+      flash("💼 근무 수당 +1원");
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [profile.name]);
+
+  useEffect(() => {
     const scene = new OfficeScene({
       onMove: (x, y, dir, moving) => connRef.current?.send({ t: "move", x, y, dir, moving }),
       onSeat: (kind) => setMyStatus(kind === "focus" ? "focus" : "chat", true),
-      onInteract: () => {
-        setCoffeeOpen(true);
+      onInteract: (kind, detail) => {
+        if (kind === "coffee") setCoffeeOpen(true);
+        else if (kind === "shop") setShopOpen(true);
+        else if (kind === "food") flash(detail === "icecream" ? "🍦 아이스크림 트럭이에요!" : "🌭 핫도그 트럭이에요!");
+      },
+      onWarp: (mapId) => {
+        connRef.current?.send({ t: "warp", mapId });
       },
     }, qualityRef.current);
     sceneRef.current = scene;
+    scene.setSpeedMult(progressRef.current.shoes ? 1 + SHOP_SHOES.speedBonus : 1);
     const ready = scene.init(host.current!);
 
     const onMsg = (m: ServerMsg) => {
@@ -132,12 +171,13 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
           setChat(m.chat);
           setBoard(m.board ?? []);
           {
-            // 재접속 시 손에 든 커피·핫바 복원
+            // 재접속 시 손에 든 커피·핫바·맵 복원
             const mine = map[m.you];
             const owned = new Set<HeldKind>();
             if (mine?.held === "americano" || mine?.held === "iced") owned.add(mine.held);
             setOwnedCoffee(owned);
             setHotbarSlot(mine?.held === "americano" || mine?.held === "iced" ? mine.held : "hands");
+            if (mine?.mapId) scene.setMap(mine.mapId, mine.x, mine.y);
           }
           pomoRef.current?.resend(); // 재접속이면 서버가 모르는 내 타이머를 다시 알려요
           break;
@@ -175,6 +215,11 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
         case "hold":
           scene.setHeld(m.id, m.item);
           updateUsers((u) => (u[m.id] ? { ...u, [m.id]: { ...u[m.id], held: m.item } } : u));
+          break;
+        case "warped":
+          scene.applyWarp(m.id, m.mapId, m.x, m.y);
+          updateUsers((u) => (u[m.id] ? { ...u, [m.id]: { ...u[m.id], mapId: m.mapId, x: m.x, y: m.y, moving: false } } : u));
+          if (m.id === meRef.current) flash(`🗺️ ${MAP_LABEL[m.mapId]}(으)로 이동했어요`);
           break;
         case "left":
           scene.removeUser(m.id);
@@ -344,6 +389,23 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
     flash(`${kind === "iced" ? "🥤" : "☕"} ${HELD_LABEL[kind]} 내렸어요! 핫바에서 바꿔 들 수 있어요`);
   };
 
+  const buyShoes = () => {
+    if (progress.shoes) {
+      flash("이미 운동화를 갖고 있어요");
+      return;
+    }
+    if (progress.coins < SHOP_SHOES.price) {
+      flash(`돈이 부족해요 (필요 ${SHOP_SHOES.price}원)`);
+      return;
+    }
+    const next = { coins: progress.coins - SHOP_SHOES.price, shoes: true };
+    setProgress(next);
+    saveProgress(profile.name, next);
+    sceneRef.current?.setSpeedMult(1 + SHOP_SHOES.speedBonus);
+    setShopOpen(false);
+    flash(`👟 ${SHOP_SHOES.name} 구매! 이동 속도 +20%`);
+  };
+
   const ownedCoffeeRef = useRef(ownedCoffee);
   ownedCoffeeRef.current = ownedCoffee;
   useEffect(() => {
@@ -385,6 +447,9 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
         </div>
         <span className="room">#{room}</span>
         <span className={`conn ${conn}`}>{conn === "open" ? "연결됨" : conn === "connecting" ? "연결 중…" : "다시 연결 중…"}</span>
+        <span className="coins" data-testid="coins" title="업무 의자에서 1분당 1원">
+          💰 {progress.coins}원{progress.shoes ? " · 👟" : ""}
+        </span>
         <div className="spacer" />
         <div className="me-chip">
           <AvatarPreview avatar={profile.avatar} scale={1} walk={false} />
@@ -409,7 +474,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
       <div className="office-body">
         <section className="map-wrap">
           <div className="map" ref={host} />
-          <p className="hint">방향키 / WASD로 이동 · 바닥 클릭으로 걷기 · 책상=집중, 소파=수다 · 커피머신에서 아아/아메리카노 · 하단 핫바(1~3)로 들고 다니기</p>
+          <p className="hint">이동 · 책상=집중(분당 1원) · 아래 포탈로 광장 · 광장 상점·푸드트럭 · 핫바 1~3</p>
           {showTip && (
             <div className="a2hs" role="note" data-testid="a2hs-tip">
               <span>📲 주소창 없이 크게 보려면 공유 버튼 → <b>홈 화면에 추가</b>로 열어 보세요.</span>
@@ -431,6 +496,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
           )}
           <Hotbar selected={hotbarSlot} owned={ownedCoffee} onSelect={selectHotbar} />
           <CoffeePicker open={coffeeOpen} onPick={brewCoffee} onClose={() => setCoffeeOpen(false)} />
+          <ShopPanel open={shopOpen} coins={progress.coins} hasShoes={progress.shoes} onBuyShoes={buyShoes} onClose={() => setShopOpen(false)} />
           {toast && (
             <div className="toast" role="status">
               {toast}

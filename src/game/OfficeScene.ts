@@ -2,7 +2,8 @@
 // 위치·충돌·길찾기·서버 검증은 모두 바닥 좌표(타일 x 32px)로 하고, 그릴 때만 iso.ts로 화면에 투영해요.
 import { Application, CanvasSource, Container, Graphics, Rectangle, Sprite, Text, Texture, type FederatedPointerEvent } from "pixi.js";
 import type { AvatarConfig } from "../shared/avatar";
-import { FURNITURE, TILE, planPath, seatAt, tileBlocked, walkable, type Furniture } from "../shared/map";
+import { TILE, getMap, planPath, portalAt, seatAt, tileBlocked, walkable, type Furniture, type MapId } from "../shared/map";
+// portalAt: stepMe에서 포탈 자동 워프에 써요
 import { MOVE_MAX_STEP_PX, MOVE_MIN_INTERVAL_MS, MOVE_SPEED, STATUS_LABEL, type Dir, type Emote, type HeldItem, type Status, type TimerState, type UserState } from "../shared/protocol";
 import { DIR_ROWS, FRAME_H, FRAME_W, WALK_CYCLE, buildAvatarSheet } from "../avatar/draw";
 import { FRAME_H_HQ, FRAME_W_HQ, buildAvatarSheetHq } from "../avatar/drawHq";
@@ -86,6 +87,8 @@ interface Avatar {
   held: HeldItem;
   /** 손에 든 컵 스프라이트(아바타 스프라이트 자식) */
   heldNode?: Container;
+  /** 지금 있는 맵 */
+  mapId: MapId;
 }
 
 function phaseOf(id: string): number {
@@ -105,7 +108,8 @@ const BUBBLE_TAIL = 7;
 export interface SceneCallbacks {
   onMove(x: number, y: number, dir: Dir, moving: boolean): void;
   onSeat(kind: "focus" | "chat"): void;
-  onInteract(kind: "coffee"): void;
+  onInteract(kind: "coffee" | "food" | "shop", detail?: "icecream" | "hotdog"): void;
+  onWarp(mapId: MapId): void;
 }
 
 export class OfficeScene {
@@ -124,8 +128,15 @@ export class OfficeScene {
   private lastSeatKey = "";
   private steam: { node: Graphics; t: number }[] = [];
   private destroyed = false;
-  private coffee = FURNITURE.find((f) => f.interactive === "coffee")!;
+  private mapId: MapId = "office";
+  private coffee: Furniture | null = null;
   private coffeeSprite: Sprite | null = null;
+  private portalSprites: { sprite: Sprite; to: MapId }[] = [];
+  private foodSprites: { sprite: Sprite; food: "icecream" | "hotdog"; it: Furniture }[] = [];
+  private shopSprites: { sprite: Sprite; it: Furniture }[] = [];
+  private lastPortalKey = "";
+  /** 이동 속도 배율(신발 등). 기본 1 */
+  private speedMult = 1;
   private cb: SceneCallbacks;
   /** 씬이 주인인 공유 텍스처(이모트). 씬이 destroy될 때 한 번에 정리해요. */
   private shared: Texture[] = [];
@@ -254,7 +265,15 @@ export class OfficeScene {
   private redrawBackground() {
     if (!this.bgSprite) return;
     // 기존 텍스처는 artTex에 남겨 두고 품질 전환 teardown에서 한꺼번에 해제해요.
-    this.bgSprite.texture = this.artTexture(drawBackground(this.qcfg.detail));
+    this.bgSprite.texture = this.artTexture(drawBackground(this.qcfg.detail, this.mapId));
+  }
+
+  private mapFurniture(): Furniture[] {
+    return getMap(this.mapId).furniture;
+  }
+
+  private refreshInteractables() {
+    this.coffee = this.mapFurniture().find((f) => f.interactive === "coffee") ?? null;
   }
 
   /** 실사 가구 스프라이트 로드 후 footprint 앵커로 다시 배치해요. */
@@ -264,8 +283,57 @@ export class OfficeScene {
     this.furnitureSprites = [];
     this.plants = [];
     this.coffeeSprite = null;
+    this.portalSprites = [];
+    this.foodSprites = [];
+    this.shopSprites = [];
     this.furnitureTex.clear();
-    for (const it of FURNITURE) this.addFurniture(it);
+    this.refreshInteractables();
+    for (const it of this.mapFurniture()) this.addFurniture(it);
+  }
+
+  setSpeedMult(mult: number) {
+    this.speedMult = Math.max(0.5, Math.min(2, mult));
+  }
+
+  /** 맵 전환: 아트 다시 그리고 위치 맞춤 */
+  setMap(mapId: MapId, x?: number, y?: number) {
+    if (this.mapId === mapId && x === undefined) {
+      this.syncAvatarVisibility();
+      return;
+    }
+    this.mapId = mapId;
+    this.path = [];
+    this.lastPortalKey = "";
+    this.lastSeatKey = "";
+    this.artEpoch++;
+    this.teardownArt();
+    this.refreshInteractables();
+    this.buildArt();
+    const me = this.me();
+    if (me) {
+      me.mapId = mapId;
+      if (x !== undefined && y !== undefined) {
+        me.x = x;
+        me.y = y;
+        me.tx = x;
+        me.ty = y;
+        me.moving = false;
+      }
+    }
+    this.syncAvatarVisibility();
+  }
+
+  getMapId(): MapId {
+    return this.mapId;
+  }
+
+  private syncAvatarVisibility() {
+    for (const a of this.avatars.values()) {
+      const same = a.mapId === this.mapId;
+      a.sprite.visible = same;
+      a.overlay.visible = same;
+      if (a.shadow) a.shadow.visible = same;
+    }
   }
 
   private buildArt() {
@@ -295,17 +363,24 @@ export class OfficeScene {
       });
     }
 
-    if (this.bgSprite) this.bgSprite.texture = this.artTexture(drawBackground(cfg.detail));
+    if (this.bgSprite) this.bgSprite.texture = this.artTexture(drawBackground(cfg.detail, this.mapId));
     trimFurnitureCache(cfg.detail);
-    for (const it of FURNITURE) this.addFurniture(it);
+    this.refreshInteractables();
+    this.portalSprites = [];
+    this.foodSprites = [];
+    this.shopSprites = [];
+    for (const it of this.mapFurniture()) this.addFurniture(it);
     if (cfg.shadows) {
       this.shadowTex = this.artTexture(shadowCanvas());
       for (const a of this.avatars.values()) this.addShadow(a);
     }
-    if (cfg.lighting) this.buildLighting();
-    if (cfg.postFx || cfg.floorReflect || cfg.volumetric || cfg.ambientOcclusion || cfg.dynamicLight) {
-      this.highFx = createHighFxState();
-      buildHighFx(this.highFx, this.lightLayer, this.world);
+    // 오피스 전용 창문 빛·고급 FX (광장은 공원 분위기만)
+    if (this.mapId === "office") {
+      if (cfg.lighting) this.buildLighting();
+      if (cfg.postFx || cfg.floorReflect || cfg.volumetric || cfg.ambientOcclusion || cfg.dynamicLight) {
+        this.highFx = createHighFxState();
+        buildHighFx(this.highFx, this.lightLayer, this.world);
+      }
     }
   }
 
@@ -325,6 +400,9 @@ export class OfficeScene {
     for (const sp of this.furnitureSprites) sp.destroy();
     this.furnitureSprites = [];
     this.coffeeSprite = null;
+    this.portalSprites = [];
+    this.foodSprites = [];
+    this.shopSprites = [];
     this.plants = [];
     this.furnitureTex.clear();
     for (const a of this.avatars.values()) {
@@ -535,6 +613,9 @@ export class OfficeScene {
       sp.eventMode = "static";
       sp.cursor = "pointer";
       if (it.interactive === "coffee") this.coffeeSprite = sp;
+      if (it.interactive === "portal" && it.portalTo) this.portalSprites.push({ sprite: sp, to: it.portalTo });
+      if (it.interactive === "food" && it.food) this.foodSprites.push({ sprite: sp, food: it.food, it });
+      if (it.interactive === "shop") this.shopSprites.push({ sprite: sp, it });
     }
   }
 
@@ -562,11 +643,13 @@ export class OfficeScene {
   upsertUser(u: UserState) {
     const existing = this.avatars.get(u.id);
     if (existing) {
+      existing.mapId = u.mapId ?? "office";
       this.setRemoteTarget(u.id, u.x, u.y, u.dir, u.moving);
       this.setStatus(u.id, u.status);
       this.applyTimer(existing, u.timer);
       this.redrawAvatar(existing, u.avatar);
       this.setHeld(u.id, u.held ?? null);
+      this.syncAvatarVisibility();
       return;
     }
     const { sheet, frames } = this.makeFrames(u.avatar);
@@ -621,12 +704,31 @@ export class OfficeScene {
       emotes: [],
       phase: phaseOf(u.id),
       held: null,
+      mapId: u.mapId ?? "office",
     };
     this.avatars.set(u.id, a);
     this.addShadow(a);
     this.applyTimer(a, u.timer);
     this.setHeld(u.id, u.held ?? null);
-    if (a.isMe) this.lastSent = { x: a.x, y: a.y, dir: a.dir, moving: false, at: 0 };
+    this.syncAvatarVisibility();
+    if (a.isMe) {
+      this.mapId = a.mapId;
+      this.lastSent = { x: a.x, y: a.y, dir: a.dir, moving: false, at: 0 };
+    }
+  }
+
+  /** 서버 warped: 같은 맵이면 위치만, 내 워프면 맵 전환 */
+  applyWarp(id: string, mapId: MapId, x: number, y: number) {
+    const a = this.avatars.get(id);
+    if (!a) return;
+    a.mapId = mapId;
+    a.x = x;
+    a.y = y;
+    a.tx = x;
+    a.ty = y;
+    a.moving = false;
+    if (a.isMe) this.setMap(mapId, x, y);
+    else this.syncAvatarVisibility();
   }
 
   /** 손에 든 커피/맨손 표시 */
@@ -710,8 +812,8 @@ export class OfficeScene {
   }
 
   private avatarScale() {
-    // HQ 프레임이 커서 스케일을 줄여 화면 크기는 비슷하게, 살짝만 키워요
-    return this.quality === "high" ? CHAR_SCALE * (FRAME_H / FRAME_H_HQ) * 2.05 : CHAR_SCALE;
+    // HQ 프레임이 커서 스케일만 줄여, 화면上 비율은 중(CHAR_SCALE)과 같게 맞춰요
+    return this.quality === "high" ? CHAR_SCALE * (FRAME_H / FRAME_H_HQ) : CHAR_SCALE;
   }
 
   private avatarFrameH() {
@@ -929,6 +1031,7 @@ export class OfficeScene {
   }
 
   private puffSteam() {
+    if (!this.coffee) return;
     const top = toScreen((this.coffee.x + 0.5) * TILE, (this.coffee.y + 0.45) * TILE, 90);
     const cx = top.x;
     const cy = top.y;
@@ -950,7 +1053,7 @@ export class OfficeScene {
   walkToTile(tx: number, ty: number): boolean {
     const me = this.me();
     if (!me) return false;
-    const p = planPath(me.x, me.y, tx, ty);
+    const p = planPath(me.x, me.y, tx, ty, this.mapId);
     if (!p) return false;
     this.path = p;
     return true;
@@ -994,6 +1097,10 @@ export class OfficeScene {
     return this.meId ? this.avatars.get(this.meId) : undefined;
   }
 
+  private hitSprite(sp: Sprite, pos: { x: number; y: number }) {
+    return pos.x >= sp.x && pos.x < sp.x + sp.width && pos.y >= sp.y && pos.y < sp.y + sp.height;
+  }
+
   private onPointer(e: FederatedPointerEvent) {
     const me = this.me();
     if (!me) return;
@@ -1001,7 +1108,7 @@ export class OfficeScene {
     const c = this.coffee;
     // 커피머신 클릭(카운터 위에 올라간 머신 그림 영역)
     const cs = this.coffeeSprite;
-    if (cs && pos.x >= cs.x && pos.x < cs.x + cs.width && pos.y >= cs.y && pos.y < cs.y + cs.height) {
+    if (c && cs && this.hitSprite(cs, pos)) {
       const near = Math.hypot(me.x - (c.x * TILE + TILE / 2), me.y - (c.y * TILE + TILE / 2)) < TILE * 2.6;
       if (near) {
         me.dir = "up";
@@ -1009,11 +1116,38 @@ export class OfficeScene {
       } else this.walkToTile(c.x, c.y + 1);
       return;
     }
+    for (const p of this.portalSprites) {
+      if (!this.hitSprite(p.sprite, pos)) continue;
+      const portal = this.mapFurniture().find((f) => f.interactive === "portal" && f.portalTo === p.to);
+      if (portal) {
+        const cx = (portal.x + portal.w / 2) * TILE;
+        const cy = (portal.y + portal.h / 2) * TILE;
+        if (Math.hypot(me.x - cx, me.y - cy) < TILE * 2.8) this.cb.onWarp(p.to);
+        else this.walkToTile(portal.x, Math.max(0, portal.y - 1));
+      }
+      return;
+    }
+    for (const f of this.foodSprites) {
+      if (!this.hitSprite(f.sprite, pos)) continue;
+      const cx = (f.it.x + f.it.w / 2) * TILE;
+      const cy = (f.it.y + f.it.h / 2) * TILE;
+      if (Math.hypot(me.x - cx, me.y - cy) < TILE * 3) this.cb.onInteract("food", f.food);
+      else this.walkToTile(f.it.x, f.it.y + f.it.h);
+      return;
+    }
+    for (const s of this.shopSprites) {
+      if (!this.hitSprite(s.sprite, pos)) continue;
+      const cx = (s.it.x + s.it.w / 2) * TILE;
+      const cy = (s.it.y + s.it.h / 2) * TILE;
+      if (Math.hypot(me.x - cx, me.y - cy) < TILE * 3.2) this.cb.onInteract("shop");
+      else this.walkToTile(s.it.x, s.it.y + s.it.h);
+      return;
+    }
     // 화면 → 바닥 좌표로 되돌려서 클릭한 마름모 타일을 찾아요
     const fl = toFloor(pos.x, pos.y);
     const tx = Math.floor(fl.x / TILE);
     const ty = Math.floor(fl.y / TILE);
-    if (tileBlocked(tx, ty)) return;
+    if (tileBlocked(tx, ty, this.mapId)) return;
     this.walkToTile(tx, ty);
   }
 
@@ -1042,7 +1176,7 @@ export class OfficeScene {
       const frame = walking ? WALK_CYCLE[Math.floor(a.animT * 8) % WALK_CYCLE.length] : 0;
       const row = DIR_ROWS.indexOf(a.dir);
       a.sprite.texture = a.frames[row][frame];
-      const sitting = !walking && !!seatAt(a.x, a.y);
+      const sitting = !walking && !!seatAt(a.x, a.y, a.mapId);
       const sp = toScreen(a.x, a.y, sitting ? SIT_LIFT : 0);
       // 중·상: 서 있을 때 숨쉬기, 걸을 때 위아래 통통 + 좌우 기울기
       let bob = 0;
@@ -1192,7 +1326,7 @@ export class OfficeScene {
       const dx = gx - me.x;
       const dy = gy - me.y;
       const d = Math.hypot(dx, dy);
-      if (d < SPEED * dt + 0.5) {
+      if (d < SPEED * this.speedMult * dt + 0.5) {
         me.x = gx;
         me.y = gy;
         this.path.shift();
@@ -1205,8 +1339,9 @@ export class OfficeScene {
     const moving = vx !== 0 || vy !== 0;
     if (moving) {
       const len = Math.hypot(vx, vy);
-      const sx = (vx / len) * SPEED * dt;
-      const sy = (vy / len) * SPEED * dt;
+      const step = SPEED * this.speedMult * dt;
+      const sx = (vx / len) * step;
+      const sy = (vy / len) * step;
       // 프레임이 밀려 한 걸음이 커져도 서버가 받아 주는 한 메시지 이동 거리(MOVE_MAX_STEP_PX)를 넘지 않게,
       // 이번 걸음이 마지막 전송 위치에서 그 한도에 닿으면 먼저 지금 위치를 보내요.
       // 보낼 수 있는 간격이 안 됐으면 이번 프레임은 쉬어요(서버가 거절하고 되돌리는 것보다 낫죠).
@@ -1219,21 +1354,35 @@ export class OfficeScene {
         }
       }
       // 클라이언트 예측 이동 + 축별 충돌
-      if (walkable(me.x + sx, me.y)) me.x += sx;
-      if (walkable(me.x, me.y + sy)) me.y += sy;
+      if (walkable(me.x + sx, me.y, 0, this.mapId)) me.x += sx;
+      if (walkable(me.x, me.y + sy, 0, this.mapId)) me.y += sy;
       me.dir = isoDir(vx, vy, me.dir);
     }
     me.moving = moving;
 
     // 자리 앉기 → 상태 자동 변경 (멈췄을 때 의자/소파 타일 위면 앉은 걸로 봐요)
     if (!moving) {
-      const seat = seatAt(me.x, me.y);
+      const seat = seatAt(me.x, me.y, this.mapId);
       const seatKey = seat ? `${Math.floor(me.x / TILE)},${Math.floor(me.y / TILE)}` : "";
       if (seat && seatKey !== this.lastSeatKey) {
         me.dir = "up";
         this.cb.onSeat(seat);
       }
       this.lastSeatKey = seatKey;
+
+      // 포탈 위에 서 있으면 자동 워프
+      const tx = Math.floor(me.x / TILE);
+      const ty = Math.floor(me.y / TILE);
+      const portal = portalAt(tx, ty, this.mapId);
+      const portalKey = portal ? `${portal.id}` : "";
+      if (portal?.portalTo && portalKey !== this.lastPortalKey) {
+        this.lastPortalKey = portalKey;
+        this.cb.onWarp(portal.portalTo);
+      } else if (!portal) {
+        this.lastPortalKey = "";
+      }
+    } else {
+      this.lastPortalKey = "";
     }
 
     // 위치 전송(초당 최대 10회, 멈췄을 때도 한 번)

@@ -12,7 +12,7 @@ import {
 } from "./limits";
 import { parseAvatar, validateName, type AvatarConfig } from "../src/shared/avatar";
 import { nameKey } from "../src/shared/text";
-import { SPAWN_POINTS, WORLD_H, WORLD_W, segmentWalkable, walkable } from "../src/shared/map";
+import { getMap, isMapId, SPAWN_POINTS, WORLD_H, WORLD_W, segmentWalkable, walkable, type MapId } from "../src/shared/map";
 import {
   BOARD_MAX_POSTS,
   BOARD_RATE,
@@ -57,6 +57,7 @@ interface Attachment {
   chatTimes: number[];
   lastEmoteAt: number;
   lastHoldAt?: number;
+  lastWarpAt?: number;
   lastStatusAt: number;
   /** 뽀모도로: 이 연결 사람의 타이머 종료 시각(서버 시계, ms). 다른 사람에게는 남은 시간만 보여 줘요. */
   timer?: { phase: TimerPhase; endsAt: number };
@@ -350,6 +351,7 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
         dir: "down",
         moving: false,
         status: "chat",
+        mapId: "office",
       };
       a.joined = true;
       a.user = user;
@@ -379,14 +381,15 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
         const ny = Math.round(Math.min(Math.max(y, 0), WORLD_H));
         // 과속·순간이동 방지: 걸을 수 있는 거리는 시간에 비례해 차오르는 예산(상한 MOVE_BUDGET_CAP_PX)만큼만 쓸 수 있어요.
         // 벽·가구 통과 방지: 지난 위치 → 새 위치 선분을 발 상자가 쓸고 지나가도 막힌 타일이 없어야 해요.
+        const mapId: MapId = user.mapId && isMapId(user.mapId) ? user.mapId : "office";
         const dist = Math.hypot(nx - user.x, ny - user.y);
         const budget = Math.min(MOVE_BUDGET_CAP_PX, (a.moveBudget ?? MOVE_BUDGET_CAP_PX) + Math.max(0, now - (a.lastMoveAt || now)) * MOVE_BUDGET_REFILL_PX_PER_MS);
         // 한 메시지당 절대 상한(MOVE_MAX_STEP_PX) + 거리 예산 + 구간 전체 충돌 검사(발 상자 크기, 모서리 끼임 방지)
         if (
           dist > MOVE_MAX_STEP_PX ||
           dist > budget ||
-          !walkable(nx, ny, 1) ||
-          !segmentWalkable(user.x, user.y, nx, ny, 0, SERVER_FOOT_TOLERANCE)
+          !walkable(nx, ny, 1, mapId) ||
+          !segmentWalkable(user.x, user.y, nx, ny, 0, SERVER_FOOT_TOLERANCE, mapId)
         ) {
           a.moveBudget = budget;
           a.lastMoveAt = now;
@@ -535,6 +538,29 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
         user.held = item;
         ws.serializeAttachment(a);
         this.broadcast({ t: "hold", id: user.id, item });
+        return;
+      }
+      case "warp": {
+        if (!isMapId(msg.mapId)) {
+          this.strike(ws, a, STRIKE.malformed, now);
+          return;
+        }
+        if (now - (a.lastWarpAt ?? 0) < 800) {
+          this.strike(ws, a, STRIKE.throttled, now);
+          return;
+        }
+        const dest = getMap(msg.mapId);
+        const [sx, sy] = dest.portalSpawn;
+        a.lastWarpAt = now;
+        user.mapId = msg.mapId;
+        user.x = sx;
+        user.y = sy;
+        user.moving = false;
+        user.dir = "up";
+        a.moveBudget = MOVE_BUDGET_CAP_PX;
+        a.lastMoveAt = now;
+        ws.serializeAttachment(a);
+        this.broadcast({ t: "warped", id: user.id, mapId: msg.mapId, x: sx, y: sy });
         return;
       }
       case "leave": {
