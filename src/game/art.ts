@@ -506,55 +506,41 @@ function furnitureToSpriteKey(it: Furniture): FurnitureKey | null {
   }
 }
 
-/** 스프라이트 이미지로 가구를 그려요 (중·상 품질) */
+/** 스프라이트 이미지로 가구를 그려요 (중·상 품질). 이미지는 하단 정렬 레터박스. */
 function drawFurnitureFromSprite(it: Furniture, img: HTMLImageElement, _level: number): FurnitureArt | null {
-  // 스프라이트 크기에 맞춰 캔버스 생성
   const { c, ctx } = mk(img.width / R, img.height / R);
   ctx.scale(1 / R, 1 / R);
   ctx.drawImage(img, 0, 0);
-  ctx.scale(R, R);
-  
-  // 앵커 계산: 가구 종류에 따라 다르게
-  let anchorX = img.width / (2 * R);
-  let anchorY = img.height / (2 * R);
+
+  // 앵커: 스프라이트 하단 중앙 ≈ footprint 뒤쪽 모서리
+  const anchorX = img.width / (2 * R);
+  let anchorY = img.height / R - 4;
   let depthBias = 0;
-  
+
   switch (it.kind) {
     case "desk":
-      anchorX = it.h * HALF_W;
-      anchorY = 64;
+      anchorY = img.height / R - 8;
       break;
     case "chair":
-      anchorX = it.h * HALF_W;
-      anchorY = 44;
-      break;
     case "sofa":
-      anchorX = it.h * HALF_W;
-      anchorY = 44;
+      anchorY = img.height / R - 6;
       break;
     case "coffeeTable":
-      anchorX = it.h * HALF_W;
-      anchorY = 34;
-      break;
     case "counter":
-      anchorX = it.h * HALF_W;
-      anchorY = 46;
+      anchorY = img.height / R - 5;
       break;
     case "coffeeMachine":
-      anchorX = it.h * HALF_W;
-      anchorY = 96;
+      anchorY = img.height / R - 4;
       depthBias = 2;
       break;
     case "plant":
-      anchorX = it.h * HALF_W;
-      anchorY = 60;
+      anchorY = img.height / R - 4;
       break;
     case "bookshelf":
-      anchorX = it.h * HALF_W;
-      anchorY = 92;
+      anchorY = img.height / R - 6;
       break;
   }
-  
+
   return { canvas: c, anchorX, anchorY, depthBias };
 }
 
@@ -762,6 +748,10 @@ const furnitureCache = new Map<string, FurnitureArt | null>();
 /** 디테일 단계별 가구 그림 캐시를 비워요(품질을 낮췄을 때 메모리를 돌려줘요). 현재 단계는 남겨요. */
 export function trimFurnitureCache(keepLevel: number) {
   for (const k of [...furnitureCache.keys()]) if (!k.startsWith(`${keepLevel}|`)) furnitureCache.delete(k);
+}
+/** 스프라이트 로드 완료 후처럼 가구 그림을 처음부터 다시 그려야 할 때 전부 비워요. */
+export function invalidateFurnitureCache() {
+  furnitureCache.clear();
 }
 /** 같은 종류·크기(소파는 양 끝 모양까지)면 그림이 같아서 한 번만 그려요. */
 function furnitureKey(it: Furniture): string {

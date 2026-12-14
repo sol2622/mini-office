@@ -1,728 +1,273 @@
 #!/usr/bin/env python3
-"""
-Generate realistic isometric furniture sprites for mini-office.
-Creates high-quality sprites with proper lighting, shadows, and textures.
-All sprites are saved as compressed WebP for small file sizes.
-"""
-import os
-import math
-from PIL import Image, ImageDraw, ImageFilter, ImageEnhance
-import colorsys
+"""고퀄리티 아이소메트릭 가구 — 솔리드 박스 + 디테일 + AA."""
+from __future__ import annotations
+import math, os
+from typing import Sequence, Tuple
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
 
 OUT_DIR = "src/assets/furniture"
 os.makedirs(OUT_DIR, exist_ok=True)
+Color = Tuple[int, int, int, int]
+Point = Tuple[float, float]
 
-# Isometric projection helpers
-ISO_ANGLE = math.atan(0.5)  # 2:1 isometric
-COS_ISO = math.cos(ISO_ANGLE)
-SIN_ISO = math.sin(ISO_ANGLE)
+def rgba(r, g, b, a=255) -> Color:
+    return (int(r), int(g), int(b), int(a))
 
-def iso_point(x, y, z, scale=1):
-    """Convert 3D point to 2D isometric coordinates."""
-    ix = (x - y) * scale
-    iy = (x + y) * 0.5 * scale - z * scale
-    return (ix, iy)
+def shade(c: Color, f: float) -> Color:
+    r, g, b, a = c
+    if f >= 1:
+        t = f - 1
+        return (min(255, int(r + (255 - r) * t)), min(255, int(g + (255 - g) * t)), min(255, int(b + (255 - b) * t)), a)
+    return (max(0, int(r * f)), max(0, int(g * f)), max(0, int(b * f)), a)
 
-def draw_soft_shadow(draw, points, offset=(5, 3), blur_radius=4, alpha=0.3):
-    """Draw a soft shadow under a shape."""
-    shadow_points = [(p[0] + offset[0], p[1] + offset[1]) for p in points]
-    shadow_color = (0, 0, 0, int(255 * alpha))
-    draw.polygon(shadow_points, fill=shadow_color)
+class Iso:
+    def __init__(self, size=1400, px=100.0):
+        self.size, self.px = size, px
+        self.origin = (size / 2, size * 0.8)
+        self.img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+        self.d = ImageDraw.Draw(self.img, "RGBA")
 
-def shade_color(color, factor):
-    """Lighten (factor > 1) or darken (factor < 1) a color."""
-    if isinstance(color, str):
-        color = tuple(int(color[i:i+2], 16) for i in (1, 3, 5))
-    r, g, b = color[:3]
-    r = max(0, min(255, int(r * factor)))
-    g = max(0, min(255, int(g * factor)))
-    b = max(0, min(255, int(b * factor)))
-    return (r, g, b, 255 if len(color) < 4 else color[3])
+    def p(self, x, y, z=0.0) -> Point:
+        ox, oy = self.origin
+        return (ox + (x - y) * self.px, oy + (x + y) * self.px * 0.5 - z * self.px)
 
-def create_gradient_fill(draw, points, top_color, bottom_color, bbox):
-    """Create a vertical gradient within bounds."""
-    min_y = min(p[1] for p in points)
-    max_y = max(p[1] for p in points)
-    height = max_y - min_y
-    if height == 0:
-        return top_color
-    
-    # Return average color for simplicity (PIL doesn't support gradients in polygons easily)
-    r = (top_color[0] + bottom_color[0]) // 2
-    g = (top_color[1] + bottom_color[1]) // 2
-    b = (top_color[2] + bottom_color[2]) // 2
-    return (r, g, b, 255)
+    def poly(self, pts: Sequence[Point], fill: Color):
+        if len(pts) >= 3:
+            self.d.polygon([(round(x), round(y)) for x, y in pts], fill=fill)
 
-def draw_iso_box(draw, x, y, z, w, d, h, color, light_dir=(1, -1, 1), scale=2):
-    """Draw an isometric box with proper lighting."""
-    base_color = color if isinstance(color, tuple) else tuple(int(color[i:i+2], 16) for i in (1, 3, 5))
-    
-    # Calculate face colors based on light direction
-    top_color = shade_color(base_color, 1.2)
-    left_color = shade_color(base_color, 0.85)
-    right_color = shade_color(base_color, 0.7)
-    
-    # Calculate corner points
-    corners = {
-        'ftl': iso_point(x, y, z + h, scale),
-        'ftr': iso_point(x + w, y, z + h, scale),
-        'fbl': iso_point(x, y, z, scale),
-        'fbr': iso_point(x + w, y, z, scale),
-        'btl': iso_point(x, y + d, z + h, scale),
-        'btr': iso_point(x + w, y + d, z + h, scale),
-        'bbl': iso_point(x, y + d, z, scale),
-        'bbr': iso_point(x + w, y + d, z, scale),
-    }
-    
-    # Draw faces (back to front)
-    # Top face
-    top_pts = [corners['btl'], corners['btr'], corners['ftr'], corners['ftl']]
-    draw.polygon(top_pts, fill=top_color)
-    
-    # Left face
-    left_pts = [corners['ftl'], corners['fbl'], corners['bbl'], corners['btl']]
-    draw.polygon(left_pts, fill=left_color)
-    
-    # Right face
-    right_pts = [corners['ftr'], corners['fbr'], corners['bbr'], corners['btr']]
-    draw.polygon(right_pts, fill=right_color)
-    
-    # Edge highlights
-    edge_color = shade_color(base_color, 1.4)
-    draw.line([corners['ftl'], corners['ftr']], fill=edge_color, width=1)
-    draw.line([corners['ftl'], corners['btl']], fill=edge_color, width=1)
+    def line(self, a, b, color, w=2):
+        self.d.line([a, b], fill=color, width=max(1, w))
 
-def create_desk(scale=4):
-    """Create a realistic desk sprite with monitors."""
-    w, h = 256 * scale // 2, 192 * scale // 2
-    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(img)
-    
-    cx, cy = w // 2, h - 40 * scale // 2
-    s = scale // 2
-    
-    # Wood colors
-    wood_dark = (138, 90, 51)
-    wood_mid = (176, 122, 74)
-    wood_light = (217, 164, 108)
-    metal = (59, 63, 78)
-    
-    # Desk legs
-    for lx in [-45, 45]:
-        leg_pts = [
-            (cx + lx * s - 4 * s, cy - 30 * s),
-            (cx + lx * s + 4 * s, cy - 30 * s),
-            (cx + lx * s + 4 * s, cy + 15 * s),
-            (cx + lx * s - 4 * s, cy + 15 * s),
-        ]
-        draw.polygon(leg_pts, fill=metal)
-    
-    # Desktop
-    desk_top = [
-        (cx, cy - 50 * s),
-        (cx + 60 * s, cy - 35 * s),
-        (cx, cy - 20 * s),
-        (cx - 60 * s, cy - 35 * s),
-    ]
-    draw.polygon(desk_top, fill=wood_light)
-    
-    # Desktop front edge
-    desk_front = [
-        (cx - 60 * s, cy - 35 * s),
-        (cx, cy - 20 * s),
-        (cx, cy - 15 * s),
-        (cx - 60 * s, cy - 30 * s),
-    ]
-    draw.polygon(desk_front, fill=wood_mid)
-    
-    # Desktop right edge
-    desk_right = [
-        (cx, cy - 20 * s),
-        (cx + 60 * s, cy - 35 * s),
-        (cx + 60 * s, cy - 30 * s),
-        (cx, cy - 15 * s),
-    ]
-    draw.polygon(desk_right, fill=wood_dark)
-    
-    # Monitors (2)
-    for mx in [-25, 25]:
-        # Monitor stand
-        stand_pts = [
-            (cx + mx * s - 3 * s, cy - 50 * s),
-            (cx + mx * s + 3 * s, cy - 50 * s),
-            (cx + mx * s + 2 * s, cy - 70 * s),
-            (cx + mx * s - 2 * s, cy - 70 * s),
-        ]
-        draw.polygon(stand_pts, fill=(40, 44, 54))
-        
-        # Monitor frame
-        mon_pts = [
-            (cx + mx * s - 18 * s, cy - 70 * s),
-            (cx + mx * s + 18 * s, cy - 70 * s),
-            (cx + mx * s + 18 * s, cy - 95 * s),
-            (cx + mx * s - 18 * s, cy - 95 * s),
-        ]
-        draw.polygon(mon_pts, fill=(40, 44, 54))
-        
-        # Screen
-        screen_pts = [
-            (cx + mx * s - 15 * s, cy - 73 * s),
-            (cx + mx * s + 15 * s, cy - 73 * s),
-            (cx + mx * s + 15 * s, cy - 92 * s),
-            (cx + mx * s - 15 * s, cy - 92 * s),
-        ]
-        draw.polygon(screen_pts, fill=(126, 200, 255))
-        
-        # Screen reflection
-        refl_pts = [
-            (cx + mx * s - 12 * s, cy - 88 * s),
-            (cx + mx * s - 5 * s, cy - 88 * s),
-            (cx + mx * s - 5 * s, cy - 76 * s),
-            (cx + mx * s - 12 * s, cy - 76 * s),
-        ]
-        draw.polygon(refl_pts, fill=(180, 230, 255, 100))
-    
-    # Keyboard
-    kb_pts = [
-        (cx - 15 * s, cy - 35 * s),
-        (cx + 15 * s, cy - 35 * s),
-        (cx + 15 * s, cy - 30 * s),
-        (cx - 15 * s, cy - 30 * s),
-    ]
-    draw.polygon(kb_pts, fill=(244, 244, 244))
-    
-    # Mug
-    mug_pts = [
-        (cx + 35 * s, cy - 42 * s),
-        (cx + 42 * s, cy - 42 * s),
-        (cx + 42 * s, cy - 50 * s),
-        (cx + 35 * s, cy - 50 * s),
-    ]
-    draw.polygon(mug_pts, fill=(255, 143, 177))
-    
-    # Apply slight blur for anti-aliasing
-    img = img.filter(ImageFilter.SMOOTH)
-    
-    # Resize to final size
-    final = img.resize((256, 192), Image.LANCZOS)
-    final.save(f"{OUT_DIR}/desk-realistic.webp", "WEBP", quality=90)
-    return final
+    def ellipse(self, c, rx, ry, fill):
+        x, y = c
+        self.d.ellipse([x - rx, y - ry, x + rx, y + ry], fill=fill)
 
-def create_chair(scale=4):
-    """Create a realistic office chair sprite."""
-    w, h = 128 * scale // 2, 160 * scale // 2
-    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(img)
-    
-    cx, cy = w // 2, h - 30 * scale // 2
-    s = scale // 2
-    
-    fabric = (125, 137, 236)
-    fabric_light = (165, 175, 255)
-    fabric_dark = (74, 85, 184)
-    metal = (59, 63, 78)
-    metal_dark = (34, 37, 46)
-    
-    # Base (5-star)
-    base_y = cy + 10 * s
-    for angle in range(0, 360, 72):
-        rad = math.radians(angle)
-        x2 = cx + int(20 * s * math.cos(rad))
-        y2 = base_y + int(10 * s * math.sin(rad))
-        draw.line([(cx, base_y), (x2, y2)], fill=metal_dark, width=3 * s // 2)
-        # Casters
-        draw.ellipse([x2 - 4*s, y2 - 2*s, x2 + 4*s, y2 + 2*s], fill=metal)
-    
-    # Center post
-    post_pts = [
-        (cx - 4 * s, base_y),
-        (cx + 4 * s, base_y),
-        (cx + 3 * s, base_y - 25 * s),
-        (cx - 3 * s, base_y - 25 * s),
-    ]
-    draw.polygon(post_pts, fill=metal)
-    
-    # Seat
-    seat_y = base_y - 30 * s
-    seat_pts = [
-        (cx, seat_y - 12 * s),
-        (cx + 25 * s, seat_y),
-        (cx, seat_y + 12 * s),
-        (cx - 25 * s, seat_y),
-    ]
-    draw.polygon(seat_pts, fill=fabric)
-    
-    # Seat cushion highlight
-    cushion_pts = [
-        (cx, seat_y - 8 * s),
-        (cx + 18 * s, seat_y - 2 * s),
-        (cx, seat_y + 6 * s),
-        (cx - 18 * s, seat_y - 2 * s),
-    ]
-    draw.polygon(cushion_pts, fill=fabric_light)
-    
-    # Backrest
-    back_y = seat_y - 45 * s
-    back_pts = [
-        (cx - 20 * s, seat_y - 8 * s),
-        (cx + 20 * s, seat_y - 8 * s),
-        (cx + 18 * s, back_y),
-        (cx - 18 * s, back_y),
-    ]
-    draw.polygon(back_pts, fill=fabric)
-    
-    # Backrest highlight
-    draw.line([(cx - 15*s, back_y + 5*s), (cx + 15*s, back_y + 5*s)], fill=fabric_light, width=2*s)
-    
-    img = img.filter(ImageFilter.SMOOTH)
-    final = img.resize((128, 160), Image.LANCZOS)
-    final.save(f"{OUT_DIR}/chair-realistic.webp", "WEBP", quality=90)
-    return final
+    def shadow(self, x, y, rx, ry, a=0.42):
+        for i, aa in enumerate((a, a * 0.5, a * 0.22)):
+            k = 1 + i * 0.45
+            self.ellipse(self.p(x, y, 0), rx * self.px * k, ry * self.px * k * 0.52, rgba(12, 6, 16, int(255 * aa)))
 
-def create_sofa_section(section="middle", scale=4):
-    """Create a realistic sofa section sprite."""
-    w, h = 128 * scale // 2, 112 * scale // 2
-    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(img)
-    
-    cx, cy = w // 2, h - 25 * scale // 2
-    s = scale // 2
-    
-    fabric = (255, 158, 196)
-    fabric_light = (255, 193, 218)
-    fabric_dark = (233, 115, 159)
-    fabric_shadow = (200, 80, 130)
-    
-    # Seat cushion
-    seat_y = cy - 10 * s
-    seat_pts = [
-        (cx, seat_y - 12 * s),
-        (cx + 30 * s, seat_y),
-        (cx, seat_y + 12 * s),
-        (cx - 30 * s, seat_y),
-    ]
-    draw.polygon(seat_pts, fill=fabric)
-    
-    # Seat cushion top highlight
-    top_pts = [
-        (cx, seat_y - 8 * s),
-        (cx + 22 * s, seat_y - 2 * s),
-        (cx, seat_y + 6 * s),
-        (cx - 22 * s, seat_y - 2 * s),
-    ]
-    draw.polygon(top_pts, fill=fabric_light)
-    
-    # Backrest
-    back_top = seat_y - 35 * s
-    back_pts = [
-        (cx - 30 * s, seat_y - 5 * s),
-        (cx + 30 * s, seat_y - 5 * s),
-        (cx + 30 * s, back_top),
-        (cx - 30 * s, back_top),
-    ]
-    draw.polygon(back_pts, fill=fabric)
-    
-    # Backrest cushion detail
-    back_detail = [
-        (cx - 25 * s, seat_y - 8 * s),
-        (cx + 25 * s, seat_y - 8 * s),
-        (cx + 25 * s, back_top + 5 * s),
-        (cx - 25 * s, back_top + 5 * s),
-    ]
-    draw.polygon(back_detail, fill=fabric_light)
-    
-    # Armrest
-    if section == "left":
-        arm_pts = [
-            (cx - 32 * s, seat_y + 10 * s),
-            (cx - 24 * s, seat_y + 6 * s),
-            (cx - 24 * s, back_top + 8 * s),
-            (cx - 32 * s, back_top + 4 * s),
-        ]
-        draw.polygon(arm_pts, fill=fabric_dark)
-    elif section == "right":
-        arm_pts = [
-            (cx + 32 * s, seat_y + 10 * s),
-            (cx + 24 * s, seat_y + 6 * s),
-            (cx + 24 * s, back_top + 8 * s),
-            (cx + 32 * s, back_top + 4 * s),
-        ]
-        draw.polygon(arm_pts, fill=fabric_dark)
-    
-    # Buttons on backrest
-    for bx in [-10, 10]:
-        draw.ellipse([cx + bx*s - 3*s, back_top + 15*s, cx + bx*s + 3*s, back_top + 21*s], fill=fabric_shadow)
-    
-    img = img.filter(ImageFilter.SMOOTH)
-    final = img.resize((128, 112), Image.LANCZOS)
-    
-    suffix = {"left": "-left", "right": "-right", "middle": "-mid"}[section]
-    final.save(f"{OUT_DIR}/sofa-realistic{suffix}.webp", "WEBP", quality=90)
-    return final
+    def box(self, x0, y0, x1, y1, z0, z1, color: Color, edge=True):
+        top, left, right = shade(color, 1.32), shade(color, 0.9), shade(color, 0.66)
+        # near +y face (front in our iso)
+        near = shade(color, 0.78)
+        ftl, ftr = self.p(x0, y0, z1), self.p(x1, y0, z1)
+        fbl, fbr = self.p(x0, y0, z0), self.p(x1, y0, z0)
+        btl, btr = self.p(x0, y1, z1), self.p(x1, y1, z1)
+        bbl, bbr = self.p(x0, y1, z0), self.p(x1, y1, z0)
+        # draw far sides first, then near
+        self.poly([ftl, fbl, bbl, btl], left)          # x = x0
+        self.poly([ftr, fbr, bbr, btr], right)         # x = x1
+        self.poly([btl, btr, bbr, bbl], near)          # y = y1 (near)
+        self.poly([btl, btr, ftr, ftl], top)           # top
+        if edge:
+            self.line(ftl, ftr, shade(color, 1.55), 2)
+            self.line(ftl, btl, shade(color, 1.4), 2)
+            self.line(btl, btr, shade(color, 0.45), 2)
+            self.line(ftr, btr, shade(color, 0.4), 2)
 
-def create_plant(scale=4):
-    """Create a realistic potted plant sprite."""
-    w, h = 96 * scale // 2, 144 * scale // 2
-    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(img)
-    
-    cx, cy = w // 2, h - 25 * scale // 2
-    s = scale // 2
-    
-    pot_base = (233, 138, 91)
-    pot_dark = (200, 110, 70)
-    pot_rim = (244, 163, 122)
-    
-    leaf_colors = [
-        (67, 162, 79),
-        (93, 187, 99),
-        (127, 211, 135),
-        (60, 140, 70),
-        (80, 170, 90),
-    ]
-    
-    # Pot
-    pot_y = cy + 5 * s
-    pot_pts = [
-        (cx, pot_y + 15 * s),
-        (cx + 20 * s, pot_y),
-        (cx + 18 * s, pot_y - 30 * s),
-        (cx - 18 * s, pot_y - 30 * s),
-        (cx - 20 * s, pot_y),
-    ]
-    draw.polygon(pot_pts, fill=pot_base, outline=pot_dark)
-    
-    # Pot rim
-    rim_pts = [
-        (cx - 20 * s, pot_y - 30 * s),
-        (cx + 20 * s, pot_y - 30 * s),
-        (cx + 18 * s, pot_y - 36 * s),
-        (cx - 18 * s, pot_y - 36 * s),
-    ]
-    draw.polygon(rim_pts, fill=pot_rim, outline=pot_dark)
-    
-    # Soil
-    soil_pts = [
-        (cx - 15 * s, pot_y - 36 * s),
-        (cx + 15 * s, pot_y - 36 * s),
-        (cx + 15 * s, pot_y - 40 * s),
-        (cx - 15 * s, pot_y - 40 * s),
-    ]
-    draw.polygon(soil_pts, fill=(80, 50, 30))
-    
-    # Leaves (overlapping ellipses)
-    leaf_base = pot_y - 50 * s
-    leaf_positions = [
-        (0, 0, 22, 14),
-        (-12, 15, 18, 12),
-        (12, 15, 18, 12),
-        (-8, -15, 16, 10),
-        (10, -12, 15, 10),
-        (0, -25, 14, 9),
-        (-5, -35, 12, 8),
-        (8, -30, 11, 7),
-    ]
-    
-    for i, (dx, dy, rw, rh) in enumerate(leaf_positions):
-        color = leaf_colors[i % len(leaf_colors)]
-        lx = cx + dx * s
-        ly = leaf_base + dy * s
-        draw.ellipse([lx - rw*s, ly - rh*s, lx + rw*s, ly + rh*s], fill=color)
-        # Leaf vein
-        draw.line([(lx - rw*s*0.6, ly), (lx + rw*s*0.6, ly)], fill=shade_color(color, 0.7), width=1)
-    
-    img = img.filter(ImageFilter.SMOOTH)
-    final = img.resize((96, 144), Image.LANCZOS)
-    final.save(f"{OUT_DIR}/plant-realistic.webp", "WEBP", quality=90)
-    return final
+    def finish(self, name, out_w, out_h, pad=20):
+        img = self.img.filter(ImageFilter.GaussianBlur(0.55))
+        img = ImageEnhance.Sharpness(img).enhance(1.4)
+        bbox = img.getbbox()
+        if not bbox:
+            raise RuntimeError(name)
+        x0, y0, x1, y1 = bbox
+        x0, y0 = max(0, x0 - pad), max(0, y0 - pad)
+        x1, y1 = min(img.width, x1 + pad), min(img.height, y1 + pad)
+        cropped = img.crop((x0, y0, x1, y1))
+        cw, ch = cropped.size
+        scale = min(out_w / cw, out_h / ch)
+        nw, nh = max(1, int(cw * scale)), max(1, int(ch * scale))
+        resized = cropped.resize((nw, nh), Image.LANCZOS)
+        canvas = Image.new("RGBA", (out_w, out_h), (0, 0, 0, 0))
+        canvas.paste(resized, ((out_w - nw) // 2, out_h - nh), resized)
+        canvas = ImageEnhance.Contrast(canvas).enhance(1.1)
+        path = f"{OUT_DIR}/{name}"
+        canvas.save(path, "WEBP", quality=94, method=6)
+        print(f"  {name} {out_w}x{out_h} {os.path.getsize(path)/1024:.1f}KB")
 
-def create_bookshelf(scale=4):
-    """Create a realistic bookshelf sprite."""
-    w, h = 256 * scale // 2, 224 * scale // 2
-    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(img)
-    
-    cx, cy = w // 2, h - 30 * scale // 2
-    s = scale // 2
-    
-    wood = (176, 122, 74)
-    wood_dark = (138, 90, 51)
-    wood_light = (217, 164, 108)
-    
-    book_colors = [
-        (233, 79, 79), (79, 134, 198), (255, 210, 94),
-        (93, 187, 99), (142, 92, 200), (255, 158, 196),
-        (255, 255, 255), (60, 60, 80), (255, 150, 100),
-    ]
-    
-    # Main frame
-    frame_w = 90 * s
-    frame_h = 140 * s
-    
-    # Back panel
-    back_pts = [
-        (cx, cy - frame_h),
-        (cx + frame_w, cy - frame_h + 25 * s),
-        (cx + frame_w, cy + 20 * s),
-        (cx - frame_w, cy + 20 * s - 50 * s),
-        (cx - frame_w, cy - frame_h + 25 * s - 50 * s),
-    ]
-    draw.polygon(back_pts, fill=wood)
-    
-    # Shelves (4 levels)
-    shelf_heights = [0, 35, 70, 105]
-    for sh in shelf_heights:
-        sy = cy - sh * s
-        shelf_pts = [
-            (cx - frame_w + 10*s, sy - 25*s),
-            (cx + frame_w - 10*s, sy),
-            (cx + frame_w - 10*s, sy + 5*s),
-            (cx - frame_w + 10*s, sy - 20*s),
-        ]
-        draw.polygon(shelf_pts, fill=wood_light, outline=wood_dark)
-        
-        # Books on shelf
-        if sh < 105:
-            for bx in range(-70, 60, 12):
-                book_h = 20 + (bx % 3) * 5
-                book_color = book_colors[(sh // 35 * 3 + bx // 12) % len(book_colors)]
-                bx_px = cx + bx * s
-                by_px = sy - 5 * s
-                book_pts = [
-                    (bx_px, by_px),
-                    (bx_px + 8 * s, by_px + 2 * s),
-                    (bx_px + 8 * s, by_px - book_h * s),
-                    (bx_px, by_px - book_h * s - 2 * s),
-                ]
-                draw.polygon(book_pts, fill=book_color)
-                # Book spine highlight
-                draw.line([(bx_px + 2*s, by_px - book_h*s + 3*s), (bx_px + 2*s, by_px - 3*s)], 
-                         fill=shade_color(book_color, 1.3), width=1)
-    
-    img = img.filter(ImageFilter.SMOOTH)
-    final = img.resize((256, 224), Image.LANCZOS)
-    final.save(f"{OUT_DIR}/bookshelf-realistic.webp", "WEBP", quality=90)
-    return final
+WOOD, WOOD_L, WOOD_D = rgba(192, 138, 88), rgba(236, 190, 136), rgba(126, 82, 44)
+METAL, METAL_L, BLACK = rgba(44, 48, 60), rgba(102, 110, 128), rgba(20, 22, 30)
+WHITE, SCREEN = rgba(250, 250, 253), rgba(70, 205, 255)
+PINK, PINK_L, PINK_D = rgba(255, 155, 195), rgba(255, 205, 228), rgba(198, 88, 132)
+BLUE, BLUE_L = rgba(112, 134, 250), rgba(178, 192, 255)
 
-def create_coffee_table(scale=4):
-    """Create a realistic coffee table sprite."""
-    w, h = 192 * scale // 2, 96 * scale // 2
-    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(img)
-    
-    cx, cy = w // 2, h - 20 * scale // 2
-    s = scale // 2
-    
-    wood = (176, 122, 74)
-    wood_dark = (138, 90, 51)
-    wood_light = (217, 164, 108)
-    
-    # Table legs
-    for lx, ly in [(-55, -8), (55, -8), (-55, 12), (55, 12)]:
-        leg_pts = [
-            (cx + lx * s - 4 * s, cy + ly * s),
-            (cx + lx * s + 4 * s, cy + ly * s),
-            (cx + lx * s + 4 * s, cy + ly * s + 25 * s),
-            (cx + lx * s - 4 * s, cy + ly * s + 25 * s),
-        ]
-        draw.polygon(leg_pts, fill=wood_dark)
-    
-    # Table top
-    top_pts = [
-        (cx, cy - 15 * s),
-        (cx + 70 * s, cy),
-        (cx, cy + 15 * s),
-        (cx - 70 * s, cy),
-    ]
-    draw.polygon(top_pts, fill=wood_light, outline=wood_dark)
-    
-    # Items on table
-    # Cup
-    cup_pts = [
-        (cx - 30 * s, cy - 2 * s),
-        (cx - 22 * s, cy + 2 * s),
-        (cx - 22 * s, cy - 8 * s),
-        (cx - 30 * s, cy - 12 * s),
-    ]
-    draw.polygon(cup_pts, fill=(255, 255, 255))
-    draw.ellipse([cx - 29*s, cy - 14*s, cx - 23*s, cy - 10*s], fill=(122, 74, 42))
-    
-    # Plate with snacks
-    draw.ellipse([cx + 15*s, cy - 8*s, cx + 45*s, cy + 4*s], fill=(255, 210, 94))
-    draw.ellipse([cx + 22*s, cy - 5*s, cx + 32*s, cy], fill=(233, 138, 91))
-    draw.ellipse([cx + 30*s, cy - 3*s, cx + 38*s, cy + 2*s], fill=(200, 100, 60))
-    
-    # Small plant
-    draw.ellipse([cx - 5*s, cy - 5*s, cx + 5*s, cy], fill=(233, 138, 91))
-    draw.ellipse([cx - 8*s, cy - 20*s, cx + 8*s, cy - 5*s], fill=(93, 187, 99))
-    
-    img = img.filter(ImageFilter.SMOOTH)
-    final = img.resize((192, 96), Image.LANCZOS)
-    final.save(f"{OUT_DIR}/coffeetable-realistic.webp", "WEBP", quality=90)
-    return final
+def desk():
+    i = Iso()
+    i.shadow(0, 0.8, 3.0, 1.8)
+    for x in (-2.0, 1.65):
+        i.box(x, 0.2, x + 0.35, 1.15, 0, 1.4, METAL, edge=False)
+    i.box(-2.15, 0.0, 2.15, 0.38, 0.2, 1.4, WOOD_D)
+    i.box(-2.3, -0.05, 2.3, 1.4, 1.4, 1.7, WOOD_L)
+    for n in range(12):
+        y = 0.1 + n * 0.11
+        i.line(i.p(-2.15, y, 1.705), i.p(2.15, y, 1.705), rgba(115, 70, 32, 48), 2)
+    i.line(i.p(-2.3, 1.4, 1.7), i.p(2.3, 1.4, 1.7), rgba(255, 242, 215, 130), 3)
+    for mx in (-1.25, 0.25):
+        i.box(mx + 0.3, 0.45, mx + 0.8, 0.95, 1.7, 1.88, METAL)
+        i.box(mx + 0.45, 0.58, mx + 0.65, 0.78, 1.88, 2.45, METAL_L)
+        i.box(mx - 0.1, 0.4, mx + 1.15, 0.65, 2.45, 4.0, BLACK)
+        i.box(mx + 0.02, 0.45, mx + 1.03, 0.6, 2.58, 3.85, SCREEN)
+        i.box(mx + 0.12, 0.47, mx + 0.55, 0.58, 3.45, 3.7, rgba(28, 50, 95), edge=False)
+        i.box(mx + 0.12, 0.47, mx + 0.85, 0.58, 3.05, 3.28, rgba(48, 180, 140), edge=False)
+        i.box(mx + 0.12, 0.47, mx + 0.65, 0.58, 2.7, 2.9, rgba(255, 160, 90), edge=False)
+        i.box(mx + 0.6, 0.47, mx + 0.95, 0.58, 2.7, 3.7, rgba(22, 35, 65), edge=False)
+        i.box(mx + 0.1, 0.47, mx + 0.32, 0.55, 2.65, 3.75, rgba(255, 255, 255, 75), edge=False)
+    i.box(-0.9, 0.85, 0.9, 1.25, 1.7, 1.86, WHITE)
+    for r in range(4):
+        for c in range(14):
+            i.box(-0.8 + c * 0.11, 0.92 + r * 0.07, -0.73 + c * 0.11, 0.97 + r * 0.07, 1.86, 1.94, rgba(200, 204, 214), edge=False)
+    i.box(1.35, 0.9, 1.7, 1.2, 1.7, 2.35, PINK)
+    i.box(1.4, 0.95, 1.65, 1.15, 2.35, 2.45, rgba(255, 238, 244), edge=False)
+    i.box(0.95, 0.95, 1.22, 1.18, 1.7, 1.88, METAL_L)
+    i.finish("desk-realistic.webp", 480, 360)
 
-def create_counter(scale=4):
-    """Create a realistic kitchen counter sprite."""
-    w, h = 192 * scale // 2, 96 * scale // 2
-    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(img)
-    
-    cx, cy = w // 2, h - 20 * scale // 2
-    s = scale // 2
-    
-    counter_color = (207, 216, 227)
-    counter_dark = (170, 180, 195)
-    counter_light = (230, 235, 245)
-    top_color = (243, 239, 230)
-    
-    # Main body
-    body_pts = [
-        (cx, cy - 50 * s),
-        (cx + 70 * s, cy - 35 * s),
-        (cx + 70 * s, cy + 10 * s),
-        (cx - 70 * s, cy + 10 * s - 30 * s),
-        (cx - 70 * s, cy - 50 * s - 15 * s),
-    ]
-    draw.polygon(body_pts, fill=counter_color)
-    
-    # Front face
-    front_pts = [
-        (cx - 70 * s, cy - 20 * s),
-        (cx, cy - 5 * s),
-        (cx, cy + 10 * s),
-        (cx - 70 * s, cy - 5 * s),
-    ]
-    draw.polygon(front_pts, fill=counter_light)
-    
-    # Cabinet doors
-    for i in range(3):
-        door_x = cx - 50*s + i * 35*s
-        door_pts = [
-            (door_x, cy - 15*s + i*5*s),
-            (door_x + 25*s, cy - 10*s + i*5*s),
-            (door_x + 25*s, cy + 5*s + i*5*s),
-            (door_x, cy + i*5*s),
-        ]
-        draw.polygon(door_pts, fill=counter_light, outline=counter_dark)
-        # Handle
-        draw.ellipse([door_x + 18*s, cy - 5*s + i*5*s, door_x + 22*s, cy - 2*s + i*5*s], fill=(138, 151, 168))
-    
-    # Counter top
-    top_pts = [
-        (cx, cy - 55 * s),
-        (cx + 72 * s, cy - 40 * s),
-        (cx, cy - 25 * s),
-        (cx - 72 * s, cy - 40 * s),
-    ]
-    draw.polygon(top_pts, fill=top_color, outline=counter_dark)
-    
-    img = img.filter(ImageFilter.SMOOTH)
-    final = img.resize((192, 96), Image.LANCZOS)
-    final.save(f"{OUT_DIR}/counter-realistic.webp", "WEBP", quality=90)
-    return final
+def chair():
+    i = Iso(1200, 95)
+    i.shadow(0, 0.2, 1.6, 1.1)
+    for ang in range(0, 360, 72):
+        rad = math.radians(ang - 18)
+        x2, y2 = math.cos(rad) * 1.35, math.sin(rad) * 0.95
+        i.line(i.p(0, 0, 0.2), i.p(x2, y2, 0.1), shade(METAL, 0.55), 8)
+        i.ellipse(i.p(x2, y2, 0.05), 10, 6, METAL)
+    i.box(-0.18, -0.18, 0.18, 0.18, 0.1, 1.65, METAL)
+    i.box(-1.1, -0.95, 1.1, 1.0, 1.65, 2.0, BLUE)
+    i.box(-0.9, -0.7, 0.9, 0.75, 2.0, 2.12, BLUE_L, edge=False)
+    i.box(-1.05, -1.05, 1.05, -0.55, 2.0, 3.95, BLUE)
+    i.box(-0.85, -0.98, 0.85, -0.62, 2.25, 3.7, BLUE_L, edge=False)
+    i.box(-0.6, -0.95, 0.6, -0.65, 2.7, 3.0, rgba(210, 220, 255), edge=False)
+    for x0, x1 in ((-1.22, -0.9), (0.9, 1.22)):
+        i.box(x0, -0.5, x1, 0.6, 2.0, 2.18, METAL_L)
+        i.box(x0, -0.78, x1, -0.5, 2.18, 2.7, METAL)
+    i.finish("chair-realistic.webp", 240, 320)
 
-def create_coffee_machine(scale=4):
-    """Create a realistic coffee machine sprite."""
-    w, h = 64 * scale // 2, 128 * scale // 2
-    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(img)
-    
-    cx, cy = w // 2, h - 15 * scale // 2
-    s = scale // 2
-    
-    body_color = (59, 63, 78)
-    body_dark = (40, 44, 54)
-    accent = (233, 79, 79)
-    
-    # Base
-    base_pts = [
-        (cx - 15 * s, cy),
-        (cx + 15 * s, cy),
-        (cx + 15 * s, cy - 10 * s),
-        (cx - 15 * s, cy - 10 * s),
+def sofa(kind):
+    i = Iso(1000, 105)
+    i.shadow(0.5, 0.55, 1.2, 0.9)
+    i.box(0.0, 0.0, 1.0, 1.05, 0.0, 0.4, PINK_D)
+    i.box(0.04, 0.06, 0.96, 0.78, 0.4, 1.05, PINK)
+    i.box(0.12, 0.14, 0.88, 0.7, 1.05, 1.2, PINK_L)
+    i.line(i.p(0.5, 0.18, 1.2), i.p(0.5, 0.66, 1.2), rgba(160, 60, 100, 120), 3)
+    i.box(0.04, 0.7, 0.96, 1.08, 1.05, 2.15, PINK_D)
+    i.box(0.12, 0.78, 0.88, 1.02, 1.25, 2.0, PINK, edge=False)
+    i.ellipse(i.p(0.5, 0.92, 1.55), 7, 5, rgba(140, 50, 90))
+    if kind == "left":
+        i.box(-0.05, 0.02, 0.24, 1.08, 1.05, 2.25, PINK_D)
+        i.box(0.0, 0.1, 0.2, 0.98, 1.3, 2.1, PINK, edge=False)
+    if kind == "right":
+        i.box(0.76, 0.02, 1.05, 1.08, 1.05, 2.25, PINK_D)
+        i.box(0.8, 0.1, 1.0, 0.98, 1.3, 2.1, PINK, edge=False)
+    i.line(i.p(0.1, 1.08, 2.1), i.p(0.9, 1.08, 2.1), rgba(255, 255, 255, 110), 2)
+    name = {"left": "sofa-realistic-left.webp", "mid": "sofa-realistic-mid.webp", "right": "sofa-realistic-right.webp"}[kind]
+    i.finish(name, 220, 200)
+
+def coffee_table():
+    i = Iso(1100, 90)
+    i.shadow(1.05, 0.7, 2.0, 1.25)
+    for x, y in ((0.1, 0.1), (1.9, 0.1), (0.1, 1.15), (1.9, 1.15)):
+        i.box(x, y, x + 0.2, y + 0.2, 0, 1.15, WOOD_D)
+    i.box(0.0, 0.0, 2.15, 1.4, 1.15, 1.42, WOOD_L)
+    for n in range(7):
+        yy = 0.15 + n * 0.17
+        i.line(i.p(0.1, yy, 1.43), i.p(2.05, yy, 1.43), rgba(115, 70, 32, 50), 2)
+    i.box(0.45, 0.4, 0.85, 0.8, 1.42, 1.95, WHITE)
+    i.box(0.52, 0.47, 0.78, 0.73, 1.95, 2.05, rgba(75, 45, 25))
+    i.box(1.25, 0.35, 1.8, 0.9, 1.42, 1.55, rgba(255, 222, 150))
+    i.ellipse(i.p(1.52, 0.62, 1.7), 14, 8, rgba(235, 120, 80))
+    i.box(1.0, 0.55, 1.28, 0.85, 1.42, 1.7, rgba(185, 95, 60))
+    i.ellipse(i.p(1.14, 0.7, 2.15), 16, 13, rgba(55, 170, 95))
+    i.ellipse(i.p(1.02, 0.62, 1.95), 10, 9, rgba(40, 140, 70))
+    i.finish("coffeetable-realistic.webp", 300, 210)
+
+def counter():
+    i = Iso(1100, 90)
+    i.shadow(1.15, 0.6, 2.3, 1.2)
+    body = rgba(212, 216, 226)
+    i.box(0.0, 0.0, 2.4, 1.15, 0, 1.7, body)
+    i.box(0.0, 0.0, 2.4, 1.15, 1.7, 1.95, WHITE)
+    i.box(0.12, 0.15, 1.15, 1.05, 0.2, 1.6, rgba(236, 240, 248), edge=False)
+    i.box(1.25, 0.15, 2.28, 1.05, 0.2, 1.6, rgba(236, 240, 248), edge=False)
+    i.box(1.0, 0.52, 1.12, 0.68, 0.85, 1.25, METAL_L, edge=False)
+    i.box(1.28, 0.52, 1.4, 0.68, 0.85, 1.25, METAL_L, edge=False)
+    i.line(i.p(0, 1.15, 1.95), i.p(2.4, 1.15, 1.95), rgba(255, 255, 255, 160), 3)
+    i.finish("counter-realistic.webp", 300, 210)
+
+def coffee_machine():
+    i = Iso(1000, 88)
+    i.shadow(0.6, 0.5, 1.05, 0.7)
+    body, body_l = rgba(34, 38, 48), rgba(68, 74, 90)
+    chrome, chrome_d = rgba(210, 215, 225), rgba(145, 152, 165)
+    i.box(0.0, 0.0, 1.2, 1.05, 0, 0.35, chrome_d)
+    i.box(0.08, 0.08, 1.12, 0.98, 0.35, 0.5, METAL)
+    i.box(0.05, 0.05, 1.15, 1.0, 0.5, 3.45, body)
+    i.box(0.15, 0.15, 1.05, 0.9, 0.65, 3.25, body_l, edge=False)
+    i.box(0.92, 0.12, 1.22, 0.98, 0.9, 3.0, rgba(140, 190, 235, 200), edge=False)
+    i.box(0.98, 0.25, 1.16, 0.85, 1.5, 1.8, rgba(255, 255, 255, 110), edge=False)
+    i.box(0.35, 0.68, 0.85, 1.1, 1.65, 2.1, chrome)
+    i.box(0.48, 0.9, 0.72, 1.15, 1.15, 1.65, chrome_d)
+    i.box(0.42, 0.62, 0.78, 0.98, 0.5, 1.15, WHITE)
+    i.box(0.48, 0.68, 0.72, 0.92, 1.15, 1.28, rgba(55, 32, 18))
+    i.box(0.08, 0.5, 0.4, 0.68, 1.65, 1.9, BLACK)
+    i.box(-0.08, 0.45, 0.15, 0.75, 1.55, 2.0, rgba(24, 24, 30))
+    i.box(0.12, 0.1, 1.08, 0.95, 3.45, 3.7, chrome)
+    for idx, col in enumerate((rgba(60, 220, 130), rgba(255, 215, 70), rgba(255, 85, 85))):
+        i.ellipse(i.p(0.32 + idx * 0.28, 0.4, 3.75), 9, 7, col)
+    i.box(1.02, 0.45, 1.18, 0.6, 1.85, 2.65, chrome)
+    i.box(1.02, 0.55, 1.35, 0.75, 1.65, 1.85, chrome_d)
+    i.box(0.38, 0.9, 0.82, 1.0, 2.4, 2.9, rgba(255, 255, 255, 50), edge=False)
+    i.finish("coffeemachine-realistic.webp", 190, 340)
+
+def plant():
+    i = Iso(1000, 78)
+    i.shadow(0, 0.15, 1.0, 0.65)
+    i.box(-0.65, -0.5, 0.65, 0.6, 0, 1.15, rgba(220, 120, 82))
+    i.box(-0.55, -0.4, 0.55, 0.5, 1.15, 1.32, rgba(240, 150, 108))
+    i.box(-0.48, -0.35, 0.48, 0.45, 1.32, 1.48, rgba(58, 40, 26))
+    leaves = [
+        (0.0, 0.0, 1.7, 30, 23, rgba(50, 170, 92)),
+        (-0.5, -0.2, 2.15, 23, 18, rgba(36, 140, 70)),
+        (0.5, -0.15, 2.05, 25, 19, rgba(70, 190, 102)),
+        (-0.25, 0.3, 2.55, 26, 20, rgba(42, 155, 80)),
+        (0.3, 0.25, 2.4, 22, 17, rgba(62, 180, 98)),
+        (0.05, -0.35, 2.95, 19, 15, rgba(30, 125, 62)),
+        (-0.4, 0.05, 3.15, 18, 14, rgba(55, 165, 90)),
+        (0.22, -0.08, 3.3, 16, 13, rgba(45, 150, 80)),
     ]
-    draw.polygon(base_pts, fill=body_dark)
-    
-    # Main body
-    body_pts = [
-        (cx - 12 * s, cy - 10 * s),
-        (cx + 12 * s, cy - 10 * s),
-        (cx + 12 * s, cy - 70 * s),
-        (cx - 12 * s, cy - 70 * s),
-    ]
-    draw.polygon(body_pts, fill=body_color)
-    
-    # Top
-    top_pts = [
-        (cx - 14 * s, cy - 70 * s),
-        (cx + 14 * s, cy - 70 * s),
-        (cx + 12 * s, cy - 80 * s),
-        (cx - 12 * s, cy - 80 * s),
-    ]
-    draw.polygon(top_pts, fill=body_dark)
-    
-    # Display/controls
-    draw.rectangle([cx - 8*s, cy - 60*s, cx + 8*s, cy - 45*s], fill=(34, 37, 46))
-    draw.ellipse([cx - 5*s, cy - 40*s, cx + 5*s, cy - 35*s], fill=accent)
-    draw.ellipse([cx - 5*s, cy - 32*s, cx + 5*s, cy - 27*s], fill=(255, 210, 94))
-    
-    # Cup area
-    draw.rectangle([cx - 8*s, cy - 20*s, cx + 8*s, cy - 12*s], fill=(34, 37, 46))
-    
-    # Cup
-    cup_pts = [
-        (cx - 5 * s, cy - 12 * s),
-        (cx + 5 * s, cy - 12 * s),
-        (cx + 4 * s, cy - 22 * s),
-        (cx - 4 * s, cy - 22 * s),
-    ]
-    draw.polygon(cup_pts, fill=(255, 255, 255))
-    draw.ellipse([cx - 3*s, cy - 24*s, cx + 3*s, cy - 20*s], fill=(122, 74, 42))
-    
-    img = img.filter(ImageFilter.SMOOTH)
-    final = img.resize((64, 128), Image.LANCZOS)
-    final.save(f"{OUT_DIR}/coffeemachine-realistic.webp", "WEBP", quality=90)
-    return final
+    for x, y, z, rx, ry, col in leaves:
+        i.ellipse(i.p(x, y, z), rx, ry, col)
+        i.ellipse(i.p(x - 0.08, y - 0.06, z + 0.14), rx * 0.42, ry * 0.42, shade(col, 1.35))
+    i.finish("plant-realistic.webp", 190, 290)
+
+def bookshelf():
+    i = Iso(1100, 75)
+    i.shadow(0.75, 0.5, 1.5, 0.95)
+    i.box(0.0, 0.0, 1.55, 1.05, 0, 4.8, WOOD)
+    i.box(0.1, 0.1, 1.45, 0.95, 0.2, 4.55, WOOD_D, edge=False)
+    for z in (1.2, 2.45, 3.7):
+        i.box(0.05, 0.05, 1.5, 1.0, z, z + 0.18, WOOD_L)
+    palette = [rgba(222, 78, 92), rgba(60, 120, 222), rgba(242, 190, 72), rgba(80, 182, 122),
+               rgba(158, 95, 208), rgba(242, 138, 78), rgba(70, 80, 118), rgba(252, 252, 255)]
+    for shelf, z0 in enumerate((0.3, 1.42, 2.68, 3.92)):
+        x = 0.18
+        for n in range(10):
+            w = 0.1 + ((shelf * 3 + n) % 3) * 0.03
+            h = 0.7 + ((n * 5 + shelf) % 4) * 0.12
+            col = palette[(shelf * 10 + n) % len(palette)]
+            i.box(x, 0.18, x + w, 0.88, z0, z0 + h, col, edge=False)
+            i.box(x, 0.18, x + 0.03, 0.88, z0, z0 + h, shade(col, 1.4), edge=False)
+            x += w + 0.03
+            if x > 1.38: break
+    i.box(0.5, 0.3, 0.85, 0.6, 4.7, 5.15, rgba(95, 75, 55))
+    i.ellipse(i.p(0.68, 0.45, 5.5), 14, 11, rgba(60, 165, 95))
+    i.finish("bookshelf-realistic.webp", 260, 380)
 
 def main():
-    print("Generating realistic furniture sprites...")
-    
-    print("  - Desk")
-    create_desk()
-    
-    print("  - Chair")
-    create_chair()
-    
-    print("  - Sofa sections")
-    create_sofa_section("left")
-    create_sofa_section("middle")
-    create_sofa_section("right")
-    
-    print("  - Plant")
-    create_plant()
-    
-    print("  - Bookshelf")
-    create_bookshelf()
-    
-    print("  - Coffee table")
-    create_coffee_table()
-    
-    print("  - Counter")
-    create_counter()
-    
-    print("  - Coffee machine")
-    create_coffee_machine()
-    
-    # Print sizes
-    print("\nAsset sizes:")
-    total = 0
-    for f in os.listdir(OUT_DIR):
-        if f.endswith("-realistic.webp"):
-            path = os.path.join(OUT_DIR, f)
-            size = os.path.getsize(path)
-            total += size
-            print(f"  {f}: {size / 1024:.1f} KB")
-    print(f"Total realistic furniture: {total / 1024:.1f} KB")
+    print("Generating HQ furniture...")
+    desk(); chair(); sofa("left"); sofa("mid"); sofa("right")
+    coffee_table(); counter(); coffee_machine(); plant(); bookshelf()
+    total = sum(os.path.getsize(f"{OUT_DIR}/{f}") for f in os.listdir(OUT_DIR) if f.endswith(".webp"))
+    print(f"Total: {total/1024:.1f} KB")
 
 if __name__ == "__main__":
     main()

@@ -5,8 +5,9 @@ import type { AvatarConfig } from "../shared/avatar";
 import { FURNITURE, TILE, planPath, seatAt, tileBlocked, walkable, type Furniture } from "../shared/map";
 import { MOVE_MAX_STEP_PX, MOVE_MIN_INTERVAL_MS, MOVE_SPEED, STATUS_LABEL, type Dir, type Emote, type Status, type TimerState, type UserState } from "../shared/protocol";
 import { DIR_ROWS, FRAME_H, FRAME_W, WALK_CYCLE, buildAvatarSheet } from "../avatar/draw";
+import { FRAME_H_HQ, FRAME_W_HQ, buildAvatarSheetHq } from "../avatar/drawHq";
 import { FURNITURE_ART } from "../assets/manifest";
-import { ART_RES, cachedFurnitureArt, drawBackground, trimFurnitureCache } from "./art";
+import { ART_RES, cachedFurnitureArt, drawBackground, invalidateFurnitureCache, trimFurnitureCache } from "./art";
 import { dotCanvas, drawLighting, monitorGlowCanvas, monitorSpots, shadowCanvas, shaftGeometry } from "./artfx";
 import { QUALITY_CONFIG, type Quality, type QualityConfig } from "./quality";
 import { buildHighFx, createHighFxState, teardownHighFx, updateHighFx, type HighFxState } from "./highfx";
@@ -127,6 +128,8 @@ export class OfficeScene {
 
   // ----- 그래픽 품질(하/중/상): 배경·가구·조명·그림자 텍스처는 '아트 텍스처'로 따로 관리하고, 품질을 바꾸면 전부 해제 후 다시 만들어요.
   private quality: Quality;
+  /** 품질 전환마다 올라가요. 늦은 비동기 로드 콜백이 옛 세대를 덮어쓰지 못하게. */
+  private artEpoch = 0;
   private qcfg: QualityConfig;
   private ready = false;
   private host: HTMLElement | null = null;
@@ -225,8 +228,10 @@ export class OfficeScene {
     this.quality = q;
     this.qcfg = QUALITY_CONFIG[q];
     if (!this.ready || this.destroyed) return;
+    this.artEpoch++;
     this.teardownArt();
     this.buildArt();
+    this.refreshAvatarStyles();
     if (this.host && this.app.renderer) {
       const r = this.targetResolution(this.host);
       if (r !== this.app.renderer.resolution) this.app.renderer.resize(VIEW_W, VIEW_H, r);
@@ -242,36 +247,61 @@ export class OfficeScene {
     return t;
   }
 
+  /** 가구 스프라이트만 다시 꽂아요(비동기 로드 완료 시). 예전 텍스처는 artTex에서도 제거해요. */
+  private rebuildFurnitureOnly() {
+    for (const sp of this.furnitureSprites) sp.destroy();
+    this.furnitureSprites = [];
+    this.coffeeSprite = null;
+    this.plants = [];
+    for (const t of this.furnitureTex.values()) {
+      const idx = this.artTex.indexOf(t);
+      if (idx >= 0) this.artTex.splice(idx, 1);
+      t.destroy(true);
+      this.artFreed++;
+    }
+    this.furnitureTex.clear();
+    invalidateFurnitureCache();
+    for (const it of FURNITURE) this.addFurniture(it);
+  }
+
+  private redrawBackground() {
+    if (!this.bgSprite) return;
+    // 기존 텍스처는 artTex에 남겨 두고 품질 전환 teardown에서 한꺼번에 해제해요.
+    this.bgSprite.texture = this.artTexture(drawBackground(this.qcfg.detail));
+  }
+
   private buildArt() {
     const cfg = this.qcfg;
-    
-    // 상 품질일 때 포토리얼 텍스처 로드 (아직 로드 안 됐으면)
+    const epoch = this.artEpoch;
+    const quality = this.quality;
+
+    // 상 품질 텍스처 lazy load — 완료 후 현재 품질/세대가 같으면 배경만 교체
     if (cfg.detail >= 2 && !areTexturesLoaded() && !areTexturesLoading()) {
       preloadPhotorealTextures().then(() => {
-        // 텍스처 로드 완료 후 배경 다시 그리기
-        if (this.ready && !this.destroyed && this.quality === "high" && this.bgSprite) {
-          this.bgSprite.texture.destroy(true);
-          this.bgSprite.texture = this.artTexture(drawBackground(cfg.detail));
+        if (this.destroyed || this.artEpoch !== epoch || this.quality !== quality) return;
+        if (this.qcfg.detail < 2) {
+          unloadPhotorealTextures();
+          return;
         }
+        this.redrawBackground();
       });
     }
-    
-    // 중·상 품질일 때 가구 스프라이트 로드 (아직 로드 안 됐으면)
+
+    // 중·상 가구 스프라이트 lazy load — 캐시를 비우고 다시 그려야 스프라이트가 적용돼요
     if (cfg.detail >= 1 && !areFurnitureLoaded() && !areFurnitureLoading()) {
       preloadFurnitureSprites().then(() => {
-        // 가구 스프라이트 로드 완료 후 가구 다시 그리기
-        if (this.ready && !this.destroyed && cfg.detail >= 1) {
-          for (const sp of this.furnitureSprites) sp.destroy();
-          this.furnitureSprites = [];
-          this.coffeeSprite = null;
-          this.plants = [];
-          this.furnitureTex.clear();
-          trimFurnitureCache(cfg.detail);
-          for (const it of FURNITURE) this.addFurniture(it);
+        if (this.destroyed || this.artEpoch !== epoch || this.quality !== quality) {
+          if (this.qcfg.detail < 1) unloadFurnitureSprites();
+          return;
         }
+        if (this.qcfg.detail < 1) {
+          unloadFurnitureSprites();
+          return;
+        }
+        this.rebuildFurnitureOnly();
       });
     }
-    
+
     if (this.bgSprite) this.bgSprite.texture = this.artTexture(drawBackground(cfg.detail));
     trimFurnitureCache(cfg.detail);
     for (const it of FURNITURE) this.addFurniture(it);
@@ -280,7 +310,6 @@ export class OfficeScene {
       for (const a of this.avatars.values()) this.addShadow(a);
     }
     if (cfg.lighting) this.buildLighting();
-    // 상 품질 전용 고급 효과 (lazy 로드)
     if (cfg.postFx || cfg.floorReflect || cfg.volumetric || cfg.ambientOcclusion || cfg.dynamicLight) {
       this.highFx = createHighFxState();
       buildHighFx(this.highFx, this.lightLayer, this.world);
@@ -549,7 +578,7 @@ export class OfficeScene {
     const { sheet, frames } = this.makeFrames(u.avatar);
     const sprite = new Sprite(frames[0][0]);
     sprite.anchor.set(0.5, 1);
-    sprite.scale.set(CHAR_SCALE);
+    sprite.scale.set(this.avatarScale());
     const sp = toScreen(u.x, u.y);
     sprite.x = sp.x;
     sprite.y = sp.y + 3;
@@ -603,13 +632,41 @@ export class OfficeScene {
     if (a.isMe) this.lastSent = { x: a.x, y: a.y, dir: a.dir, moving: false, at: 0 };
   }
 
+  private avatarScale() {
+    // HQ 프레임이 커서 스케일을 줄여 화면 크기는 비슷하게, 살짝만 키워요
+    return this.quality === "high" ? CHAR_SCALE * (FRAME_H / FRAME_H_HQ) * 1.2 : CHAR_SCALE;
+  }
+
+  private avatarFrameH() {
+    return this.quality === "high" ? FRAME_H_HQ : FRAME_H;
+  }
+
   private makeFrames(cfg: AvatarConfig): { sheet: Texture; frames: Texture[][] } {
-    const sheet = ownTex(buildAvatarSheet(cfg));
+    const hq = this.quality === "high";
+    const fw = hq ? FRAME_W_HQ : FRAME_W;
+    const fh = hq ? FRAME_H_HQ : FRAME_H;
+    const sheet = ownTex(hq ? buildAvatarSheetHq(cfg) : buildAvatarSheet(cfg));
+    if (hq) sheet.source.scaleMode = "linear";
     this.sheetsMade++;
     const frames = DIR_ROWS.map((_, row) =>
-      [0, 1, 2].map((f) => new Texture({ source: sheet.source, frame: new Rectangle(f * FRAME_W, row * FRAME_H, FRAME_W, FRAME_H) })),
+      [0, 1, 2].map((f) => new Texture({ source: sheet.source, frame: new Rectangle(f * fw, row * fh, fw, fh) })),
     );
     return { sheet, frames };
+  }
+
+  /** 품질 전환 시 전원 아바타를 해당 품질 시트로 다시 그려요. */
+  private refreshAvatarStyles() {
+    for (const a of this.avatars.values()) {
+      const old = { sheet: a.sheet, frames: a.frames };
+      const next = this.makeFrames(JSON.parse(a.avatarKey) as AvatarConfig);
+      a.frames = next.frames;
+      a.sheet = next.sheet;
+      a.sprite.scale.set(this.avatarScale());
+      a.sprite.texture = next.frames[DIR_ROWS.indexOf(a.dir) >= 0 ? DIR_ROWS.indexOf(a.dir) : 0][0];
+      for (const row of old.frames) for (const t of row) t.destroy(false);
+      old.sheet.destroy(true);
+      this.sheetsFreed++;
+    }
   }
 
   /** 아바타 시트와 거기서 자른 프레임 텍스처를 모두 해제해요(소스는 시트가 주인). */
@@ -628,6 +685,7 @@ export class OfficeScene {
     a.frames = next.frames;
     a.sheet = next.sheet;
     a.avatarKey = key;
+    a.sprite.scale.set(this.avatarScale());
     a.sprite.texture = next.frames[DIR_ROWS.indexOf(a.dir) >= 0 ? DIR_ROWS.indexOf(a.dir) : 0][0];
     for (const row of old.frames) for (const t of row) t.destroy(false);
     old.sheet.destroy(true);
@@ -920,7 +978,8 @@ export class OfficeScene {
           tilt = Math.sin(cyc * Math.PI * 2) * 0.035;
         } else breathe = Math.sin(this.clock * 2.1 + a.phase);
       }
-      a.sprite.scale.set(CHAR_SCALE * (1 - 0.006 * breathe), CHAR_SCALE * (1 + 0.014 * breathe));
+      const baseScale = this.avatarScale();
+      a.sprite.scale.set(baseScale * (1 - 0.006 * breathe), baseScale * (1 + 0.014 * breathe));
       a.sprite.rotation = tilt;
       a.sprite.x = Math.round(sp.x);
       a.sprite.y = Math.round(sp.y) + 3 - bob;
@@ -938,7 +997,7 @@ export class OfficeScene {
       if (a.timer || a.timerSecs >= 0) this.refreshTimer(a, now);
 
       // 머리 위 세로 배치: 머리 → 이름표(상태 배지) → 말풍선 → 이모트 (겹치지 않게 아래부터 쌓아요)
-      let y = -FRAME_H * CHAR_SCALE + 2;
+      let y = -this.avatarFrameH() * baseScale + 2;
       a.nameRow.y = y - 10;
       y -= 21;
       if (a.bubble) {
