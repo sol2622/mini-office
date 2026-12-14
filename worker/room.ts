@@ -20,6 +20,7 @@ import {
   CHAT_RATE,
   DIRS,
   EMOTES,
+  isHeldKind,
   MOVE_BUDGET_CAP_PX,
   MOVE_BUDGET_REFILL_PX_PER_MS,
   MOVE_MAX_STEP_PX,
@@ -55,6 +56,7 @@ interface Attachment {
   lastMoveAt: number;
   chatTimes: number[];
   lastEmoteAt: number;
+  lastHoldAt?: number;
   lastStatusAt: number;
   /** 뽀모도로: 이 연결 사람의 타이머 종료 시각(서버 시계, ms). 다른 사람에게는 남은 시간만 보여 줘요. */
   timer?: { phase: TimerPhase; endsAt: number };
@@ -517,6 +519,22 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
         a.lastEmoteAt = now;
         ws.serializeAttachment(a);
         this.broadcast({ t: "emote", id: user.id, emote: msg.emote });
+        return;
+      }
+      case "hold": {
+        const item = msg.item === null ? null : isHeldKind(msg.item) ? msg.item : undefined;
+        if (item === undefined) {
+          this.strike(ws, a, STRIKE.malformed, now);
+          return;
+        }
+        if (now - (a.lastHoldAt ?? 0) < 200) {
+          this.strike(ws, a, STRIKE.throttled, now);
+          return;
+        }
+        a.lastHoldAt = now;
+        user.held = item;
+        ws.serializeAttachment(a);
+        this.broadcast({ t: "hold", id: user.id, item });
         return;
       }
       case "leave": {

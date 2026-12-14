@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { OfficeScene } from "../game/OfficeScene";
 import { DEFAULT_HEARTBEAT, OfficeConnection, type Heartbeat } from "../game/net";
-import { CHAT_MAX_LEN, STATUS_MIN_INTERVAL_MS, isValidRoomName, EMOTES, EMOTE_LABEL, STATUSES, STATUS_LABEL, type BoardPost, BOARD_MAX_POSTS, type ChatMessage, type ClientMsg, type Emote, type ServerMsg, type Status, type UserState } from "../shared/protocol";
+import { CHAT_MAX_LEN, HELD_LABEL, STATUS_MIN_INTERVAL_MS, isValidRoomName, EMOTES, EMOTE_LABEL, STATUSES, STATUS_LABEL, type BoardPost, BOARD_MAX_POSTS, type ChatMessage, type ClientMsg, type Emote, type HeldKind, type ServerMsg, type Status, type UserState } from "../shared/protocol";
 import { AvatarPreview } from "./AvatarPreview";
 import { BoardPanel } from "./Board";
+import { CoffeePicker } from "./CoffeePicker";
+import { Hotbar, type HotbarSlot } from "./Hotbar";
 import { Joystick, isTouchDevice } from "./Joystick";
 import { QualityMenu } from "./QualityMenu";
 import { clearSavedQuality, decideDefaultQuality, initialQuality, readDeviceSignals, saveQuality, type Quality } from "../game/quality";
@@ -47,6 +49,9 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   tabRef.current = tab;
   const [conn, setConn] = useState<"connecting" | "open" | "closed">("connecting");
   const [toast, setToast] = useState<string | null>(null);
+  const [coffeeOpen, setCoffeeOpen] = useState(false);
+  const [hotbarSlot, setHotbarSlot] = useState<HotbarSlot>("hands");
+  const [ownedCoffee, setOwnedCoffee] = useState<Set<HeldKind>>(() => new Set());
   const [fatal, setFatal] = useState<string | null>(null);
   const [nameTaken, setNameTaken] = useState(false);
   const [text, setText] = useState("");
@@ -103,8 +108,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
       onMove: (x, y, dir, moving) => connRef.current?.send({ t: "move", x, y, dir, moving }),
       onSeat: (kind) => setMyStatus(kind === "focus" ? "focus" : "chat", true),
       onInteract: () => {
-        connRef.current?.send({ t: "emote", emote: "coffee" });
-        flash("☕ 커피 한 잔 내렸어요! 오늘도 화이팅");
+        setCoffeeOpen(true);
       },
     }, qualityRef.current);
     sceneRef.current = scene;
@@ -127,6 +131,14 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
           setUsers(map);
           setChat(m.chat);
           setBoard(m.board ?? []);
+          {
+            // 재접속 시 손에 든 커피·핫바 복원
+            const mine = map[m.you];
+            const owned = new Set<HeldKind>();
+            if (mine?.held === "americano" || mine?.held === "iced") owned.add(mine.held);
+            setOwnedCoffee(owned);
+            setHotbarSlot(mine?.held === "americano" || mine?.held === "iced" ? mine.held : "hands");
+          }
           pomoRef.current?.resend(); // 재접속이면 서버가 모르는 내 타이머를 다시 알려요
           break;
         }
@@ -159,6 +171,10 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
           break;
         case "emote":
           scene.showEmote(m.id, m.emote);
+          break;
+        case "hold":
+          scene.setHeld(m.id, m.item);
+          updateUsers((u) => (u[m.id] ? { ...u, [m.id]: { ...u[m.id], held: m.item } } : u));
           break;
         case "left":
           scene.removeUser(m.id);
@@ -305,6 +321,54 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
     setText("");
   };
 
+  const applyHold = (slot: HotbarSlot) => {
+    const item = slot === "hands" ? null : slot;
+    setHotbarSlot(slot);
+    sceneRef.current?.setHeld(meRef.current ?? "", item);
+    connRef.current?.send({ t: "hold", item });
+  };
+
+  const selectHotbar = (slot: HotbarSlot) => {
+    if (slot !== "hands" && !ownedCoffee.has(slot)) {
+      flash("커피머신에서 먼저 뽑아 주세요");
+      return;
+    }
+    applyHold(slot);
+  };
+
+  const brewCoffee = (kind: HeldKind) => {
+    setCoffeeOpen(false);
+    setOwnedCoffee((prev) => new Set(prev).add(kind));
+    connRef.current?.send({ t: "emote", emote: "coffee" });
+    applyHold(kind);
+    flash(`${kind === "iced" ? "🧊" : "☕"} ${HELD_LABEL[kind]} 내렸어요! 핫바에서 바꿔 들 수 있어요`);
+  };
+
+  const ownedCoffeeRef = useRef(ownedCoffee);
+  ownedCoffeeRef.current = ownedCoffee;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const map: Record<string, HotbarSlot> = { Digit1: "hands", Digit2: "americano", Digit3: "iced", Numpad1: "hands", Numpad2: "americano", Numpad3: "iced" };
+      const slot = map[e.code];
+      if (!slot) return;
+      e.preventDefault();
+      if (slot !== "hands" && !ownedCoffeeRef.current.has(slot)) {
+        flash("커피머신에서 먼저 뽑아 주세요");
+        return;
+      }
+      const item = slot === "hands" ? null : slot;
+      setHotbarSlot(slot);
+      const id = meRef.current;
+      if (id) sceneRef.current?.setHeld(id, item);
+      connRef.current?.send({ t: "hold", item });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   useEffect(() => {
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight });
   }, [chat]);
@@ -345,7 +409,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
       <div className="office-body">
         <section className="map-wrap">
           <div className="map" ref={host} />
-          <p className="hint">방향키 / WASD로 화면 방향대로 이동(두 키를 같이 누르면 바닥 줄을 따라 걸어요) · 바닥을 클릭하면 걸어가요 · 책상 의자에 앉으면 집중 중, 소파는 수다 가능 · 커피머신을 눌러 보세요</p>
+          <p className="hint">방향키 / WASD로 이동 · 바닥 클릭으로 걷기 · 책상=집중, 소파=수다 · 커피머신에서 아아/아메리카노 · 하단 핫바(1~3)로 들고 다니기</p>
           {showTip && (
             <div className="a2hs" role="note" data-testid="a2hs-tip">
               <span>📲 주소창 없이 크게 보려면 공유 버튼 → <b>홈 화면에 추가</b>로 열어 보세요.</span>
@@ -365,6 +429,8 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
               </button>
             </div>
           )}
+          <Hotbar selected={hotbarSlot} owned={ownedCoffee} onSelect={selectHotbar} />
+          <CoffeePicker open={coffeeOpen} onPick={brewCoffee} onClose={() => setCoffeeOpen(false)} />
           {toast && (
             <div className="toast" role="status">
               {toast}

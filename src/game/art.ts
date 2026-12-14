@@ -522,48 +522,55 @@ function furnitureToSpriteKey(it: Furniture): FurnitureKey | null {
 }
 
 /**
- * 실사 스프라이트를 절차적 가구와 같은 footprint 캔버스·앵커에 맞춰 넣어요.
- * (예전 하단중앙 앵커는 떠 보이고 소파가 갈라져서, isoArt와 동일한 뒤쪽 모서리 앵커를 써요.)
+ * 실사 스프라이트: footprint 뒤쪽 모서리 앵커는 절차적과 같고,
+ * 세로를 먼저 채워서 납작·작게 보이지 않게 해요(가로가 footprint보다 커도 괜찮아요).
  */
 function drawFurnitureFromSprite(it: Furniture, img: HTMLImageElement, top: number, depthBias = 0): FurnitureArt {
-  const w = (it.w + it.h) * HALF_W;
-  const h = (it.w + it.h) * HALF_H + top + 2;
+  const footW = (it.w + it.h) * HALF_W;
+  const footH = (it.w + it.h) * HALF_H;
+  // 스프라이트가 위로 더 솟도록 캔버스를 키워요
+  const w = footW * 1.25;
+  const h = footH + top + 2;
   const { c, ctx } = mk(w, h);
 
   const aspect = img.height / Math.max(1, img.width);
-  let dw = w * 0.98;
-  let dh = dw * aspect;
-  if (dh > h - 2) {
-    dh = h - 2;
-    dw = dh / aspect;
+  // 세로 우선: 높이를 거의 꽉 채움 → 책상·소파가 납작해지지 않아요
+  let dh = h - 2;
+  let dw = dh / aspect;
+  // 너무 가로로만 길면 살짝만 줄여요
+  if (dw > w * 1.35) {
+    dw = w * 1.35;
+    dh = dw * aspect;
   }
   const dx = (w - dw) / 2;
-  // 바닥 마름모 아랫변에 맞추도록 하단 정렬
   const dy = h - dh - 1;
   ctx.drawImage(img, dx, dy, dw, dh);
 
-  return { canvas: c, anchorX: it.h * HALF_W, anchorY: top, depthBias };
+  // footprint 뒤쪽 모서리가 절차적과 같은 월드 위치에 오도록 앵커 보정
+  const anchorX = (w - footW) / 2 + it.h * HALF_W;
+  return { canvas: c, anchorX, anchorY: top, depthBias };
 }
 
 function spriteTopFor(it: Furniture): number {
   switch (it.kind) {
     case "desk":
-      return 64;
-    case "chair":
-    case "sofa":
-      return 44;
-    case "coffeeTable":
-      return 34;
-    case "counter":
-      return 46;
-    case "coffeeMachine":
       return 96;
+    case "chair":
+      return 78;
+    case "sofa":
+      return 72;
+    case "coffeeTable":
+      return 52;
+    case "counter":
+      return 78;
+    case "coffeeMachine":
+      return 120;
     case "plant":
-      return 60;
+      return 88;
     case "bookshelf":
-      return 92;
+      return 120;
     default:
-      return 48;
+      return 72;
   }
 }
 
