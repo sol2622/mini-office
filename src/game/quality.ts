@@ -5,9 +5,9 @@ export type Quality = "low" | "mid" | "high";
 export const QUALITIES: Quality[] = ["low", "mid", "high"];
 export const QUALITY_LABEL: Record<Quality, string> = { low: "하", mid: "중", high: "상" };
 export const QUALITY_DESC: Record<Quality, string> = {
-  low: "가장 가벼워요 (기본 그래픽, 해상도 1배)",
-  mid: "그림자·조명·질감 + 기본 움직임 (해상도 최대 1.5배)",
-  high: "극한 프리미엄: PBR 조명, 동적 그림자, 블룸·DOF·필름 그레인, 반사 바닥, 창가 볼류메트릭 광선, 고해상도 텍스처 (해상도 최대 2배)",
+  low: "기본 그래픽 (가장 가벼움)",
+  mid: "하와 같은 가구·배치 + 그림자·조명·질감 다듬기",
+  high: "실사 바닥·벽·러그 + 심즈풍 아바타 + 블룸·광선·반사 등 프리미엄 효과",
 };
 
 /** 품질별 렌더 설정. 숫자 detail은 art.ts의 그림 단계(0 기본 / 1 중 / 2 상)예요. */

@@ -5,14 +5,11 @@ import { FLOOR_THICK, ROOM, VIEW_H, VIEW_W, WALL_H, toScreen } from "./iso";
 import { SCONCES } from "./artfx";
 import {
   areTexturesLoaded,
-  areFurnitureLoaded,
-  getFurnitureImage,
   drawPhotorealFloor,
   drawPhotorealRug,
   drawContactShadows,
   drawWarmWindowLight,
 } from "./photoreal";
-import type { FurnitureKey } from "../assets";
 
 /** 지금 그리고 있는 그림의 디테일 단계(0 기본 = '하', 1 = '중', 2 = '상'). drawBackground/drawFurniture가 정해요. */
 let curLevel = 0;
@@ -488,78 +485,9 @@ function isoArt(it: Furniture, top: number, back: (g: Painter) => void, front?: 
   return { canvas: b.c, front: f, anchorX: it.h * HALF_W, anchorY: top, depthBias };
 }
 
-/** 가구 종류 → 스프라이트 키 매핑 */
-function furnitureToSpriteKey(it: Furniture): FurnitureKey | null {
-  switch (it.kind) {
-    case "desk": return "desk";
-    case "chair": return "chair";
-    case "sofa":
-      if (it.id === "sofa1") return "sofaLeft";
-      if (it.id === "sofa5") return "sofaRight";
-      return "sofaMid";
-    case "coffeeTable": return "coffeeTable";
-    case "counter": return "counter";
-    case "coffeeMachine": return "coffeeMachine";
-    case "plant": return "plant";
-    case "bookshelf": return "bookshelf";
-    default: return null;
-  }
-}
-
-/** 스프라이트 이미지로 가구를 그려요 (중·상 품질). 이미지는 하단 정렬 레터박스. */
-function drawFurnitureFromSprite(it: Furniture, img: HTMLImageElement, _level: number): FurnitureArt | null {
-  const { c, ctx } = mk(img.width / R, img.height / R);
-  ctx.scale(1 / R, 1 / R);
-  ctx.drawImage(img, 0, 0);
-
-  // 앵커: 스프라이트 하단 중앙 ≈ footprint 뒤쪽 모서리
-  const anchorX = img.width / (2 * R);
-  let anchorY = img.height / R - 4;
-  let depthBias = 0;
-
-  switch (it.kind) {
-    case "desk":
-      anchorY = img.height / R - 8;
-      break;
-    case "chair":
-    case "sofa":
-      anchorY = img.height / R - 6;
-      break;
-    case "coffeeTable":
-    case "counter":
-      anchorY = img.height / R - 5;
-      break;
-    case "coffeeMachine":
-      anchorY = img.height / R - 4;
-      depthBias = 2;
-      break;
-    case "plant":
-      anchorY = img.height / R - 4;
-      break;
-    case "bookshelf":
-      anchorY = img.height / R - 6;
-      break;
-  }
-
-  return { canvas: c, anchorX, anchorY, depthBias };
-}
-
-/** 가구 하나를 그려요. 같은 종류는 크기만 다르고 그림 규칙이 같아요. */
+/** 가구 하나를 그려요. 하·중·상 모두 같은 아이소 앵커·배치(절차적). 스프라이트는 배치가 어긋나서 쓰지 않아요. */
 function drawFurniture(it: Furniture, level = 0): FurnitureArt | null {
   curLevel = level;
-  
-  // 중·상 품질이고 스프라이트가 로드되어 있으면 스프라이트 사용
-  if (level >= 1 && areFurnitureLoaded()) {
-    const spriteKey = furnitureToSpriteKey(it);
-    if (spriteKey) {
-      const img = getFurnitureImage(spriteKey);
-      if (img) {
-        return drawFurnitureFromSprite(it, img, level);
-      }
-    }
-  }
-  
-  // 하 품질이거나 스프라이트가 없으면 절차적 렌더링
   const W = it.w;
   const D = it.h;
   switch (it.kind) {
