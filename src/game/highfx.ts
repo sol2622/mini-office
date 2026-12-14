@@ -142,15 +142,16 @@ export function filmGrainCanvas(): HTMLCanvasElement {
 
 export function colorGradingCanvas(): HTMLCanvasElement {
   const { c, ctx } = canvas(VIEW_W, VIEW_H);
+  // 상 전용 그레이딩(중 artfx grade와 이중 적용하지 않아요). 조금 더 따뜻하고 선명하게.
   const warm = ctx.createLinearGradient(0, 0, 0, VIEW_H);
-  warm.addColorStop(0, "rgba(255, 220, 180, 0.08)");
-  warm.addColorStop(0.4, "rgba(255, 200, 150, 0.03)");
-  warm.addColorStop(1, "rgba(180, 160, 220, 0.06)");
+  warm.addColorStop(0, "rgba(255, 210, 150, 0.14)");
+  warm.addColorStop(0.4, "rgba(255, 200, 160, 0.05)");
+  warm.addColorStop(1, "rgba(100, 120, 200, 0.1)");
   ctx.fillStyle = warm;
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-  const vig = ctx.createRadialGradient(VIEW_W / 2, VIEW_H / 2, VIEW_H * 0.3, VIEW_W / 2, VIEW_H / 2, VIEW_H * 0.9);
+  const vig = ctx.createRadialGradient(VIEW_W / 2, VIEW_H / 2, VIEW_H * 0.28, VIEW_W / 2, VIEW_H / 2, VIEW_H * 0.92);
   vig.addColorStop(0, "rgba(0, 0, 0, 0)");
-  vig.addColorStop(1, "rgba(50, 20, 40, 0.15)");
+  vig.addColorStop(1, "rgba(45, 18, 40, 0.22)");
   ctx.fillStyle = vig;
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
   return c;

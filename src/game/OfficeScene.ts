@@ -327,7 +327,8 @@ export class OfficeScene {
   }
 
   private buildLighting() {
-    const level = this.qcfg.detail >= 2 ? 2 : 1;
+    const high = this.qcfg.detail >= 2;
+    const level = high ? 2 : 1;
     const lc = drawLighting(level);
     const mk = (c: HTMLCanvasElement, blend: "add" | "normal", alpha = 1) => {
       const sp = new Sprite(this.artTexture(c));
@@ -336,7 +337,8 @@ export class OfficeScene {
       this.lightLayer.addChild(sp);
       return sp;
     };
-    this.shaftsSprite = mk(lc.shafts, "add", 0.9);
+    // 상은 볼류메트릭이 빛줄기를 담당해서, 중용 샤프트는 약하게만 깔아요 (겹치면 중·상이 비슷해 보여요).
+    this.shaftsSprite = mk(lc.shafts, "add", high ? 0.35 : 0.9);
     this.glowSprite = mk(lc.glow, "add", 1);
     // 모니터 빛: 중은 고정, 상은 깜빡여요
     const mtex = this.artTexture(monitorGlowCanvas());
@@ -368,7 +370,8 @@ export class OfficeScene {
         this.dust.push({ sprite: sp, win: i % wins, t: r(1), s: r(2), z: 8 + r(3) * 56, vt: 0.012 + r(4) * 0.02, vs: (r(5) - 0.5) * 0.03, phase: r(6) * 6.28 });
       }
     }
-    mk(lc.grade, "normal", 1); // 맨 위: 비네팅·색감
+    // 상은 highfx 색보정을 쓰므로 artfx 그레이딩을 또 올리지 않아요.
+    if (!high) mk(lc.grade, "normal", 1);
   }
 
   /** 가상 조이스틱: 화면 방향 8방향(각 -1/0/1). 기존 이동 경로(stepMe)를 그대로 써서 서버 검증도 같아요. */
