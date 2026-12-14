@@ -649,21 +649,32 @@ export class OfficeScene {
     const root = new Container();
     const iced = item === "iced";
     const g = new Graphics();
-    // 컵 몸체
-    g.roundRect(-6, -18, 12, 16, 2).fill({ color: iced ? 0xe8f4ff : 0xf5f0e8 });
-    g.roundRect(-5, -16, 10, 12, 1.5).fill({ color: iced ? 0x7ec8ff : 0x4a2c1a });
     if (iced) {
-      g.rect(-4, -14, 3, 3).fill({ color: 0xffffff, alpha: 0.7 });
-      g.rect(0, -11, 2.5, 2.5).fill({ color: 0xffffff, alpha: 0.55 });
-      g.rect(2, -15, 2, 2).fill({ color: 0xffffff, alpha: 0.5 });
+      // 아이스 아메리카노: 투명 컵 + 진한 커피 + 얼음 + 빨대 (얼음 덩어리처럼 안 보이게)
+      g.roundRect(-7, -20, 14, 18, 2).fill({ color: 0xdce8f5, alpha: 0.55 });
+      g.roundRect(-6, -12, 12, 9, 1.5).fill({ color: 0x3a2418 }); // 커피
+      g.roundRect(-6, -14, 12, 3, 1).fill({ color: 0x5a3a28, alpha: 0.85 }); // 수면
+      // 얼음 조각(커피 위)
+      g.roundRect(-5, -17, 3.2, 3.2, 0.6).fill({ color: 0xffffff, alpha: 0.85 });
+      g.roundRect(-1.2, -18.2, 3.6, 3.4, 0.6).fill({ color: 0xe8f6ff, alpha: 0.9 });
+      g.roundRect(2.4, -16.5, 2.8, 2.8, 0.5).fill({ color: 0xffffff, alpha: 0.75 });
+      // 컵 하이라이트
+      g.rect(-5.5, -18, 1.5, 14).fill({ color: 0xffffff, alpha: 0.28 });
+      // 뚜껑 + 빨대
+      g.roundRect(-7.2, -21, 14.4, 2.5, 1).fill({ color: 0xffffff });
+      g.roundRect(1.5, -30, 1.8, 10, 0.8).fill({ color: 0xff8fb1 });
+      g.circle(2.4, -30.5, 1.4).fill({ color: 0xff6f91 });
+      // 홀더 밴드
+      g.roundRect(-7.5, -7, 15, 3.5, 1).fill({ color: 0xd4a574 });
     } else {
-      // 김
+      // 핫 아메리카노: 종이컵 + 김
+      g.roundRect(-6, -18, 12, 16, 2).fill({ color: 0xf5f0e8 });
+      g.roundRect(-5, -16, 10, 12, 1.5).fill({ color: 0x4a2c1a });
       g.circle(-2, -22, 2).fill({ color: 0xffffff, alpha: 0.35 });
       g.circle(2, -25, 1.5).fill({ color: 0xffffff, alpha: 0.28 });
+      g.roundRect(-6.5, -19, 13, 3, 1).fill({ color: 0x2a1f2e });
+      g.roundRect(-7, -6, 14, 4, 1).fill({ color: 0xd4a574 });
     }
-    // 뚜껑/홀더
-    g.roundRect(-6.5, -19, 13, 3, 1).fill({ color: iced ? 0xffffff : 0x2a1f2e });
-    g.roundRect(-7, -6, 14, 4, 1).fill({ color: 0xd4a574 });
     root.addChild(g);
     return root;
   }

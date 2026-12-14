@@ -7,7 +7,7 @@ const SLOTS: HotbarSlot[] = ["hands", "americano", "iced"];
 const SLOT_ICON: Record<HotbarSlot, string> = {
   hands: "✋",
   americano: "☕",
-  iced: "🧊",
+  iced: "🥤",
 };
 
 const SLOT_TITLE: Record<HotbarSlot, string> = {

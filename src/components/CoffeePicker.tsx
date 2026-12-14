@@ -26,7 +26,7 @@ export function CoffeePicker({
             ☕ {HELD_LABEL.americano}
           </button>
           <button type="button" className="btn btn-primary" data-testid="coffee-iced" onClick={() => onPick("iced")}>
-            🧊 {HELD_LABEL.iced}
+            🥤 {HELD_LABEL.iced}
           </button>
           <button type="button" className="btn btn-ghost" onClick={onClose}>
             취소
