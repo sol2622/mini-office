@@ -2,7 +2,7 @@ import { useState } from "react";
 import { EntryScreen } from "./components/EntryScreen";
 import { CharacterCreator } from "./components/CharacterCreator";
 import { Office } from "./components/Office";
-import { clearProfile, loadProfile, saveProfile, type GuestProfile } from "./storage";
+import { clearProfile, loadAccount, loadProfile, saveAccount, saveProfile, defaultProgress, type GuestProfile } from "./storage";
 
 type Screen =
   | { kind: "entry" }
@@ -16,16 +16,34 @@ export default function App() {
   // 저장된 게스트 프로필이 있으면 바로 오피스로
   const [screen, setScreen] = useState<Screen>(() => (loadProfile() ? { kind: "office" } : { kind: "entry" }));
 
-  if (screen.kind === "entry" || !profile && screen.kind === "office") {
-    return <EntryScreen onGuest={(name) => setScreen({ kind: "create", name, editing: false })} />;
+  if (screen.kind === "entry" || (!profile && screen.kind === "office")) {
+    return (
+      <EntryScreen
+        onGuest={(name) => {
+          // 이름 기준 로그인: 저장된 계정이 있으면 바로 입장
+          const acc = loadAccount(name);
+          if (acc) {
+            saveProfile({ name: acc.name, avatar: acc.avatar });
+            setProfile({ name: acc.name, avatar: acc.avatar });
+            setScreen({ kind: "office" });
+            return;
+          }
+          setScreen({ kind: "create", name, editing: false });
+        }}
+      />
+    );
   }
   if (screen.kind === "rename" && profile) {
     return (
       <EntryScreen
         rename={{ taken: screen.taken, avatar: profile.avatar }}
         onGuest={(name) => {
+          const prev = loadAccount(profile.name);
           const next = { name, avatar: profile.avatar };
-          saveProfile(next);
+          saveAccount({
+            ...next,
+            progress: prev?.progress ?? defaultProgress(),
+          });
           setProfile(next);
           setScreen({ kind: "office" });
         }}
@@ -40,7 +58,11 @@ export default function App() {
         editing={screen.editing}
         onBack={() => setScreen(screen.editing ? { kind: "office" } : { kind: "entry" })}
         onSave={(p) => {
-          saveProfile(p);
+          const prev = loadAccount(p.name);
+          saveAccount({
+            ...p,
+            progress: prev?.progress ?? defaultProgress(),
+          });
           setProfile(p);
           setScreen({ kind: "office" });
         }}

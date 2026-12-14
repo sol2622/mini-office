@@ -1,6 +1,6 @@
 // 아이소메트릭 오피스 배경(뒤쪽 벽 두 면, 마름모 바닥, 러그, 벽걸이)과 가구를 코드로 그려요.
 // 중·하 품질은 Canvas 2D 다각형으로, 상 품질은 CC0 텍스처로 그려요.
-import { FURNITURE, TILE, type Furniture } from "../shared/map";
+import { FURNITURE, TILE, getMap, type Furniture, type MapId } from "../shared/map";
 import { FLOOR_THICK, ROOM, VIEW_H, VIEW_W, WALL_H, toScreen } from "./iso";
 import { SCONCES } from "./artfx";
 import {
@@ -139,9 +139,11 @@ function mk(w: number, h: number) {
 /** 월드 좌표(타일, 높이 px) → 배경 캔버스 좌표 */
 const worldProj: Proj = (a, b, z) => toScreen(a * TILE, b * TILE, z);
 
-/** 벽(두 면), 바닥, 러그, 벽걸이(창문·화이트보드)까지 한 장에 그린 배경. level 0=하(기존 그림 그대로), 1=중, 2=상 */
-export function drawBackground(level = 0): HTMLCanvasElement {
+/** 벽(두 면), 바닥, 러그, 벽걸이(창문·화이트보드)까지 한 장에 그린 배경. level 0=하, 1=중, 2=상 */
+export function drawBackground(level = 0, mapId: MapId = "office"): HTMLCanvasElement {
   curLevel = level;
+  if (mapId === "plaza") return drawPlazaBackground(level);
+
   const { c, ctx } = mk(VIEW_W, VIEW_H);
   const g = new Painter(ctx, worldProj);
   const { u0, v0, u1, v1 } = ROOM;
@@ -297,6 +299,60 @@ export function drawBackground(level = 0): HTMLCanvasElement {
   return c;
 }
 
+/** 광장(공원) 배경: 잔디 + 낮은 울타리 + 하늘빛 */
+function drawPlazaBackground(level: number): HTMLCanvasElement {
+  const { c, ctx } = mk(VIEW_W, VIEW_H);
+  const g = new Painter(ctx, worldProj);
+  const { u0, v0, u1, v1 } = ROOM;
+  const H = WALL_H * 0.55;
+  const T = 0.25;
+
+  g.faceL(v1, u0, u1, -FLOOR_THICK, 0, "#6a9a4e");
+  g.faceR(u1, v0, v1, -FLOOR_THICK, 0, "#5a8a42");
+
+  // 잔디 타일 + 가운데 돌길
+  for (let v = v0; v < v1; v++) {
+    for (let u = u0; u < u1; u++) {
+      const path = (u >= 9 && u <= 12) || (v >= 6 && v <= 9 && u >= 7 && u <= 14);
+      const tone = level >= 1 ? (hash(u, v, 3) - 0.5) * 0.08 : 0;
+      if (path) {
+        const base = (u + v) % 2 ? "#d4c4a8" : "#cbb89a";
+        g.top(u, v, u + 1, v + 1, 0, tone ? shade(base, tone) : base, "rgba(120, 100, 70, 0.35)");
+      } else {
+        const base = (u + v) % 2 ? "#7ec86a" : "#6fba5c";
+        g.top(u, v, u + 1, v + 1, 0, tone ? shade(base, tone) : base, "rgba(40, 90, 40, 0.3)");
+        if (level >= 1 && hash(u, v, 9) > 0.72) {
+          g.top(u + 0.3, v + 0.3, u + 0.55, v + 0.45, 0, "rgba(255, 220, 80, 0.45)", null); // 작은 꽃
+        }
+      }
+    }
+  }
+
+  // 분수 주변 원형 광장 느낌
+  g.top(9.2, 5.2, 12.8, 8.8, 0, "#c5b79a", "rgba(90, 80, 60, 0.4)");
+
+  if (level >= 1) floorShadows(g, ctx, level, getMap("plaza").furniture);
+
+  // 낮은 생울타리 벽
+  g.faceL(v0, u0, u1, 0, H, "#5a9a48");
+  for (let u = u0; u < u1; u += 0.6) g.faceL(v0, u, u + 0.3, 0, H, "#6aad55", null);
+  g.faceR(u0, v0, v1, 0, H, "#4e8c3f");
+  for (let v = v0; v < v1; v += 0.6) g.faceR(u0, v, v + 0.3, 0, H, "#5c9e4a", null);
+  g.top(u0 - T, v0 - T, u1, v0, H, "#6fb85a");
+  g.top(u0 - T, v0, u0, v1, H, "#6fb85a");
+  g.faceR(u1, v0 - T, v0, -FLOOR_THICK, H, "#3f7a32");
+  g.faceL(v1, u0 - T, u0, -FLOOR_THICK, H, "#458538");
+
+  // 하늘빛 그라데이션(멀리)
+  const sky = ctx.createLinearGradient(0, 0, 0, VIEW_H * 0.35);
+  sky.addColorStop(0, "rgba(160, 210, 255, 0.35)");
+  sky.addColorStop(1, "rgba(160, 210, 255, 0)");
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H * 0.4);
+
+  return c;
+}
+
 /** 마루 한 칸의 나뭇결: 판자 이음선, 결 줄무늬(중), 이음선 하이라이트·판자 색 차이(상) - 옹이(노이즈) 제거됨 */
 function woodGrain(g: Painter, _ctx: CanvasRenderingContext2D, u: number, v: number, level: number) {
   const planks = 3;
@@ -374,10 +430,24 @@ function rugPattern(g: Painter, ctx: CanvasRenderingContext2D, r: Furniture, lev
 }
 
 /** 가구 높이(px)에 비례한 그림자 길이(타일) */
-const SHADOW_LEN: Partial<Record<Furniture["kind"], number>> = { desk: 0.5, bookshelf: 1.3, counter: 0.7, plant: 0.55, coffeeTable: 0.3, chair: 0.3, sofa: 0.45 };
+const SHADOW_LEN: Partial<Record<Furniture["kind"], number>> = {
+  desk: 0.5,
+  bookshelf: 1.3,
+  counter: 0.7,
+  plant: 0.55,
+  coffeeTable: 0.3,
+  chair: 0.3,
+  sofa: 0.45,
+  shop: 0.7,
+  fountain: 0.55,
+  foodTruck: 0.65,
+  tree: 0.5,
+  hedge: 0.35,
+  bench: 0.25,
+};
 
 /** 가구 밑 접지 그림자(중: 부드럽게 한 겹 / 상: 햇빛 방향으로 길게 번지는 투영) */
-function floorShadows(g: Painter, ctx: CanvasRenderingContext2D, level: number) {
+function floorShadows(g: Painter, ctx: CanvasRenderingContext2D, level: number, furniture: Furniture[] = FURNITURE) {
   const { u0, v0, u1, v1 } = ROOM;
   ctx.save();
   ctx.beginPath();
@@ -385,8 +455,8 @@ function floorShadows(g: Painter, ctx: CanvasRenderingContext2D, level: number) 
   ctx.closePath();
   ctx.clip();
   const steps = level >= 2 ? 6 : 3;
-  for (const f of FURNITURE) {
-    const len = SHADOW_LEN[f.kind];
+  for (const f of furniture) {
+    const len = SHADOW_LEN[f.kind] ?? (f.kind === "fountain" || f.kind === "foodTruck" || f.kind === "tree" ? 0.6 : 0);
     if (!len) continue;
     // 빛은 뒤쪽 왼편 창에서 들어와서 그림자는 앞(+b)·오른쪽(+a)으로 길어져요
     const da = level >= 2 ? len * 0.55 : len * 0.2;
@@ -522,55 +592,56 @@ function furnitureToSpriteKey(it: Furniture): FurnitureKey | null {
 }
 
 /**
- * 실사 스프라이트: footprint 뒤쪽 모서리 앵커는 절차적과 같고,
- * 세로를 먼저 채워서 납작·작게 보이지 않게 해요(가로가 footprint보다 커도 괜찮아요).
+ * 실사 스프라이트: 캔버스·앵커·높이는 절차적(중)과 같은 footprint 비율을 쓰고,
+ * 그림만 실사로 채워 퀄리티만 다르게 해요.
  */
 function drawFurnitureFromSprite(it: Furniture, img: HTMLImageElement, top: number, depthBias = 0): FurnitureArt {
   const footW = (it.w + it.h) * HALF_W;
   const footH = (it.w + it.h) * HALF_H;
-  // 스프라이트가 위로 더 솟도록 캔버스를 키워요
-  const w = footW * 1.25;
+  // 중 절차적 isoArt와 동일 footprint
+  const w = footW;
   const h = footH + top + 2;
   const { c, ctx } = mk(w, h);
 
   const aspect = img.height / Math.max(1, img.width);
-  // 세로 우선: 높이를 거의 꽉 채움 → 책상·소파가 납작해지지 않아요
-  let dh = h - 2;
-  let dw = dh / aspect;
-  // 너무 가로로만 길면 살짝만 줄여요
-  if (dw > w * 1.35) {
-    dw = w * 1.35;
+  // footprint 안에 맞춤(세로·가로 중 작은 쪽으로) — 중과 같은 점유 비율
+  let dw = w * 0.98;
+  let dh = dw * aspect;
+  if (dh > h - 2) {
+    dh = h - 2;
+    dw = dh / aspect;
+  }
+  if (dw > w) {
+    dw = w;
     dh = dw * aspect;
   }
   const dx = (w - dw) / 2;
   const dy = h - dh - 1;
   ctx.drawImage(img, dx, dy, dw, dh);
 
-  // footprint 뒤쪽 모서리가 절차적과 같은 월드 위치에 오도록 앵커 보정
-  const anchorX = (w - footW) / 2 + it.h * HALF_W;
-  return { canvas: c, anchorX, anchorY: top, depthBias };
+  return { canvas: c, anchorX: it.h * HALF_W, anchorY: top, depthBias };
 }
 
+/** 절차적 가구 top과 맞춰 상 스프라이트 높이 비율을 중과 같게 해요 */
 function spriteTopFor(it: Furniture): number {
   switch (it.kind) {
     case "desk":
-      return 96;
+      return 64;
     case "chair":
-      return 78;
     case "sofa":
-      return 72;
+      return 44;
     case "coffeeTable":
-      return 52;
+      return 34;
     case "counter":
-      return 78;
+      return 46;
     case "coffeeMachine":
-      return 120;
+      return 96;
     case "plant":
-      return 88;
+      return 60;
     case "bookshelf":
-      return 120;
+      return 92;
     default:
-      return 72;
+      return 48;
   }
 }
 
@@ -766,6 +837,94 @@ function drawFurniture(it: Furniture, level = 0): FurnitureArt | null {
           g.faceL(fb, 0.08, W - 0.08, 83, 85, "rgba(255, 235, 200, 0.5)", null);
         }
       });
+    case "portal":
+      return isoArt(it, 28, (g) => {
+        g.box(0.05, 0.1, W - 0.05, D - 0.05, 0, 4, "#3d2a6b");
+        g.top(0.12, 0.18, W - 0.12, D - 0.12, 4, "#7b5cff", null);
+        g.top(0.28, 0.3, W - 0.28, D - 0.25, 5, "#c4b5ff", null);
+        if (level >= 1) {
+          g.top(0.2, 0.22, W - 0.2, 0.32, 5.5, "rgba(255,255,255,0.45)", null);
+          g.box(W / 2 - 0.08, D / 2 - 0.08, W / 2 + 0.08, D / 2 + 0.08, 5, 18, "#a78bfa");
+        }
+      });
+    case "fountain":
+      return isoArt(it, 72, (g) => {
+        g.box(0.05, 0.05, W - 0.05, D - 0.05, 0, 10, "#9aa3b2");
+        g.box(0.2, 0.2, W - 0.2, D - 0.2, 10, 14, "#c5d0dc");
+        g.top(0.28, 0.28, W - 0.28, D - 0.28, 14, "#6ec8ff", null);
+        g.box(W / 2 - 0.18, D / 2 - 0.18, W / 2 + 0.18, D / 2 + 0.18, 14, 42, "#b0bac6");
+        g.box(W / 2 - 0.35, D / 2 - 0.35, W / 2 + 0.35, D / 2 + 0.35, 42, 48, "#d5dde6");
+        g.blob(W / 2, D / 2, 52, 6, "#9adfff");
+        if (level >= 1) {
+          g.blob(W / 2 - 0.15, D / 2, 58, 4, "rgba(255,255,255,0.55)");
+          g.blob(W / 2 + 0.12, D / 2 + 0.1, 56, 3.5, "rgba(180,230,255,0.7)");
+        }
+      });
+    case "bench":
+      return isoArt(
+        it,
+        36,
+        (g) => {
+          g.box(0.1, 0.15, W - 0.1, D - 0.1, 0, 6, WOOD_D);
+          g.box(0.08, 0.12, W - 0.08, D - 0.08, 10, 16, WOOD_L);
+          if (level >= 1) g.top(0.12, 0.2, W - 0.12, 0.28, 16, "rgba(255,230,180,0.4)", null);
+        },
+        (g) => {
+          g.box(0.08, D - 0.22, W - 0.08, D - 0.08, 16, 32, WOOD);
+          if (level >= 1) g.faceL(D - 0.08, 0.2, W - 0.2, 22, 24, "rgba(255,255,255,0.2)", null);
+        },
+      );
+    case "foodTruck": {
+      const ice = it.food === "icecream";
+      const body = ice ? "#ffb4d0" : "#ffd25e";
+      const accent = ice ? "#7ec8ff" : "#e94f4f";
+      return isoArt(it, 88, (g) => {
+        g.box(0.05, 0.1, W - 0.05, D - 0.05, 0, 8, "#3b3f4e");
+        g.box(0.05, 0.1, W - 0.05, D - 0.05, 8, 52, body);
+        g.box(0.15, 0.18, W - 0.55, D - 0.15, 28, 46, "#1a1f2a");
+        g.faceL(D - 0.05, 0.2, W - 0.6, 30, 44, "#8fd6ff", null);
+        g.box(W - 0.55, 0.15, W - 0.1, D - 0.1, 8, 52, accent);
+        g.box(0.2, 0.2, 0.55, 0.55, 52, 70, accent); // 간판
+        if (ice) {
+          g.blob(0.38, 0.35, 72, 5, "#fff5f8");
+          g.blob(0.38, 0.35, 78, 3.5, "#ff9ec4");
+        } else {
+          g.box(0.25, 0.28, 0.5, 0.48, 70, 78, "#ff8a3d");
+          g.box(0.28, 0.3, 0.48, 0.46, 78, 82, "#fff5e8");
+        }
+        if (level >= 1) g.faceL(D - 0.05, 0.1, W - 0.1, 50, 52, "rgba(255,255,255,0.35)", null);
+      });
+    }
+    case "tree":
+      return isoArt(it, 96, (g) => {
+        g.box(0.38, 0.38, 0.62, 0.62, 0, 28, WOOD_D);
+        g.blob(0.5, 0.5, 40, 16, "#3f9a45");
+        g.blob(0.35, 0.55, 52, 12, "#4fad58");
+        g.blob(0.62, 0.4, 58, 11, "#5dbb63");
+        if (level >= 1) g.blob(0.48, 0.42, 70, 7, "#8fe0a0");
+      });
+    case "hedge":
+      return isoArt(it, 40, (g) => {
+        g.box(0.05, 0.15, W - 0.05, D - 0.1, 0, 28, "#3f8a3a");
+        g.blob(0.35, 0.45, 30, 8, "#5dbb63");
+        g.blob(0.7, 0.5, 32, 7, "#4fae5a");
+        if (level >= 1) g.top(0.1, 0.2, W - 0.1, D - 0.15, 28, "#6fce68", null);
+      });
+    case "shop":
+      return isoArt(it, 90, (g) => {
+        g.box(0.05, 0.1, W - 0.05, D - 0.05, 0, 10, WOOD_D);
+        g.box(0.05, 0.1, W - 0.05, D - 0.05, 10, 58, "#fff5e8");
+        g.box(0.05, 0.1, W - 0.05, D - 0.05, 58, 72, "#e94f4f");
+        g.top(0.1, 0.15, W - 0.1, D - 0.1, 72, "#ff8a3d", null);
+        g.box(0.35, 0.25, W - 0.9, D - 0.2, 22, 48, "#1a1f2a");
+        g.faceL(D - 0.05, 0.4, W - 1.0, 26, 46, "#8fd6ff", null);
+        g.box(W - 0.85, 0.2, W - 0.15, D - 0.15, 18, 40, WOOD);
+        g.box(W - 0.75, 0.3, W - 0.25, D - 0.25, 40, 46, "#ffd25e"); // 진열
+        if (level >= 1) {
+          g.faceL(D - 0.05, 0.2, W - 0.2, 70, 72, "rgba(255,255,255,0.4)", null);
+          g.box(0.4, 0.2, 1.1, 0.35, 72, 86, "#ffffff"); // 간판
+        }
+      });
     case "window":
     case "whiteboard":
     case "rug":
@@ -784,7 +943,8 @@ export function invalidateFurnitureCache() {
 }
 /** 같은 종류·크기(소파는 양 끝 모양까지)면 그림이 같아서 한 번만 그려요. */
 function furnitureKey(it: Furniture): string {
-  const variant = it.kind === "sofa" ? (it.id === "sofa1" ? "L" : it.id === "sofa5" ? "R" : "M") : "";
+  const variant =
+    it.kind === "sofa" ? (it.id === "sofa1" ? "L" : it.id === "sofa5" ? "R" : "M") : it.kind === "foodTruck" ? `:${it.food ?? "x"}` : "";
   return `${it.kind}:${it.w}x${it.h}${variant}`;
 }
 export function cachedFurnitureArt(it: Furniture, level = 0): { key: string; art: FurnitureArt } | null {

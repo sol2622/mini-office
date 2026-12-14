@@ -1,22 +1,25 @@
 import { useState, type FormEvent } from "react";
 import { NAME_MAX, NAME_MIN, validateName, type AvatarConfig } from "../shared/avatar";
+import { loadAccount } from "../storage";
 import { AvatarPreview } from "./AvatarPreview";
 
 /**
  * rename이 있으면 "이름이 겹쳐서 이름만 다시 받는" 화면이에요. 저장된 미니미는 그대로 두고 보여 줘요.
+ * 같은 이름이 이 브라우저에 저장돼 있으면 로그인(바로 입장)해요.
  */
 export function EntryScreen({ onGuest, rename }: { onGuest: (name: string) => void; rename?: { taken: string; avatar: AvatarConfig } }) {
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const parsed = validateName(name);
+  const existing = !rename && parsed.ok ? loadAccount(parsed.name) : null;
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    const r = validateName(name);
-    if (!r.ok) {
-      setError(r.error);
+    if (!parsed.ok) {
+      setError(parsed.error);
       return;
     }
-    onGuest(r.name);
+    onGuest(parsed.name);
   };
 
   return (
@@ -55,7 +58,7 @@ export function EntryScreen({ onGuest, rename }: { onGuest: (name: string) => vo
 
         <form onSubmit={submit} className="guest-form" noValidate>
           <label htmlFor="guest-name" className="label">
-            {rename ? "새 이름" : "게스트로 입장"}
+            {rename ? "새 이름" : "이름으로 입장"}
           </label>
           <input
             id="guest-name"
@@ -64,7 +67,7 @@ export function EntryScreen({ onGuest, rename }: { onGuest: (name: string) => vo
             value={name}
             maxLength={NAME_MAX + 4}
             placeholder={`이름 (${NAME_MIN}~${NAME_MAX}자)`}
-            autoComplete="off"
+            autoComplete="username"
             onChange={(e) => {
               setName(e.target.value);
               setError(null);
@@ -73,10 +76,15 @@ export function EntryScreen({ onGuest, rename }: { onGuest: (name: string) => vo
             aria-describedby="guest-help"
           />
           <p id="guest-help" className={error ? "help error" : "help"}>
-            {error ?? (rename ? "이 이름으로 바로 입장해요." : "이름만 정하면 바로 미니미를 만들 수 있어요.")}
+            {error ??
+              (rename
+                ? "이 이름으로 바로 입장해요."
+                : existing
+                  ? `'${existing.name}' 저장 기록이 있어요. 바로 입장해요.`
+                  : "이름만 정하면 미니미를 만들고, 같은 이름으로 다시 들어오면 이어져요.")}
           </p>
           <button className="btn btn-primary" type="submit">
-            {rename ? "이 이름으로 입장하기" : "다음: 미니미 만들기"}
+            {rename ? "이 이름으로 입장하기" : existing ? "로그인" : "다음: 미니미 만들기"}
           </button>
         </form>
       </div>
