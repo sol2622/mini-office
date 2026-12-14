@@ -3,15 +3,12 @@
 // Vite를 통해 import하여 콘텐츠 해시가 포함된 URL을 얻어요.
 import { FURNITURE, TILE } from "../shared/map";
 import { ROOM, WALL_H, toScreen } from "./iso";
-import { TEXTURE_URLS, FURNITURE_URLS, type TextureKey, type FurnitureKey } from "../assets";
+import { TEXTURE_URLS, type TextureKey } from "../assets";
 
 /** 로드된 이미지 캐시 */
 const textureCache = new Map<string, HTMLImageElement>();
-const furnitureCache = new Map<string, HTMLImageElement>();
 let texturesLoading = false;
 let texturesLoaded = false;
-let furnitureLoading = false;
-let furnitureLoaded = false;
 
 /** 이미지 로드 헬퍼 */
 function loadImage(url: string): Promise<HTMLImageElement> {
@@ -47,29 +44,6 @@ export async function preloadPhotorealTextures(): Promise<void> {
   }
 }
 
-/** 모든 가구 스프라이트를 미리 로드해요 */
-export async function preloadFurnitureSprites(): Promise<void> {
-  if (furnitureLoaded || furnitureLoading) return;
-  furnitureLoading = true;
-  
-  try {
-    const entries = Object.entries(FURNITURE_URLS) as [FurnitureKey, string][];
-    await Promise.all(
-      entries.map(async ([key, url]) => {
-        try {
-          const img = await loadImage(url);
-          furnitureCache.set(key, img);
-        } catch (e) {
-          console.warn(`Failed to load furniture: ${key}`, e);
-        }
-      })
-    );
-    furnitureLoaded = true;
-  } finally {
-    furnitureLoading = false;
-  }
-}
-
 /** 텍스처 로드 여부 */
 export function areTexturesLoaded(): boolean {
   return texturesLoaded;
@@ -80,36 +54,15 @@ export function areTexturesLoading(): boolean {
   return texturesLoading;
 }
 
-/** 가구 스프라이트 로드 여부 */
-export function areFurnitureLoaded(): boolean {
-  return furnitureLoaded;
-}
-
-/** 가구 스프라이트 로딩 중 여부 */
-export function areFurnitureLoading(): boolean {
-  return furnitureLoading;
-}
-
 /** 고품질 텍스처 해제 */
 export function unloadPhotorealTextures(): void {
   textureCache.clear();
   texturesLoaded = false;
 }
 
-/** 가구 스프라이트 해제 */
-export function unloadFurnitureSprites(): void {
-  furnitureCache.clear();
-  furnitureLoaded = false;
-}
-
 /** 텍스처 가져오기 */
 export function getTextureImage(key: TextureKey): HTMLImageElement | null {
   return textureCache.get(key) ?? null;
-}
-
-/** 가구 스프라이트 가져오기 */
-export function getFurnitureImage(key: FurnitureKey): HTMLImageElement | null {
-  return furnitureCache.get(key) ?? null;
 }
 
 /** 텍스처를 isometric 마름모 타일에 그려요 */

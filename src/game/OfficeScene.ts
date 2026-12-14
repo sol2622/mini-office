@@ -7,19 +7,15 @@ import { MOVE_MAX_STEP_PX, MOVE_MIN_INTERVAL_MS, MOVE_SPEED, STATUS_LABEL, type 
 import { DIR_ROWS, FRAME_H, FRAME_W, WALK_CYCLE, buildAvatarSheet } from "../avatar/draw";
 import { FRAME_H_HQ, FRAME_W_HQ, buildAvatarSheetHq } from "../avatar/drawHq";
 import { FURNITURE_ART } from "../assets/manifest";
-import { ART_RES, cachedFurnitureArt, drawBackground, invalidateFurnitureCache, trimFurnitureCache } from "./art";
+import { ART_RES, cachedFurnitureArt, drawBackground, trimFurnitureCache } from "./art";
 import { dotCanvas, drawLighting, monitorGlowCanvas, monitorSpots, shadowCanvas, shaftGeometry } from "./artfx";
 import { QUALITY_CONFIG, type Quality, type QualityConfig } from "./quality";
 import { buildHighFx, createHighFxState, teardownHighFx, updateHighFx, type HighFxState } from "./highfx";
 import { 
   preloadPhotorealTextures, 
-  preloadFurnitureSprites,
   unloadPhotorealTextures, 
-  unloadFurnitureSprites,
   areTexturesLoaded, 
   areTexturesLoading,
-  areFurnitureLoaded,
-  areFurnitureLoading,
 } from "./photoreal";
 import { VIEW_H, VIEW_W, depthOf, toFloor, toScreen } from "./iso";
 import { CLAP_FRAME_SEC, CLAP_SCALE, clapFrames, emoteCanvas } from "./emotes";
@@ -247,23 +243,6 @@ export class OfficeScene {
     return t;
   }
 
-  /** 가구 스프라이트만 다시 꽂아요(비동기 로드 완료 시). 예전 텍스처는 artTex에서도 제거해요. */
-  private rebuildFurnitureOnly() {
-    for (const sp of this.furnitureSprites) sp.destroy();
-    this.furnitureSprites = [];
-    this.coffeeSprite = null;
-    this.plants = [];
-    for (const t of this.furnitureTex.values()) {
-      const idx = this.artTex.indexOf(t);
-      if (idx >= 0) this.artTex.splice(idx, 1);
-      t.destroy(true);
-      this.artFreed++;
-    }
-    this.furnitureTex.clear();
-    invalidateFurnitureCache();
-    for (const it of FURNITURE) this.addFurniture(it);
-  }
-
   private redrawBackground() {
     if (!this.bgSprite) return;
     // 기존 텍스처는 artTex에 남겨 두고 품질 전환 teardown에서 한꺼번에 해제해요.
@@ -284,21 +263,6 @@ export class OfficeScene {
           return;
         }
         this.redrawBackground();
-      });
-    }
-
-    // 중·상 가구 스프라이트 lazy load — 캐시를 비우고 다시 그려야 스프라이트가 적용돼요
-    if (cfg.detail >= 1 && !areFurnitureLoaded() && !areFurnitureLoading()) {
-      preloadFurnitureSprites().then(() => {
-        if (this.destroyed || this.artEpoch !== epoch || this.quality !== quality) {
-          if (this.qcfg.detail < 1) unloadFurnitureSprites();
-          return;
-        }
-        if (this.qcfg.detail < 1) {
-          unloadFurnitureSprites();
-          return;
-        }
-        this.rebuildFurnitureOnly();
       });
     }
 
@@ -325,10 +289,6 @@ export class OfficeScene {
     // 품질이 낮아지면 포토리얼 텍스처 해제
     if (this.qcfg.detail < 2 && areTexturesLoaded()) {
       unloadPhotorealTextures();
-    }
-    // 품질이 하로 낮아지면 가구 스프라이트 해제
-    if (this.qcfg.detail < 1 && areFurnitureLoaded()) {
-      unloadFurnitureSprites();
     }
     // 스프라이트를 먼저 떼고(텍스처 참조 끊기), 그다음 텍스처를 해제해요.
     if (this.bgSprite) this.bgSprite.texture = Texture.EMPTY;
