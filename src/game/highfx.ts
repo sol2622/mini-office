@@ -142,15 +142,16 @@ export function filmGrainCanvas(): HTMLCanvasElement {
 
 export function colorGradingCanvas(): HTMLCanvasElement {
   const { c, ctx } = canvas(VIEW_W, VIEW_H);
+  // 상 전용 그레이딩(중 artfx grade와 이중 적용하지 않아요). 조금 더 따뜻하고 선명하게.
   const warm = ctx.createLinearGradient(0, 0, 0, VIEW_H);
-  warm.addColorStop(0, "rgba(255, 220, 180, 0.08)");
-  warm.addColorStop(0.4, "rgba(255, 200, 150, 0.03)");
-  warm.addColorStop(1, "rgba(180, 160, 220, 0.06)");
+  warm.addColorStop(0, "rgba(255, 210, 150, 0.14)");
+  warm.addColorStop(0.4, "rgba(255, 200, 160, 0.05)");
+  warm.addColorStop(1, "rgba(100, 120, 200, 0.1)");
   ctx.fillStyle = warm;
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-  const vig = ctx.createRadialGradient(VIEW_W / 2, VIEW_H / 2, VIEW_H * 0.3, VIEW_W / 2, VIEW_H / 2, VIEW_H * 0.9);
+  const vig = ctx.createRadialGradient(VIEW_W / 2, VIEW_H / 2, VIEW_H * 0.28, VIEW_W / 2, VIEW_H / 2, VIEW_H * 0.92);
   vig.addColorStop(0, "rgba(0, 0, 0, 0)");
-  vig.addColorStop(1, "rgba(50, 20, 40, 0.15)");
+  vig.addColorStop(1, "rgba(45, 18, 40, 0.22)");
   ctx.fillStyle = vig;
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
   return c;
@@ -189,19 +190,41 @@ export function volumetricRaysCanvas(): HTMLCanvasElement {
   ctx.closePath();
   ctx.clip();
 
+  // 중 품질 빛줄기와 같은 사다리꼴을 쓰되, 더 밝고 부드럽게 겹쳐 볼류메트릭처럼 보이게 해요.
+  // (예전 방사형 점들은 중간에 끊긴 덩어리로 보였어요.)
   for (const geo of shaftGeometry()) {
-    const start = toScreen(geo.a0 * TILE, ROOM.v0 * TILE, 90);
-    const end = toScreen((geo.a0 + geo.a1) / 2 * TILE + 2 * TILE, (ROOM.v0 + 5) * TILE, 0);
-    for (let i = 0; i < 8; i++) {
-      const t = i / 8;
-      const x = start.x + (end.x - start.x) * t * 0.3;
-      const y = start.y + (end.y - start.y) * t;
-      const g = ctx.createRadialGradient(x, y, 0, x, y, 60 + t * 100);
-      g.addColorStop(0, `rgba(255, 250, 220, ${0.15 * (1 - t)})`);
-      g.addColorStop(0.4, `rgba(255, 245, 200, ${0.06 * (1 - t)})`);
-      g.addColorStop(1, "rgba(255, 245, 200, 0)");
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    const cols: [number, number][] = [
+      [0.02, 0.48],
+      [0.52, 0.98],
+    ];
+    for (const [s0, s1] of cols) {
+      const poly = [geo.at(0, s0), geo.at(0, s1), geo.at(1, s1), geo.at(1, s0)].map((q) =>
+        toScreen(q.a * TILE, q.b * TILE),
+      );
+      const g0 = toScreen(geo.at(0, (s0 + s1) / 2).a * TILE, geo.at(0, (s0 + s1) / 2).b * TILE);
+      const g1 = toScreen(geo.at(1, (s0 + s1) / 2).a * TILE, geo.at(1, (s0 + s1) / 2).b * TILE);
+      const grad = ctx.createLinearGradient(g0.x, g0.y, g1.x, g1.y);
+      grad.addColorStop(0, "rgba(255, 250, 220, 0.28)");
+      grad.addColorStop(0.45, "rgba(255, 245, 210, 0.12)");
+      grad.addColorStop(1, "rgba(255, 245, 200, 0)");
+      ctx.beginPath();
+      poly.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+      ctx.closePath();
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      // 가운데 코어 하이라이트(끊김 없이 한 줄)
+      const core = [geo.at(0, s0 + 0.12), geo.at(0, s1 - 0.12), geo.at(0.85, s1 - 0.12), geo.at(0.85, s0 + 0.12)].map((q) =>
+        toScreen(q.a * TILE, q.b * TILE),
+      );
+      const cg = ctx.createLinearGradient(g0.x, g0.y, g1.x, g1.y);
+      cg.addColorStop(0, "rgba(255, 255, 245, 0.2)");
+      cg.addColorStop(1, "rgba(255, 255, 245, 0)");
+      ctx.beginPath();
+      core.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+      ctx.closePath();
+      ctx.fillStyle = cg;
+      ctx.fill();
     }
   }
   ctx.restore();
@@ -362,7 +385,7 @@ export function buildHighFx(state: HighFxState, lightLayer: Container, worldLaye
   state.volumetricTex = ownTex(volumetricRaysCanvas());
   state.volumetricSprite = new Sprite(state.volumetricTex);
   state.volumetricSprite.blendMode = "add";
-  state.volumetricSprite.alpha = 0.5;
+  state.volumetricSprite.alpha = 0.62;
   lightLayer.addChild(state.volumetricSprite);
   
   state.aoTex = ownTex(ambientOcclusionCanvas());
@@ -404,7 +427,7 @@ export function updateHighFx(state: HighFxState, dt: number, motionOk: boolean):
   }
   
   if (state.volumetricSprite && motionOk) {
-    state.volumetricSprite.alpha = 0.4 + 0.1 * Math.sin(t * 0.3) + 0.05 * Math.sin(t * 1.1);
+    state.volumetricSprite.alpha = 0.52 + 0.1 * Math.sin(t * 0.3) + 0.05 * Math.sin(t * 1.1);
   }
   
   if (state.bloomLayer && motionOk) {
