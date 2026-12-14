@@ -7,6 +7,7 @@ import {
   areTexturesLoaded,
   drawPhotorealFloor,
   drawPhotorealRug,
+  drawPhotorealWalls,
   drawContactShadows,
   drawWarmWindowLight,
 } from "./photoreal";
@@ -184,15 +185,21 @@ export function drawBackground(level = 0): HTMLCanvasElement {
     if (level >= 1) floorShadows(g, ctx, level);
   }
 
-  // 뒤쪽 오른편 벽(바닥 y = v0 평면)
-  g.faceL(v0, u0, u1, 0, H, "#fde3ea");
-  for (let u = u0; u < u1; u += 0.5) g.faceL(v0, u, u + 0.25, 0, H, "#fbd5df", null);
-  for (let u = u0 + 0.25; u < u1; u += 1) for (let z = 18; z < H - 10; z += 26) g.faceL(v0, u, u + 0.06, z, z + 3, "#ffffff", null);
-  // 뒤쪽 왼편 벽(바닥 x = u0 평면) - 빛을 덜 받아 살짝 어둡게
-  g.faceR(u0, v0, v1, 0, H, "#f7d3de");
-  for (let v = v0; v < v1; v += 0.5) g.faceR(u0, v, v + 0.25, 0, H, "#f2c6d3", null);
-  for (let v = v0 + 0.25; v < v1; v += 1) for (let z = 18; z < H - 10; z += 26) g.faceR(u0, v, v + 0.06, z, z + 3, "#fff4f7", null);
-  if (level >= 1) wallDetail(g, level);
+  // 뒤쪽 벽: 상은 석고 텍스처, 중·하는 핑크 절차적
+  const wallsOk = usePhotoreal && drawPhotorealWalls(ctx);
+  if (!wallsOk) {
+    g.faceL(v0, u0, u1, 0, H, "#fde3ea");
+    for (let u = u0; u < u1; u += 0.5) g.faceL(v0, u, u + 0.25, 0, H, "#fbd5df", null);
+    for (let u = u0 + 0.25; u < u1; u += 1) for (let z = 18; z < H - 10; z += 26) g.faceL(v0, u, u + 0.06, z, z + 3, "#ffffff", null);
+    g.faceR(u0, v0, v1, 0, H, "#f7d3de");
+    for (let v = v0; v < v1; v += 0.5) g.faceR(u0, v, v + 0.25, 0, H, "#f2c6d3", null);
+    for (let v = v0 + 0.25; v < v1; v += 1) for (let z = 18; z < H - 10; z += 26) g.faceR(u0, v, v + 0.06, z, z + 3, "#fff4f7", null);
+    if (level >= 1) wallDetail(g, level);
+  } else {
+    // 텍스처 벽 위에도 은은한 패널 라인만 얹어요
+    for (let u = u0 + 0.25; u < u1; u += 2) g.faceL(v0, u, u + 0.04, 12, H - 8, "rgba(255,255,255,0.18)", null);
+    for (let v = v0 + 0.25; v < v1; v += 2) g.faceR(u0, v, v + 0.04, 12, H - 8, "rgba(255,255,255,0.12)", null);
+  }
   // 걸레받이
   g.faceL(v0, u0, u1, 0, 8, "#b98a5b");
   g.faceR(u0, v0, v1, 0, 8, "#a87a4d");

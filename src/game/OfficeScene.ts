@@ -594,7 +594,7 @@ export class OfficeScene {
 
   private avatarScale() {
     // HQ 프레임이 커서 스케일을 줄여 화면 크기는 비슷하게, 살짝만 키워요
-    return this.quality === "high" ? CHAR_SCALE * (FRAME_H / FRAME_H_HQ) * 1.35 : CHAR_SCALE;
+    return this.quality === "high" ? CHAR_SCALE * (FRAME_H / FRAME_H_HQ) * 1.45 : CHAR_SCALE;
   }
 
   private avatarFrameH() {

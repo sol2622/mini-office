@@ -94,31 +94,25 @@ export function drawLighting(detail: 1 | 2): LightingCanvases {
     ctx.save();
     floorClip(ctx);
     for (const g of shaftGeometry()) {
-      // 창살(가운데 세로대 + 상에서는 가로대)이 만드는 빈틈: 칸마다 따로 그려요
+      // 세로 창살만 나눠요. 가로는 끊지 않아서 빛줄기가 중간에 잘려 보이지 않아요.
       const cols = [
         [0.02, 0.48],
         [0.52, 0.98],
       ];
-      const rows = high
-        ? [
-            [0, 0.42],
-            [0.47, 1],
-          ]
-        : [[0, 1]];
-      for (const [s0, s1] of cols)
-        for (const [t0, t1] of rows) {
-          const p = [g.at(t0, s0), g.at(t0, s1), g.at(t1, s1), g.at(t1, s0)].map((q) => toScreen(q.a * TILE, q.b * TILE));
-          const g0 = toScreen(g.at(t0, 0.5).a * TILE, g.at(t0, 0.5).b * TILE);
-          const g1 = toScreen(g.at(t1, 0.5).a * TILE, g.at(t1, 0.5).b * TILE);
-          const grad = ctx.createLinearGradient(g0.x, g0.y, g1.x, g1.y);
-          grad.addColorStop(0, `rgba(255, 244, 206, ${high ? 0.5 : 0.4})`);
-          grad.addColorStop(1, "rgba(255, 244, 206, 0)");
-          ctx.beginPath();
-          p.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)));
-          ctx.closePath();
-          ctx.fillStyle = grad;
-          ctx.fill();
-        }
+      for (const [s0, s1] of cols) {
+        const p = [g.at(0, s0), g.at(0, s1), g.at(1, s1), g.at(1, s0)].map((q) => toScreen(q.a * TILE, q.b * TILE));
+        const g0 = toScreen(g.at(0, 0.5).a * TILE, g.at(0, 0.5).b * TILE);
+        const g1 = toScreen(g.at(1, 0.5).a * TILE, g.at(1, 0.5).b * TILE);
+        const grad = ctx.createLinearGradient(g0.x, g0.y, g1.x, g1.y);
+        grad.addColorStop(0, `rgba(255, 244, 206, ${high ? 0.58 : 0.4})`);
+        grad.addColorStop(0.55, `rgba(255, 244, 206, ${high ? 0.22 : 0.12})`);
+        grad.addColorStop(1, "rgba(255, 244, 206, 0)");
+        ctx.beginPath();
+        p.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)));
+        ctx.closePath();
+        ctx.fillStyle = grad;
+        ctx.fill();
+      }
     }
     ctx.restore();
   }

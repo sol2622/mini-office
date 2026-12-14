@@ -7,7 +7,7 @@ export const QUALITY_LABEL: Record<Quality, string> = { low: "하", mid: "중", 
 export const QUALITY_DESC: Record<Quality, string> = {
   low: "기본 그래픽 (가장 가벼움)",
   mid: "하와 같은 가구·배치 + 그림자·조명·질감 다듬기",
-  high: "실사 바닥·러그 + 실사풍 아바타 + 블룸·광선·반사 등 프리미엄 효과",
+  high: "실사 바닥·벽·러그 + 심즈풍 아바타 + 블룸·광선·반사 등 프리미엄 효과",
 };
 
 /** 품질별 렌더 설정. 숫자 detail은 art.ts의 그림 단계(0 기본 / 1 중 / 2 상)예요. */

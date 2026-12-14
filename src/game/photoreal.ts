@@ -273,13 +273,11 @@ export function drawContactShadows(ctx: CanvasRenderingContext2D): void {
   ctx.restore();
 }
 
-/** 창문에서 들어오는 따뜻한 빛 (상 품질 전용) */
+/** 창문에서 들어오는 따뜻한 바닥 워시 (상 품질 전용, 끊김 없는 연속 빛) */
 export function drawWarmWindowLight(ctx: CanvasRenderingContext2D): void {
   const { u0, v0, u1, v1 } = ROOM;
 
   ctx.save();
-
-  // 바닥 영역으로 클리핑
   ctx.beginPath();
   const floorPts = [
     toScreen(u0 * TILE, v0 * TILE),
@@ -291,31 +289,68 @@ export function drawWarmWindowLight(ctx: CanvasRenderingContext2D): void {
   ctx.closePath();
   ctx.clip();
 
-  // 창문에서 들어오는 빛 영역
   for (const win of FURNITURE.filter((f) => f.kind === "window")) {
-    const lightStart = toScreen((win.x + win.w / 2) * TILE, v0 * TILE, 60);
-    const lightEnd = toScreen((win.x + win.w / 2) * TILE + 3 * TILE, (v0 + 5) * TILE);
+    // 창 전체 폭에서 바닥으로 이어지는 한 덩어리 사다리꼴 (중간 가로 끊김 없음)
+    const near0 = toScreen((win.x + 0.15) * TILE, (v0 + 0.15) * TILE);
+    const near1 = toScreen((win.x + win.w - 0.15) * TILE, (v0 + 0.15) * TILE);
+    const far0 = toScreen((win.x + 0.15 + 2.2) * TILE, (v0 + 5.8) * TILE);
+    const far1 = toScreen((win.x + win.w - 0.15 + 2.2) * TILE, (v0 + 5.8) * TILE);
+    const mid0 = toScreen((win.x + win.w / 2) * TILE, (v0 + 0.2) * TILE);
+    const mid1 = toScreen((win.x + win.w / 2 + 2.2) * TILE, (v0 + 5.8) * TILE);
 
-    // 사다리꼴 빛줄기
-    const lightPts = [
-      toScreen(win.x * TILE, v0 * TILE, 85),
-      toScreen((win.x + win.w) * TILE, v0 * TILE, 85),
-      toScreen((win.x + win.w) * TILE + 4 * TILE, (v0 + 6) * TILE),
-      toScreen(win.x * TILE + 2 * TILE, (v0 + 6) * TILE),
-    ];
-
-    const gradient = ctx.createLinearGradient(lightStart.x, lightStart.y, lightEnd.x, lightEnd.y);
-    gradient.addColorStop(0, "rgba(255, 248, 220, 0.12)");
-    gradient.addColorStop(0.5, "rgba(255, 245, 200, 0.06)");
+    const gradient = ctx.createLinearGradient(mid0.x, mid0.y, mid1.x, mid1.y);
+    gradient.addColorStop(0, "rgba(255, 248, 220, 0.16)");
+    gradient.addColorStop(0.55, "rgba(255, 245, 200, 0.07)");
     gradient.addColorStop(1, "rgba(255, 245, 200, 0)");
 
     ctx.fillStyle = gradient;
     ctx.beginPath();
-    lightPts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+    ctx.moveTo(near0.x, near0.y);
+    ctx.lineTo(near1.x, near1.y);
+    ctx.lineTo(far1.x, far1.y);
+    ctx.lineTo(far0.x, far0.y);
     ctx.closePath();
     ctx.fill();
   }
 
+  ctx.restore();
+}
+
+/** 벽 평행사변형에 텍스처를 아핀 매핑해요 */
+function drawTexturedWallQuad(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  p00: { x: number; y: number },
+  p10: { x: number; y: number },
+  p01: { x: number; y: number },
+  tilesU: number,
+  tilesV: number,
+  shadeOverlay = 0,
+): void {
+  const a = p10.x - p00.x;
+  const b = p10.y - p00.y;
+  const c = p01.x - p00.x;
+  const d = p01.y - p00.y;
+  ctx.save();
+  ctx.transform(a, b, c, d, p00.x, p00.y);
+  const tu = Math.max(1, Math.ceil(tilesU));
+  const tv = Math.max(1, Math.ceil(tilesV));
+  for (let iv = 0; iv < tv; iv++) {
+    for (let iu = 0; iu < tu; iu++) {
+      ctx.drawImage(img, 0, 0, img.width, img.height, iu / tu, iv / tv, 1 / tu, 1 / tv);
+    }
+  }
+  if (shadeOverlay > 0) {
+    ctx.fillStyle = `rgba(80, 40, 55, ${shadeOverlay})`;
+    ctx.fillRect(0, 0, 1, 1);
+  }
+  // 따뜻한 하이라이트
+  const g = ctx.createLinearGradient(0, 0, 0, 1);
+  g.addColorStop(0, "rgba(255, 250, 245, 0.12)");
+  g.addColorStop(0.35, "rgba(255, 240, 230, 0.04)");
+  g.addColorStop(1, "rgba(0, 0, 0, 0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 1, 1);
   ctx.restore();
 }
 
@@ -327,61 +362,29 @@ export function drawPhotorealWalls(ctx: CanvasRenderingContext2D): boolean {
   const { u0, v0, u1, v1 } = ROOM;
   const H = WALL_H;
 
-  // 오른쪽 벽 (v = v0)
-  ctx.save();
-  const rightWallPts = [
+  // 오른쪽 벽 (v = v0): u 방향 × 높이
+  drawTexturedWallQuad(
+    ctx,
+    wallImg,
     toScreen(u0 * TILE, v0 * TILE, H),
     toScreen(u1 * TILE, v0 * TILE, H),
-    toScreen(u1 * TILE, v0 * TILE, 0),
     toScreen(u0 * TILE, v0 * TILE, 0),
-  ];
-  ctx.beginPath();
-  rightWallPts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
-  ctx.closePath();
-  ctx.clip();
+    u1 - u0,
+    H / 32,
+    0.02,
+  );
 
-  // 패턴으로 채우기
-  const pattern = ctx.createPattern(wallImg, "repeat");
-  if (pattern) {
-    ctx.fillStyle = pattern;
-    const bounds = {
-      minX: Math.min(...rightWallPts.map((p) => p.x)),
-      maxX: Math.max(...rightWallPts.map((p) => p.x)),
-      minY: Math.min(...rightWallPts.map((p) => p.y)),
-      maxY: Math.max(...rightWallPts.map((p) => p.y)),
-    };
-    ctx.fillRect(bounds.minX, bounds.minY, bounds.maxX - bounds.minX, bounds.maxY - bounds.minY);
-  }
-  ctx.restore();
-
-  // 왼쪽 벽 (u = u0) - 약간 어둡게
-  ctx.save();
-  const leftWallPts = [
+  // 왼쪽 벽 (u = u0): 약간 어둡게
+  drawTexturedWallQuad(
+    ctx,
+    wallImg,
     toScreen(u0 * TILE, v0 * TILE, H),
     toScreen(u0 * TILE, v1 * TILE, H),
-    toScreen(u0 * TILE, v1 * TILE, 0),
     toScreen(u0 * TILE, v0 * TILE, 0),
-  ];
-  ctx.beginPath();
-  leftWallPts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
-  ctx.closePath();
-  ctx.clip();
-
-  if (pattern) {
-    ctx.fillStyle = pattern;
-    const bounds = {
-      minX: Math.min(...leftWallPts.map((p) => p.x)),
-      maxX: Math.max(...leftWallPts.map((p) => p.x)),
-      minY: Math.min(...leftWallPts.map((p) => p.y)),
-      maxY: Math.max(...leftWallPts.map((p) => p.y)),
-    };
-    ctx.fillRect(bounds.minX, bounds.minY, bounds.maxX - bounds.minX, bounds.maxY - bounds.minY);
-
-    // 약간 어둡게 오버레이
-    ctx.fillStyle = "rgba(0, 0, 0, 0.08)";
-    ctx.fillRect(bounds.minX, bounds.minY, bounds.maxX - bounds.minX, bounds.maxY - bounds.minY);
-  }
-  ctx.restore();
+    v1 - v0,
+    H / 32,
+    0.1,
+  );
 
   return true;
 }
