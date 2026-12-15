@@ -449,7 +449,7 @@ export function SettingsPage({
               <strong>효과음</strong>
               <span>버튼 및 알림 효과음</span>
             </div>
-            <button type="button" className={settings.sfx ? "toggle on" : "toggle"} aria-pressed={settings.sfx} onClick={() => toggle("sfx")}>
+            <button type="button" className={settings.sfx ? "toggle on" : "toggle"} aria-label="효과음" aria-pressed={settings.sfx} onClick={() => toggle("sfx")}>
               <i />
             </button>
           </div>
@@ -461,6 +461,7 @@ export function SettingsPage({
             <button
               type="button"
               className={settings.showFriendStatus ? "toggle on" : "toggle"}
+              aria-label="친구 상태 표시"
               aria-pressed={settings.showFriendStatus}
               onClick={() => toggle("showFriendStatus")}
             >

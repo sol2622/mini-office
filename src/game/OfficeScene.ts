@@ -220,7 +220,11 @@ export class OfficeScene {
 
     this.app.stage.eventMode = "static";
     this.app.stage.hitArea = new Rectangle(0, 0, VIEW_W, VIEW_H);
-    this.app.stage.on("pointerdown", (e) => this.onPointer(e));
+    this.app.stage.on("pointerdown", (e) => this.onStageDown(e));
+    this.app.stage.on("globalpointermove", (e) => this.onStageMove(e));
+    this.app.stage.on("pointerup", (e) => this.onStageUp(e));
+    this.app.stage.on("pointerupoutside", (e) => this.onStageUp(e));
+    this.app.stage.on("pointercancel", (e) => this.onStageUp(e, true));
     window.addEventListener("keydown", this.onKeyDown);
     window.addEventListener("keyup", this.onKeyUp);
     window.addEventListener("blur", this.onBlur);
@@ -1103,6 +1107,42 @@ export class OfficeScene {
 
   private hitSprite(sp: Sprite, pos: { x: number; y: number }) {
     return pos.x >= sp.x && pos.x < sp.x + sp.width && pos.y >= sp.y && pos.y < sp.y + sp.height;
+  }
+
+  // ---------- 터치 탭 판정 ----------
+  // 마우스는 누르는 순간 바로 움직이고, 터치는 "손가락을 뗄 때" 한 번만 움직여요.
+  // 손가락이 둘 이상 닿았거나(핀치), 10px 넘게 끌었거나(드래그), 0.7초 넘게 눌렀으면 탭이 아니라서 캐릭터가 움직이지 않아요.
+  private touchIds = new Set<number>();
+  private tapTouch: { id: number; x: number; y: number; t: number; cancelled: boolean } | null = null;
+
+  private onStageDown(e: FederatedPointerEvent) {
+    if (e.pointerType !== "touch") {
+      this.onPointer(e);
+      return;
+    }
+    this.touchIds.add(e.pointerId);
+    if (this.touchIds.size > 1) {
+      if (this.tapTouch) this.tapTouch.cancelled = true;
+      else this.tapTouch = { id: -1, x: 0, y: 0, t: 0, cancelled: true };
+      return;
+    }
+    this.tapTouch = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), cancelled: false };
+  }
+
+  private onStageMove(e: FederatedPointerEvent) {
+    const tp = this.tapTouch;
+    if (!tp || tp.cancelled || e.pointerId !== tp.id) return;
+    if (Math.hypot(e.clientX - tp.x, e.clientY - tp.y) > 10) tp.cancelled = true;
+  }
+
+  private onStageUp(e: FederatedPointerEvent, cancel = false) {
+    if (e.pointerType !== "touch") return;
+    this.touchIds.delete(e.pointerId);
+    const tp = this.tapTouch;
+    if (tp && tp.id === e.pointerId) {
+      this.tapTouch = null;
+      if (!cancel && !tp.cancelled && this.touchIds.size === 0 && performance.now() - tp.t < 700) this.onPointer(e);
+    } else if (this.touchIds.size === 0) this.tapTouch = null;
   }
 
   private onPointer(e: FederatedPointerEvent) {
