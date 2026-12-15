@@ -1,0 +1,62 @@
+name: Visual regression
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+# 읽기 전용. 시크릿은 쓰지 않아요(배포 워크플로와 완전히 분리).
+permissions:
+  contents: read
+
+concurrency:
+  group: visual-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  visual:
+    name: Typecheck, build, screenshot tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # 기준 이미지를 만든 환경과 같은 공식 Playwright 이미지(@playwright/test 버전과 맞춰야 해요)
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.0-jammy
+      env:
+        HOME: /root
+        CI: "true"
+        WRANGLER_SEND_METRICS: "false"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Build
+        run: npm run build
+
+      - name: Visual tests
+        run: npm run test:visual
+
+      - name: Upload report and diffs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14
+          if-no-files-found: ignore
