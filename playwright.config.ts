@@ -15,11 +15,11 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   retries: 0,
-  timeout: 90_000,
+  timeout: 150_000,
   forbidOnly: !!process.env.CI,
   reporter: [["list"], ["html", { outputFolder: "playwright-report", open: "never" }]],
   expect: {
-    timeout: 20_000, // 소프트웨어 렌더러(SwiftShader)가 느린 PC·CI에서 스크린샷이 안정되기까지 여유를 둬요
+    timeout: 60_000, // 소프트웨어 렌더러(SwiftShader)가 느린 PC·CI(vCPU 2개)에서 스크린샷이 안정되기까지 여유를 둬요
     toHaveScreenshot: {
       // 같은 컨테이너에서는 거의 0이에요. 다른 PC(글꼴·GPU 소프트웨어 렌더러가 다름)에서는 글자 가장자리 몇 픽셀이 달라질 수 있어서 여유를 둬요.
       maxDiffPixelRatio: 0.005,
