@@ -1147,6 +1147,26 @@ export class OfficeScene {
     const fl = toFloor(pos.x, pos.y);
     const tx = Math.floor(fl.x / TILE);
     const ty = Math.floor(fl.y / TILE);
+
+    // 의자·소파·암체어: 좌석 타일(또는 인접 칸)을 누르면 그 자리로 걸어가 앉아요
+    const seatHere = this.mapFurniture().find(
+      (it) => it.seat && tx >= it.x && tx < it.x + it.w && ty >= it.y && ty < it.y + it.h,
+    );
+    if (seatHere) {
+      this.walkToTile(seatHere.x + Math.floor(seatHere.w / 2), seatHere.y + Math.floor(seatHere.h / 2));
+      return;
+    }
+    const nearSeat = this.mapFurniture().find((it) => {
+      if (!it.seat) return false;
+      const sx = it.x + Math.floor(it.w / 2);
+      const sy = it.y + Math.floor(it.h / 2);
+      return Math.abs(sx - tx) + Math.abs(sy - ty) <= 1;
+    });
+    if (nearSeat) {
+      this.walkToTile(nearSeat.x + Math.floor(nearSeat.w / 2), nearSeat.y + Math.floor(nearSeat.h / 2));
+      return;
+    }
+
     if (tileBlocked(tx, ty, this.mapId)) return;
     this.walkToTile(tx, ty);
   }

@@ -235,26 +235,38 @@ export function drawBackground(level = 0, mapId: MapId = "office"): HTMLCanvasEl
     const a1 = it.x + it.w;
     if (it.kind === "window") {
       g.faceL(v0, a0 + 0.05, a1 - 0.05, 30, 92, "#ffffff");
+      // 벚꽃 하늘
       if (level >= 2) {
         const P = worldProj;
-        g.polyGrad([P(a0 + 0.18, v0, 37), P(a1 - 0.18, v0, 37), P(a1 - 0.18, v0, 85), P(a0 + 0.18, v0, 85)], P((a0 + a1) / 2, v0, 37), P((a0 + a1) / 2, v0, 85), [[0, "#d6efff"], [1, "#8fcfff"]]);
-      } else g.faceL(v0, a0 + 0.18, a1 - 0.18, 37, 85, "#a8dcff");
-      g.faceL(v0, a0 + 0.35, a0 + 0.8, 70, 76, "#ffffff", null); // 구름
-      g.faceL(v0, a1 - 0.9, a1 - 0.45, 52, 57, "#ffffff", null);
+        g.polyGrad([P(a0 + 0.18, v0, 37), P(a1 - 0.18, v0, 37), P(a1 - 0.18, v0, 85), P(a0 + 0.18, v0, 85)], P((a0 + a1) / 2, v0, 37), P((a0 + a1) / 2, v0, 85), [[0, "#f7e6f0"], [1, "#c8dff8"]]);
+      } else g.faceL(v0, a0 + 0.18, a1 - 0.18, 37, 85, "#d5e8f8");
+      // 벚꽃 뭉치
+      g.faceL(v0, a0 + 0.25, a0 + 0.7, 58, 78, "#f4b3c8", null);
+      g.faceL(v0, a0 + 0.55, a1 - 0.25, 48, 72, "#ef9bb5", null);
+      g.faceL(v0, a0 + 0.35, a0 + 0.95, 68, 84, "#ffd0de", null);
+      g.faceL(v0, a0 + 0.4, a0 + 0.55, 50, 70, "#6f9a5a", null); // 가지
       g.faceL(v0, (a0 + a1) / 2 - 0.03, (a0 + a1) / 2 + 0.03, 37, 85, "#ffffff", null);
       g.faceL(v0, a0 + 0.18, a1 - 0.18, 60, 62, "#ffffff", null);
-      g.faceL(v0, a0 - 0.1, a0 + 0.12, 28, 96, "#ffc1da"); // 커튼
-      g.faceL(v0, a1 - 0.12, a1 + 0.1, 28, 96, "#ffc1da");
+      g.faceL(v0, a0 - 0.1, a0 + 0.12, 28, 96, "#f0c1d0"); // 커튼
+      g.faceL(v0, a1 - 0.12, a1 + 0.1, 28, 96, "#f0c1d0");
       if (level >= 1) {
-        g.faceL(v0, a0 - 0.02, a1 + 0.02, 27, 30, "#fff6ea"); // 창틀(선반)
-        g.faceL(v0, a0 + 0.25, a0 + 0.3, 40, 82, "rgba(255,255,255,0.7)", null); // 유리 반사
+        g.faceL(v0, a0 - 0.02, a1 + 0.02, 27, 30, "#fff6ea");
+        g.faceL(v0, a0 + 0.25, a0 + 0.3, 40, 82, "rgba(255,255,255,0.7)", null);
         g.faceL(v0, a0 + 0.36, a0 + 0.4, 40, 70, "rgba(255,255,255,0.5)", null);
-        if (level >= 2) {
-          g.faceL(v0, a0 - 0.1, a0 + 0.12, 28, 96, "rgba(255, 255, 255, 0.35)", null); // 커튼 주름
-          g.faceL(v0, a0 - 0.02, a0 + 0.02, 30, 94, "rgba(190, 80, 120, 0.35)", null);
-          g.faceL(v0, a1 - 0.02, a1 + 0.02, 30, 94, "rgba(190, 80, 120, 0.35)", null);
-          g.faceL(v0, a1 + 0.06, a1 + 0.1, 30, 94, "rgba(255, 255, 255, 0.35)", null);
-        }
+      }
+    }
+    if (it.kind === "neonSign") {
+      // 왼쪽 벽에 Moyeo Studio 네온 (v = 맵 y)
+      const b0 = it.y + 0.1;
+      const b1 = it.y + it.h - 0.1;
+      g.faceR(u0, b0, b1, 48, 78, "#2a1f28");
+      g.faceR(u0, b0 + 0.12, b1 - 0.12, 52, 74, "#1a1218");
+      g.faceR(u0, b0 + 0.2, b0 + 0.85, 58, 62, "#ff8fb1", null);
+      g.faceR(u0, b0 + 1.0, b1 - 0.25, 58, 62, "#ff9ec4", null);
+      g.faceR(u0, b0 + 0.45, b1 - 0.45, 64, 68, "#ffe0ea", null);
+      if (level >= 1) {
+        g.faceR(u0, b0 + 0.15, b1 - 0.15, 54, 56, "rgba(255, 160, 190, 0.45)", null);
+        g.faceR(u0, b0 + 0.3, b0 + 0.42, 60, 70, "#ffffff", null);
       }
     }
     if (it.kind === "whiteboard") {
@@ -265,17 +277,8 @@ export function drawBackground(level = 0, mapId: MapId = "office"): HTMLCanvasEl
       g.faceL(v0, a0 + 0.45, a0 + 1.1, 50, 52, "#5dbb63", null);
       g.faceL(v0, a1 - 1.5, a1 - 0.6, 46, 74, "#ffd25e");
       g.faceL(v0, a1 - 1.25, a1 - 0.85, 54, 66, "#ff9ec4", null);
-      g.faceL(v0, a0 + 0.2, a1 - 0.2, 24, 27, "#9aa3b2"); // 펜 받침
+      g.faceL(v0, a0 + 0.2, a1 - 0.2, 24, 27, "#9aa3b2");
       g.faceL(v0, a0 + 0.6, a0 + 0.9, 27, 29, "#e94f4f", null);
-      if (level >= 1) {
-        g.faceL(v0, a0 + 0.25, a1 - 0.25, 78, 80, "rgba(200, 215, 235, 0.55)", null); // 보드 반사
-        g.faceL(v0, a0 + 0.45, a0 + 0.9, 40, 42, "#4f86c6", null);
-        if (level >= 2) {
-          g.faceL(v0, a0 + 1.6, a0 + 2.2, 70, 72, "#8e5cc8", null);
-          g.faceL(v0, a0 + 1.2, a0 + 2.6, 40, 41.5, "#e94f4f", null);
-          g.faceL(v0, a0 + 0.12, a0 + 0.2, 28, 84, "rgba(255,255,255,0.5)", null);
-        }
-      }
     }
   }
   // 왼편 벽 장식: 액자와 시계
@@ -583,7 +586,7 @@ function furnitureToSpriteKey(it: Furniture): FurnitureKey | null {
       return "chair";
     case "sofa":
       if (it.id === "sofa1") return "sofaLeft";
-      if (it.id === "sofa5") return "sofaRight";
+      if (it.id === "sofa4" || it.id === "sofa5") return "sofaRight";
       return "sofaMid";
     case "coffeeTable":
       return "coffeeTable";
@@ -847,7 +850,7 @@ function drawFurniture(it: Furniture, level = 0): FurnitureArt | null {
       );
     case "sofa": {
       const leftEnd = it.id === "sofa1";
-      const rightEnd = it.id === "sofa5";
+      const rightEnd = it.id === "sofa4" || it.id === "sofa5";
       return isoArt(
         it,
         44,
@@ -855,6 +858,7 @@ function drawFurniture(it: Furniture, level = 0): FurnitureArt | null {
           g.box(0, 0.08, 1, 0.92, 0, 14, "#ff9ec4"); // 방석
           g.top(0.08, 0.16, 0.92, 0.6, 14, "#ffc1da", null);
           if (leftEnd) g.box(0, 0.08, 0.18, 0.92, 14, 24, "#d9608c");
+          if (rightEnd) g.box(0.82, 0.08, 1, 0.92, 14, 24, "#d9608c");
           if (level >= 1) g.top(0.46, 0.14, 0.5, 0.6, 14, "rgba(160, 50, 100, 0.3)", null); // 방석 솔기
         },
         (g) => {
@@ -1019,8 +1023,65 @@ function drawFurniture(it: Furniture, level = 0): FurnitureArt | null {
           g.box(0.4, 0.2, 1.1, 0.35, 72, 86, "#ffffff"); // 간판
         }
       });
+    case "lamp":
+      return isoArt(it, 52, (g) => {
+        g.box(0.42, 0.42, 0.58, 0.58, 0, 4, "#c9a574");
+        g.box(0.46, 0.46, 0.54, 0.54, 4, 28, "#8a7a6a");
+        g.box(0.28, 0.28, 0.72, 0.72, 28, 36, "#f6e2b8");
+        g.top(0.3, 0.3, 0.7, 0.7, 36, "#fff4d6", null);
+        if (level >= 1) g.glow(0.5, 0.5, 32, 14, 10, "rgba(255, 220, 150, 0.35)");
+      });
+    case "floorLamp":
+      return isoArt(it, 88, (g) => {
+        g.box(0.35, 0.35, 0.65, 0.65, 0, 6, "#6b5a4e");
+        g.box(0.46, 0.46, 0.54, 0.54, 6, 54, "#8a7a6a");
+        g.box(0.22, 0.22, 0.78, 0.78, 54, 72, "#f0d9a8");
+        g.top(0.28, 0.28, 0.72, 0.72, 72, "#fff1cc", null);
+        if (level >= 1) g.glow(0.5, 0.5, 60, 18, 14, "rgba(255, 210, 140, 0.4)");
+      });
+    case "roundTable":
+      return isoArt(it, 34, (g) => {
+        const cx = W / 2;
+        const cy = D / 2;
+        g.box(cx - 0.08, cy - 0.08, cx + 0.08, cy + 0.08, 0, 16, WOOD_D);
+        g.blob(cx, cy, 18, Math.max(10, W * 9), WOOD_L);
+        g.blob(cx, cy, 20, Math.max(7, W * 6.5), WOOD);
+        if (level >= 1) g.blob(cx - 0.1, cy - 0.1, 22, Math.max(3, W * 2.5), "rgba(255,240,210,0.45)");
+        if (W >= 2) {
+          g.box(cx - 0.12, cy - 0.12, cx + 0.12, cy + 0.12, 20, 26, "#ff8fb1"); // 꽃병
+          g.blob(cx, cy, 30, 5, "#ef9bb5");
+        }
+      });
+    case "meetingTable":
+      return isoArt(it, 40, (g) => {
+        g.box(0.15, 0.15, 0.28, D - 0.15, 0, 18, WOOD_D);
+        g.box(W - 0.28, 0.15, W - 0.15, D - 0.15, 0, 18, WOOD_D);
+        g.box(0.1, 0.1, W - 0.1, D - 0.1, 18, 24, WOOD_L);
+        g.top(0.15, 0.18, W - 0.15, D - 0.18, 24, WOOD, null);
+        g.box(W / 2 - 0.35, D / 2 - 0.25, W / 2 + 0.35, D / 2 + 0.25, 24, 28, "#f4f4f4"); // 노트북
+        g.box(W / 2 + 0.5, D / 2 - 0.1, W / 2 + 0.7, D / 2 + 0.1, 24, 34, "#ff8fb1");
+        if (level >= 1) {
+          for (const bb of [0.3, 0.5, 0.7]) g.top(0.2, bb, W - 0.2, bb + 0.02, 24, "rgba(120,80,40,0.25)", null);
+        }
+      });
+    case "armchair":
+      return isoArt(
+        it,
+        48,
+        (g) => {
+          g.box(0.12, 0.18, 0.88, 0.9, 0, 16, "#e88fa1");
+          g.top(0.18, 0.24, 0.82, 0.7, 16, "#f3b7c4", null);
+          g.box(0.08, 0.18, 0.22, 0.9, 16, 28, "#d9798d");
+          g.box(0.78, 0.18, 0.92, 0.9, 16, 28, "#d9798d");
+        },
+        (g) => {
+          g.box(0.18, 0.78, 0.82, 0.92, 16, 40, "#d9798d");
+          if (level >= 1) g.faceL(0.92, 0.28, 0.72, 26, 28, "rgba(255,255,255,0.25)", null);
+        },
+      );
     case "window":
     case "whiteboard":
+    case "neonSign":
     case "rug":
       return null; // 배경에 같이 그려요
   }
@@ -1038,7 +1099,15 @@ export function invalidateFurnitureCache() {
 /** 같은 종류·크기(소파는 양 끝 모양까지)면 그림이 같아서 한 번만 그려요. */
 function furnitureKey(it: Furniture): string {
   const variant =
-    it.kind === "sofa" ? (it.id === "sofa1" ? "L" : it.id === "sofa5" ? "R" : "M") : it.kind === "foodTruck" ? `:${it.food ?? "x"}` : "";
+    it.kind === "sofa"
+      ? it.id === "sofa1"
+        ? "L"
+        : it.id === "sofa4" || it.id === "sofa5"
+          ? "R"
+          : "M"
+      : it.kind === "foodTruck"
+        ? `:${it.food ?? "x"}`
+        : "";
   return `${it.kind}:${it.w}x${it.h}${variant}`;
 }
 export function cachedFurnitureArt(it: Furniture, level = 0): { key: string; art: FurnitureArt } | null {
