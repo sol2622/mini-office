@@ -39,7 +39,9 @@ export type FurnitureKind =
   | "roundTable"
   | "meetingTable"
   | "neonSign"
-  | "armchair";
+  | "armchair"
+  | "glassFront"
+  | "glassSide";
 
 export type InteractKind = "coffee" | "portal" | "food" | "shop";
 export type FoodKind = "icecream" | "hotdog";
@@ -116,13 +118,13 @@ function pxSpawns(tiles: [number, number][]): [number, number][] {
 }
 
 // ----- 오피스 (moyeo-reference: 카페·책상·중앙 회의·라운지·독서 코너) -----
-// 유리방(좌하단)은 만들지 않고 독서 코너로 대체해요.
+// 좌하단 유리 코너에는 앞쪽으로 열린 입구를 둬요.
 const OFFICE_FURNITURE: Furniture[] = [
   // 뒤쪽 벽: 벚꽃 창 + 네온 간판(왼쪽 벽면 장식)
   f("window1", "window", 6, 0, 2, 2),
   f("window2", "window", 10, 0, 2, 2),
   f("window3", "window", 14, 0, 2, 2),
-  f("neon", "neonSign", 0, 3, 1, 2),
+  f("neon", "neonSign", 0, 2, 1, 3),
 
   // 좌상단 카페 카운터 + 커피머신
   f("cafe-counter", "counter", 1, 2, 3, 1),
@@ -175,14 +177,14 @@ const OFFICE_FURNITURE: Furniture[] = [
   f("floor-lamp", "floorLamp", 20, 10),
   f("lounge-plant", "plant", 20, 12),
 
-  // 좌하단: 유리방 대신 아늑한 독서 코너
+  // 좌하단: 카페 테이블이 있는 유리 코너. x=4 쪽 입구는 비워 둔다.
   f("nook-shelf", "bookshelf", 1, 9, 2, 1),
-  f("nook-shelf2", "bookshelf", 1, 10, 2, 1),
-  f("nook-chair", "armchair", 3, 11, 1, 1, { seat: "chat" }),
-  f("nook-table", "roundTable", 2, 12, 1, 1),
+  f("nook-chair", "armchair", 3, 10, 1, 1, { seat: "chat" }),
+  f("nook-table", "roundTable", 2, 11, 1, 1),
+  f("nook-chair2", "armchair", 3, 11, 1, 1, { seat: "chat" }),
   f("nook-plant1", "plant", 1, 12),
-  f("nook-plant2", "plant", 4, 10),
-  f("nook-lamp", "floorLamp", 4, 12),
+  f("nook-glass-front", "glassFront", 1, 13, 3, 1),
+  f("nook-glass-side", "glassSide", 5, 10, 1, 4),
 
   f("plant-br", "plant", 20, 7),
   f("plant-bl", "plant", 7, 12),

@@ -50,13 +50,30 @@ const clampPan = (z: number, p: { x: number; y: number }, w: number, h: number) 
 
 type AppView = "office" | "tasks" | "calendar" | "focus" | "members" | "settings";
 
-const NAV: { id: AppView; label: string; icon: string; kbd?: string }[] = [
-  { id: "office", label: "작업실", icon: "⌂", kbd: "⌘1" },
-  { id: "tasks", label: "할 일", icon: "☑", kbd: "⌘2" },
-  { id: "calendar", label: "캘린더", icon: "▦", kbd: "⌘3" },
-  { id: "focus", label: "집중 기록", icon: "◷", kbd: "⌘4" },
-  { id: "members", label: "멤버", icon: "♧" },
-];
+const NAV = [
+  { id: "office", label: "작업실", kbd: "⌘1" },
+  { id: "tasks", label: "할 일", kbd: "⌘2" },
+  { id: "calendar", label: "캘린더", kbd: "⌘3" },
+  { id: "focus", label: "집중 기록", kbd: "⌘4" },
+  { id: "members", label: "멤버", kbd: undefined },
+] as const;
+
+const WORKSPACE_ICONS: Record<AppView, string> = {
+  office: "M2.5 11 12 3l9.5 8M5 10v10h5v-6h4v6h5V10",
+  tasks: "M8 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3M8 3h8v4H8zM8 13l2.5 2.5L16 10",
+  calendar: "M4 5h16a1 1 0 0 1 1 1v14H3V6a1 1 0 0 1 1-1zM7 3v4m10-4v4M3 10h18m-14 4h.01m5 0h.01m5 0h.01m-10 3h.01m5 0h.01",
+  focus: "M3 3v18h18M6 17v-4h3v4m3 0v-7h3v7m3 0V6h3v11M7 9l5-4 3 1 5-3",
+  members: "M15 20H3v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4zM12 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0zm4-3a3 3 0 0 1 0 6m2 3a4 4 0 0 1 3 4v2h-3",
+  settings: "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM10 3h4l.6 2.3 2 .9 2.2-.8 2 3.5-1.6 1.6v3l1.6 1.6-2 3.5-2.2-.8-2 .9L14 21h-4l-.6-2.3-2-.9-2.2.8-2-3.5 1.6-1.6v-3L3.2 8.9l2-3.5 2.2.8 2-.9z",
+};
+
+function WorkspaceIcon({ name }: { name: AppView }) {
+  return (
+    <svg className="workspace-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      <path d={WORKSPACE_ICONS[name]} />
+    </svg>
+  );
+}
 
 function todayLabel() {
   return new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }).toUpperCase();
@@ -716,7 +733,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
       <header className="topbar">
         <div className="brand-crumb">
           <div className="brand-mark" aria-hidden>
-            ✿
+            <WorkspaceIcon name="office" />
           </div>
           <div className="brand-copy">
             <strong>MOYEO STUDIO</strong>
@@ -725,8 +742,8 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
         </div>
         <nav className="top-main-nav" aria-label="상단 메뉴">
           {NAV.map((n) => (
-            <button key={n.id} type="button" className={view === n.id ? "top-tab active" : "top-tab"} onClick={() => setView(n.id)}>
-              <span aria-hidden>{n.icon}</span> {n.label}
+            <button key={n.id} type="button" className={view === n.id ? "top-tab active" : "top-tab"} aria-current={view === n.id ? "page" : undefined} onClick={() => setView(n.id)}>
+              <WorkspaceIcon name={n.id} /> {n.label}
             </button>
           ))}
         </nav>
@@ -740,7 +757,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
           </span>
           <QualityMenu quality={quality} source={qSource} reasons={qReasons} onPick={pickQuality} onAuto={autoQuality} />
           <button className="icon-button" type="button" onClick={() => setView("settings")} title="설정" aria-label="설정">
-            ⚙
+            <WorkspaceIcon name="settings" />
           </button>
           <button className="icon-button" type="button" onClick={onEdit} data-testid="edit-avatar" title="미니미 꾸미기">
             ✎
@@ -756,10 +773,8 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
           <div className="nav-label">WORKSPACE</div>
           <nav className="main-nav" aria-label="주 메뉴">
             {NAV.map((n) => (
-              <button key={n.id} type="button" className={view === n.id ? "nav-item active" : "nav-item"} onClick={() => setView(n.id)}>
-                <span className="nav-icon" aria-hidden>
-                  {n.icon}
-                </span>
+              <button key={n.id} type="button" className={view === n.id ? "nav-item active" : "nav-item"} aria-current={view === n.id ? "page" : undefined} onClick={() => setView(n.id)}>
+                <WorkspaceIcon name={n.id} />
                 <span>{n.label}</span>
                 {n.kbd && <kbd>{n.kbd}</kbd>}
               </button>
@@ -980,7 +995,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
                         </button>
                       ) : (
                         <button className="btn btn-primary" data-testid="pomo-start" onClick={pomo.start}>
-                          시작
+                          <span aria-hidden="true">▶</span> 시작
                         </button>
                       )}
                     </div>
@@ -1024,11 +1039,11 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
                       <span className="panel-kicker">TODAY</span>
                       <h3>오늘 할 일</h3>
                     </div>
+                    <div className="todo-date">{todayKo()}</div>
                     <button type="button" className="icon-button" aria-label="할 일 추가" onClick={addTodo}>
                       ＋
                     </button>
                   </div>
-                  <div className="todo-date">{todayKo()}</div>
                   <div className="quick-task-list">
                     {todayTodos.length === 0 && <div className="timer-caption">아직 할 일이 없어요. ＋로 추가해 보세요.</div>}
                     {todayTodos.map((t) => (

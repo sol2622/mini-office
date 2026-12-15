@@ -181,7 +181,7 @@ export function drawBackground(level = 0, mapId: MapId = "office"): HTMLCanvasEl
     for (let v = v0; v < v1; v++)
       for (let u = u0; u < u1; u++) {
         const tone = level >= 1 ? (hash(u, v, 1) - 0.5) * 0.07 : 0;
-        const base = (u + v) % 2 ? "#e8d4a8" : "#dfc898";
+        const base = (u + v) % 2 ? "#efceb0" : "#e9c5a4";
         g.top(u, v, u + 1, v + 1, 0, tone ? shade(base, tone) : base, "rgba(168, 130, 80, 0.32)");
         // 나뭇결(바닥 x축과 나란한 판자 줄)
         g.top(u + 0.06, v + 0.48, u + 0.94, v + 0.52, 0, "rgba(201, 160, 110, 0.4)", null);
@@ -202,11 +202,11 @@ export function drawBackground(level = 0, mapId: MapId = "office"): HTMLCanvasEl
   // 뒤쪽 벽: 상은 석고 텍스처, 중·하는 소프트 핑크 절차적
   const wallsOk = usePhotoreal && drawPhotorealWalls(ctx);
   if (!wallsOk) {
-    g.faceL(v0, u0, u1, 0, H, "#f6e0e6");
-    for (let u = u0; u < u1; u += 0.5) g.faceL(v0, u, u + 0.25, 0, H, "#f0d4dc", null);
+    g.faceL(v0, u0, u1, 0, H, "#f6d0d0");
+    for (let u = u0; u < u1; u += 0.5) g.faceL(v0, u, u + 0.25, 0, H, "#f2c6c8", null);
     for (let u = u0 + 0.25; u < u1; u += 1) for (let z = 18; z < H - 10; z += 26) g.faceL(v0, u, u + 0.06, z, z + 3, "#fffdfb", null);
-    g.faceR(u0, v0, v1, 0, H, "#efd5dd");
-    for (let v = v0; v < v1; v += 0.5) g.faceR(u0, v, v + 0.25, 0, H, "#e8c8d2", null);
+    g.faceR(u0, v0, v1, 0, H, "#edbec1");
+    for (let v = v0; v < v1; v += 0.5) g.faceR(u0, v, v + 0.25, 0, H, "#e8b6bd", null);
     for (let v = v0 + 0.25; v < v1; v += 1) for (let z = 18; z < H - 10; z += 26) g.faceR(u0, v, v + 0.06, z, z + 3, "#fff8f6", null);
     if (level >= 1) wallDetail(g, level);
   } else {
@@ -256,18 +256,22 @@ export function drawBackground(level = 0, mapId: MapId = "office"): HTMLCanvasEl
       }
     }
     if (it.kind === "neonSign") {
-      // 왼쪽 벽에 Moyeo Studio 네온 (v = 맵 y)
-      const b0 = it.y + 0.1;
-      const b1 = it.y + it.h - 0.1;
-      g.faceR(u0, b0, b1, 48, 78, "#2a1f28");
-      g.faceR(u0, b0 + 0.12, b1 - 0.12, 52, 74, "#1a1218");
-      g.faceR(u0, b0 + 0.2, b0 + 0.85, 58, 62, "#ff8fb1", null);
-      g.faceR(u0, b0 + 1.0, b1 - 0.25, 58, 62, "#ff9ec4", null);
-      g.faceR(u0, b0 + 0.45, b1 - 0.45, 64, 68, "#ffe0ea", null);
-      if (level >= 1) {
-        g.faceR(u0, b0 + 0.15, b1 - 0.15, 54, 56, "rgba(255, 160, 190, 0.45)", null);
-        g.faceR(u0, b0 + 0.3, b0 + 0.42, 60, 70, "#ffffff", null);
+      // 벽면을 따라 올라가는 핑크 네온. 배경판 없이 두 줄의 글자를 그린다.
+      const origin = worldProj(u0, it.y + it.h - 0.18, 72);
+      ctx.save();
+      ctx.translate(origin.x, origin.y);
+      ctx.transform(1, -0.5, 0, 1, 0, 0);
+      ctx.font = "italic 700 21px cursive";
+      ctx.lineJoin = "round";
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = "#ee7297";
+      ctx.fillStyle = "#fff5f3";
+      if (level >= 1) { ctx.shadowColor = "#ff548d"; ctx.shadowBlur = 9; }
+      for (const [label, offset] of [["Moyeo", 0], ["Studio ♡", 22]] as const) {
+        ctx.strokeText(label, 0, offset);
+        ctx.fillText(label, 0, offset);
       }
+      ctx.restore();
     }
     if (it.kind === "whiteboard") {
       g.faceL(v0, a0 + 0.1, a1 - 0.1, 26, 86, "#9aa3b2");
@@ -1064,6 +1068,27 @@ function drawFurniture(it: Furniture, level = 0): FurnitureArt | null {
           for (const bb of [0.3, 0.5, 0.7]) g.top(0.2, bb, W - 0.2, bb + 0.02, 24, "rgba(120,80,40,0.25)", null);
         }
       });
+    case "glassFront":
+    case "glassSide": {
+      const front = it.kind === "glassFront";
+      const length = front ? W : D;
+      return isoArt(it, 90, (g) => {
+        const glass = (a0: number, a1: number, z0: number, z1: number, color: string) => {
+          if (front) g.faceL(0.9, a0, a1, z0, z1, color, null);
+          else g.faceR(0.12, a0, a1, z0, z1, color, null);
+        };
+        glass(0, length, 0, 72, "rgba(220, 242, 246, .27)");
+        glass(0, length, 0, 4, "#ac8780");
+        glass(0, length, 69, 73, "#aa837d");
+        glass(0, length, 67, 69, "#fff4ed");
+        for (let n = 0; n <= length; n++) {
+          const lo = Math.max(0, n - .035);
+          const hi = Math.min(length, n + .035);
+          glass(lo, hi, 0, 72, "#a7857e");
+          if (n < length) glass(n + .13, n + .17, 12, 62, "rgba(255, 255, 255, .52)");
+        }
+      });
+    }
     case "armchair":
       return isoArt(
         it,
