@@ -31,6 +31,8 @@ async function newPage(label) {
   return page;
 }
 const url = `${BASE}?room=${ROOM}`;
+// 지도 크기(VIEW_W x VIEW_H)는 --map-w/--map-h 로 노출돼요. 방 크기가 바뀌어도 테스트 상수를 고치지 않게 읽어 써요.
+const mapVar = (p, n) => p.evaluate((n) => +getComputedStyle(document.documentElement).getPropertyValue(n), n);
 const me = (p) => p.evaluate(() => window.__office?.me?.() ?? null);
 const posOf = (p, id) => p.evaluate((id) => window.__office.pos(id), id);
 const listText = (p) => p.$eval('[data-testid="user-list"]', (e) => e.innerText);
@@ -152,13 +154,13 @@ const clickTile = async (p, tx, ty) => {
   const t = await p.evaluate((tx, ty) => window.__office.scene.tileToCanvas(tx, ty), tx, ty);
   await p.mouse.click(r.x + t.x * r.w, r.y + t.y * r.h);
 };
-await clickTile(B, 12, 12);
-ok(await waitFor(async () => { const p = await posOf(B, bId); return p.x === 12 * 32 + 16 && p.y === 12 * 32 + 16; }, 8000), "B 클릭 이동으로 목표 타일 도착");
-ok(await waitFor(async () => { const p = await posOf(A, bId); return Math.abs(p.x - 400) < 2 && Math.abs(p.y - 400) < 2; }), "B 클릭 이동이 A 화면에 반영");
+await clickTile(B, 9, 11);
+ok(await waitFor(async () => { const p = await posOf(B, bId); return p.x === 9 * 32 + 16 && p.y === 11 * 32 + 16; }, 8000), "B 클릭 이동으로 목표 타일 도착");
+ok(await waitFor(async () => { const p = await posOf(A, bId); return Math.abs(p.x - 304) < 2 && Math.abs(p.y - 368) < 2; }), "B 클릭 이동이 A 화면에 반영");
 
-// 충돌: 책상(2..3,4)으로 가는 클릭은 무시, 벽 쪽 키보드 이동은 막힘
+// 충돌: 책상(5..6,2)으로 가는 클릭은 무시, 벽 쪽 키보드 이동은 막힘
 const before = await posOf(B, bId);
-await clickTile(B, 2, 4);
+await clickTile(B, 5, 2);
 await sleep(400);
 const after = await posOf(B, bId);
 ok(before.x === after.x && before.y === after.y, "책상(막힌 타일) 클릭은 이동 안 함");
@@ -235,32 +237,32 @@ ok(await waitFor(() => B.evaluate((id) => window.__office.scene.avatars.get(id).
 
 if (FULL) {
   // 상태: 의자에 앉으면 집중 중
-  await A.evaluate(() => window.__office.scene.walkToTile(6, 5));
+  await A.evaluate(() => window.__office.scene.walkToTile(6, 3));
   ok(await waitFor(async () => /진우[^\n]*\n?[^\n]*집중 중/.test(await listText(B)), 8000), "A 책상 의자에 앉음 → 집중 중");
   ok(await waitFor(() => B.evaluate((id) => window.__office.scene.avatars.get(id).badgeStatus === "focus", aId)), "B 화면 A 상태 배지 = 집중 중");
 
   // 서버 이동 검증: 책상 너머로 넘어가기(가구 통과), 먼 곳으로 순간이동(과속)은 거절되고 원위치로 되돌림
-  const seat = { x: 6 * 32 + 16, y: 5 * 32 + 16 };
+  const seat = { x: 6 * 32 + 16, y: 3 * 32 + 16 };
   await waitFor(async () => { const p = await posOf(A, aId); return p.x === seat.x && p.y === seat.y; });
   await sleep(700);
   const corr0 = await A.evaluate(() => window.__office.scene.corrections);
-  await A.evaluate(() => window.__office.send({ t: "move", x: 6 * 32 + 16, y: 3 * 32 + 16, dir: "up", moving: false }));
+  await A.evaluate(() => window.__office.send({ t: "move", x: 6 * 32 + 16, y: 2 * 32 + 16, dir: "up", moving: false }));
   await sleep(700);
-  await A.evaluate(() => window.__office.send({ t: "move", x: 12 * 32 + 16, y: 7 * 32 + 16, dir: "right", moving: false }));
+  await A.evaluate(() => window.__office.send({ t: "move", x: 14 * 32 + 16, y: 14 * 32 + 16, dir: "right", moving: false }));
   await sleep(700);
   const aOnB = await posOf(B, aId);
   ok(aOnB.x === seat.x && aOnB.y === seat.y, `서버: 가구 통과·과속 이동 거절 (B가 보는 A ${aOnB.x},${aOnB.y})`);
   ok((await A.evaluate(() => window.__office.scene.corrections)) - corr0 >= 2, "서버 거절 → A에게 위치 보정(correct) 2번");
   // 소파 → 대화 가능
-  await A.evaluate(() => window.__office.scene.walkToTile(17, 11));
+  await A.evaluate(() => window.__office.scene.walkToTile(13, 12));
   ok(await waitFor(async () => /진우[^\n]*\n?[^\n]*대화 가능/.test(await listText(B)), 10000), "A 소파에 앉음 → 대화 가능");
 
   // 커피머신
-  await B.evaluate(() => window.__office.scene.walkToTile(19, 3));
+  await B.evaluate(() => window.__office.scene.walkToTile(2, 4));
   const corrCoffee = await B.evaluate(() => window.__office.scene.corrections);
-  const arrivedCoffee = await waitFor(async () => { const p = await posOf(B, bId); return p.x === 19 * 32 + 16 && p.y === 3 * 32 + 16; }, 15000, 50);
-  ok(arrivedCoffee, `B가 커피머신 앞 타일(19,3)에 도착 (서버 보정 ${(await B.evaluate(() => window.__office.scene.corrections)) - corrCoffee}회, 현재 ${JSON.stringify(await posOf(B, bId))})`);
-  await clickTile(B, 19, 2);
+  const arrivedCoffee = await waitFor(async () => { const p = await posOf(B, bId); return p.x === 2 * 32 + 16 && p.y === 4 * 32 + 16; }, 15000, 50);
+  ok(arrivedCoffee, `B가 커피머신 앞 타일(2,4)에 도착 (서버 보정 ${(await B.evaluate(() => window.__office.scene.corrections)) - corrCoffee}회, 현재 ${JSON.stringify(await posOf(B, bId))})`);
+  await clickTile(B, 1, 4);
   ok(await waitFor(async () => (await B.$(".toast")) && (await B.$eval(".toast", (e) => e.innerText)).includes("커피")), "커피머신 클릭 → 반응 토스트");
   ok(await waitFor(() => A.evaluate((id) => window.__office.scene.avatars.get(id).emotes.length > 0, bId), 2000, 50), "커피 반응이 A 화면에도 보임");
 
@@ -800,7 +802,7 @@ if (FULL) {
     });
     const jc0 = await J.evaluate(() => window.__office.scene.corrections);
     let jankOk = true;
-    for (const [tx, ty] of [[19, 3], [6, 7], [17, 6], [3, 12], [19, 3]]) {
+    for (const [tx, ty] of [[2, 4], [4, 7], [14, 6], [3, 12], [2, 4]]) {
       await J.evaluate((tx, ty) => window.__office.scene.walkToTile(tx, ty), tx, ty);
       jankOk = (await waitFor(async () => { const p = await posOf(J, await me(J)); return p.x === tx * 32 + 16 && p.y === ty * 32 + 16; }, 20000, 100)) && jankOk;
     }
@@ -1309,7 +1311,7 @@ if (FULL) {
   ok(pJoy.x >= 0 && pJoy.r <= 390 && pJoy.b <= 844 && pJoy.y > pMap.b - 1, `세로: 조이스틱이 맵 아래 빈 공간에 있음 (조이스틱 y=${Math.round(pJoy.y)}, 맵 아래=${Math.round(pMap.b)})`);
   ok(pSide.vis === "hidden", "세로: 접속자·대화 패널은 접혀 있음");
   const cv = await M.$eval(".office-canvas", (c) => ({ cw: c.getBoundingClientRect().width, ch: c.getBoundingClientRect().height, iw: c.width, ih: c.height }));
-  ok(Math.abs(cv.cw / cv.ch - 1072 / 692) < 0.02 && cv.iw >= cv.cw * 0.9, `세로: 캔버스 비율 유지(${(cv.cw / cv.ch).toFixed(3)}) · 내부 해상도 ${cv.iw}px >= 표시 ${Math.round(cv.cw)}px`);
+  ok(Math.abs(cv.cw / cv.ch - (await mapVar(A, "--map-w")) / (await mapVar(A, "--map-h"))) < 0.02 && cv.iw >= cv.cw * 0.9, `세로: 캔버스 비율 유지(${(cv.cw / cv.ch).toFixed(3)}) · 내부 해상도 ${cv.iw}px >= 표시 ${Math.round(cv.cw)}px`);
   await M.screenshot({ path: `${MSHOTS}/1-mobile-portrait.png` });
 
   // 패널 시트: 다른 사람 채팅이 오면 알림 점 → 열면 대화가 보임
@@ -1471,7 +1473,7 @@ if (FULL) {
   await D.setViewport({ width: 700, height: 820, deviceScaleFactor: 2 });
   await sleep(800);
   const rs2 = await D.evaluate(() => ({ res: window.__office.scene.app.renderer.resolution, w: document.querySelector(".office-canvas").getBoundingClientRect().width, iw: document.querySelector(".office-canvas").width }));
-  ok(rs1.res > 1.4 && rs2.w < rs1.w * 0.85 && rs2.res < rs1.res && Math.abs(rs2.iw - 1072 * rs2.res) < 2, `창이 좁아지면 렌더 해상도도 맞춤 (${Math.round(rs1.w)}px 배율 ${rs1.res.toFixed(2)} → ${Math.round(rs2.w)}px 배율 ${rs2.res.toFixed(2)})`);
+  ok(rs1.res > 1.4 && rs2.w < rs1.w * 0.85 && rs2.res < rs1.res && Math.abs(rs2.iw - (await mapVar(A, "--map-w")) * rs2.res) < 2, `창이 좁아지면 렌더 해상도도 맞춤 (${Math.round(rs1.w)}px 배율 ${rs1.res.toFixed(2)} → ${Math.round(rs2.w)}px 배율 ${rs2.res.toFixed(2)})`);
   await D.screenshot({ path: `${MSHOTS}/8-narrow-desktop-window.png` });
 
   for (const pg of [D, M, F1, F2, F3]) await pg.browserContext().close();
@@ -1586,8 +1588,8 @@ if (FULL) {
   await enterG(G, "화질", `${roomG}-g`);
   await G.evaluate(() => { window.__marker = "same-page"; window.__scene0 = window.__office.scene; window.__canvas0 = document.querySelector(".office-canvas"); });
   // 바닥 가운데로 걸어가서(그림자·조명 비교용) 가만히 서요
-  await G.evaluate(() => window.__office.scene.walkToTile(9, 7));
-  await waitFor(async () => { const p = await posOf(G, await me(G)); return Math.abs(p.x - 9.5 * 32) < 12 && Math.abs(p.y - 7.5 * 32) < 12; }, 8000, 150);
+  await G.evaluate(() => window.__office.scene.walkToTile(9, 11));
+  await waitFor(async () => { const p = await posOf(G, await me(G)); return Math.abs(p.x - 9.5 * 32) < 12 && Math.abs(p.y - 11.5 * 32) < 12; }, 8000, 150);
   const shot = {};
   const frame = {};
   const levelStats = {};
@@ -1660,7 +1662,7 @@ if (FULL) {
   const walkWobble = async (q) => {
     await pickQ(G, q);
     await sleep(300);
-    await G.evaluate(() => window.__office.scene.walkToTile(11, 7));
+    await G.evaluate(() => window.__office.scene.walkToTile(11, 11));
     await sleep(250);
     const w = await G.evaluate(async () => {
       const av = window.__office.scene.avatars.get(window.__office.me());
@@ -1668,7 +1670,7 @@ if (FULL) {
       for (let i = 0; i < 20; i++) { rot = Math.max(rot, Math.abs(av.sprite.rotation)); await new Promise((r) => setTimeout(r, 40)); }
       return rot;
     });
-    await G.evaluate(() => window.__office.scene.walkToTile(9, 7));
+    await G.evaluate(() => window.__office.scene.walkToTile(9, 11));
     await sleep(1500);
     return w;
   };
