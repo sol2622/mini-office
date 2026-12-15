@@ -68,7 +68,7 @@ interface Avatar {
   nameRow: Container;
   nameBg: Graphics;
   badge: Graphics;
-  /** 이름 옆 배지 글자: 뽀모도로가 돌면 남은 시간("집중 중 mm:ss"/"휴식 mm:ss"), 아니면 상태 글자("집중 중"/"자리비움"/"수다 가능") */
+  /** 이름 옆 배지 글자: 뽀모도로가 돌면 남은 시간("집중 중 mm:ss"/"휴식 mm:ss"), 아니면 상태 글자("집중 중"/"자리 비움"/"대화 가능") */
   timerTag: Text;
   /** 뽀모도로: 이 화면 시계(performance.now) 기준 종료 시각. 서버에서 받은 "남은 시간"으로 계산해요. */
   timer?: { phase: "focus" | "break"; endsAt: number };
@@ -932,7 +932,7 @@ export class OfficeScene {
       a.timerTag.style.fill = a.timer.phase === "focus" ? 0xd94a4a : 0x2f9e6a;
       a.timerTag.visible = true;
     } else {
-      // 타이머가 없으면 상태 글자를 보여 줘요(상태 버튼·자동 자리비움·앉기 등으로 바뀐 상태)
+      // 타이머가 없으면 상태 글자를 보여 줘요(상태 버튼·자동 자리 비움·앉기 등으로 바뀐 상태)
       a.timerTag.text = STATUS_LABEL[a.status];
       a.timerTag.style.fill = STATUS_TEXT_COLOR[a.status];
       a.timerTag.visible = true;
@@ -961,11 +961,11 @@ export class OfficeScene {
       g.circle(cx, 0, 4.2).stroke({ width: 1.4, color: 0xffffff });
       g.circle(cx, 0, 1.6).fill(0xffffff);
     } else if (a.status === "away") {
-      // 자리비움: 초승달
+      // 자리 비움: 초승달
       g.circle(cx - 0.6, 0.2, 4.2).fill(0xffffff);
       g.circle(cx + 1.4, -1.4, 3.6).fill(col);
     } else {
-      // 수다 가능: 말풍선 + 점 세 개
+      // 대화 가능: 말풍선 + 점 세 개
       g.roundRect(cx - 4.5, -3.6, 9, 6.2, 2.4).fill(0xffffff);
       g.poly([cx - 2.6, 2.4, cx - 0.4, 2.4, cx - 3.2, 4.6]).fill(0xffffff);
       for (const dx of [-2.4, 0, 2.4]) g.circle(cx + dx, -0.5, 0.8).fill(col);
@@ -976,7 +976,7 @@ export class OfficeScene {
     a.timerTag.y = 0;
     a.badgeStatus = a.status;
     a.badgeText = a.timerTag.text;
-    // 접근성 라벨: 집중 타이머면 "이름 집중 중 mm:ss", 휴식이면 "이름 수다 가능, 휴식 mm:ss"처럼 상태와 남은 시간을 한 번씩만
+    // 접근성 라벨: 집중 타이머면 "이름 집중 중 mm:ss", 휴식이면 "이름 대화 가능, 휴식 mm:ss"처럼 상태와 남은 시간을 한 번씩만
     const timerText = a.timerTag.visible ? a.timerTag.text : "";
     a.nameRow.label = !timerText ? `${a.nameTag.text} ${STATUS_LABEL[a.status]}` : timerText.startsWith(STATUS_LABEL[a.status]) ? `${a.nameTag.text} ${timerText}` : `${a.nameTag.text} ${STATUS_LABEL[a.status]}, ${timerText}`;
   }

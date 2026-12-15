@@ -4,7 +4,12 @@ import type { MapId } from "./map";
 
 export type Status = "focus" | "away" | "chat";
 export const STATUSES: readonly Status[] = ["focus", "away", "chat"];
-export const STATUS_LABEL: Record<Status, string> = { focus: "집중 중", away: "자리비움", chat: "수다 가능" };
+export const STATUS_LABEL: Record<Status, string> = { focus: "집중 중", away: "자리 비움", chat: "대화 가능" };
+export const STATUS_DESC: Record<Status, string> = {
+  focus: "작업에 몰입하고 있어요. 급한 일이 아니라면 방해하지 말아 주세요.",
+  chat: "가볍게 말을 걸어도 좋아요.",
+  away: "잠시 자리를 비웠어요.",
+};
 
 export type Emote = "wave" | "heart" | "clap" | "coffee";
 export const EMOTES: readonly Emote[] = ["wave", "heart", "clap", "coffee"];
@@ -50,6 +55,8 @@ export const MOVE_MAX_STEP_PX = 24;
 /** status 메시지 최소 간격(서버가 강제, 클라이언트는 이 간격을 지켜 보내요) */
 export const STATUS_MIN_INTERVAL_MS = 500;
 export const CHAT_RATE = { count: 5, windowMs: 5000 };
+/** DM도 전체 채팅과 같은 속도 제한을 써요(연결별). */
+export const DM_RATE = CHAT_RATE;
 
 /** 방별 게시판 한도 */
 export const BOARD_MAX_LEN = 300; // 글자 수(유니코드 글자 기준)
@@ -116,11 +123,23 @@ export interface ChatMessage {
   ts: number;
 }
 
+/** 친구 DM. 방 전체에 브로드캐스트하지 않고 상대(와 보낸 사람)에게만 가요. */
+export interface DmMessage {
+  id: string;
+  fromId: string;
+  fromName: string;
+  toId: string;
+  text: string;
+  ts: number;
+}
+
 // 클라이언트 → 서버
 export type ClientMsg =
   | { t: "join"; name: string; avatar: AvatarConfig; sid?: string }
   | { t: "move"; x: number; y: number; dir: Dir; moving: boolean }
   | { t: "chat"; text: string }
+  /** 친구에게만 보이는 DM. toId는 같은 방의 다른 사람 id. */
+  | { t: "dm"; toId: string; text: string }
   | { t: "status"; status: Status }
   | { t: "emote"; emote: Emote }
   /** 손에 든 물건 바꾸기(맨손이면 null) */
@@ -141,6 +160,7 @@ export type ServerMsg =
   /** 서버가 이동을 거절했을 때(과속·벽 통과) 보낸 사람에게만: 서버가 아는 마지막 위치로 되돌려요 */
   | { t: "correct"; x: number; y: number }
   | { t: "chat"; msg: ChatMessage }
+  | { t: "dm"; msg: DmMessage }
   | { t: "status"; id: string; status: Status }
   | { t: "emote"; id: string; emote: Emote }
   | { t: "hold"; id: string; item: HeldItem }
