@@ -19,6 +19,7 @@
 | 홈 화면 아이콘(PNG 3종 + apple-touch-icon): 분홍 방 안의 미니미 | `scripts/make-icons.py`로 그려서 `public/icon-*.png`, `public/apple-touch-icon.png`에 저장 | 이 저장소에서 직접 그림(Pillow 사각형) |
 | 가상 조이스틱 | `src/components/Joystick.tsx` + `src/styles.css` | CSS로 그림(이미지 없음) |
 | 글꼴 | 시스템 글꼴(Gothic A1 / Noto Sans KR / Apple SD Gothic Neo / 맑은 고딕) | 웹폰트 파일을 포함하지 않음 |
+| 에스프레소 머신 · ㄴ자 카운터 (map-objects-2) | art.ts coffeeMachine / counter | 코드로 그림(드립 트레이·그룹헤드·포터필터·스팀 완드). 가로 카운터는 소품 없이 상판만 |
 
 ## 그림 바꿔 끼우기
 
