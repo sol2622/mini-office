@@ -144,3 +144,55 @@ export const SHOP_SHOES = {
   speedBonus: 0.2,
   desc: "이동 속도 +20%",
 };
+
+/** 오늘 목표(프로필 카드). 브라우저 localStorage만 사용해요. */
+const GOAL_KEY = "mini-office:today-goal:v1";
+export function loadTodayGoal(): string {
+  try {
+    return String(localStorage.getItem(GOAL_KEY) ?? "");
+  } catch {
+    return "";
+  }
+}
+export function saveTodayGoal(text: string) {
+  localStorage.setItem(GOAL_KEY, text.slice(0, 80));
+}
+
+/** 오늘 할 일(퀵 리스트). PR3에서 날짜별 구조로 확장해요. */
+const TODO_KEY = "mini-office:todos:v1";
+export interface QuickTodo {
+  id: string;
+  text: string;
+  done: boolean;
+}
+export function loadQuickTodos(): QuickTodo[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(TODO_KEY) ?? "[]");
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .filter((t) => t && typeof t.text === "string")
+      .slice(0, 40)
+      .map((t, i) => ({
+        id: String(t.id ?? `t${i}`),
+        text: String(t.text).slice(0, 80),
+        done: !!t.done,
+      }));
+  } catch {
+    return [];
+  }
+}
+export function saveQuickTodos(list: QuickTodo[]) {
+  localStorage.setItem(TODO_KEY, JSON.stringify(list.slice(0, 40)));
+}
+
+const SOUND_KEY = "mini-office:cafe-sound:v1";
+export function loadCafeSoundOn(): boolean {
+  try {
+    return localStorage.getItem(SOUND_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+export function saveCafeSoundOn(on: boolean) {
+  localStorage.setItem(SOUND_KEY, on ? "1" : "0");
+}

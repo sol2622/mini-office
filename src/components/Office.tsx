@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { OfficeScene } from "../game/OfficeScene";
 import { DEFAULT_HEARTBEAT, OfficeConnection, type Heartbeat } from "../game/net";
-import { CHAT_MAX_LEN, HELD_LABEL, STATUS_MIN_INTERVAL_MS, isValidRoomName, EMOTES, EMOTE_LABEL, STATUSES, STATUS_LABEL, type BoardPost, BOARD_MAX_POSTS, type ChatMessage, type ClientMsg, type Emote, type HeldKind, type ServerMsg, type Status, type UserState } from "../shared/protocol";
+import { CHAT_MAX_LEN, HELD_LABEL, STATUS_MIN_INTERVAL_MS, isValidRoomName, STATUSES, STATUS_LABEL, clampPomoMin, type BoardPost, BOARD_MAX_POSTS, type ChatMessage, type ClientMsg, type HeldKind, type ServerMsg, type Status, type UserState } from "../shared/protocol";
 import { MAP_LABEL } from "../shared/map";
 import { AvatarPreview } from "./AvatarPreview";
 import { BoardPanel } from "./Board";
@@ -12,10 +12,45 @@ import { QualityMenu } from "./QualityMenu";
 import { ShopPanel } from "./ShopPanel";
 import { clearSavedQuality, decideDefaultQuality, initialQuality, readDeviceSignals, saveQuality, type Quality } from "../game/quality";
 import { isStandalone, useFullscreen } from "./useFullscreen";
-import { PomodoroPanel, usePomodoro, type PomodoroApi } from "./Pomodoro";
-import { defaultProgress, loadAccount, saveProgress, SHOP_SHOES, type GuestProfile, type PlayerProgress } from "../storage";
+import { fmt, usePomodoro, type PomodoroApi } from "./Pomodoro";
+import {
+  defaultProgress,
+  loadAccount,
+  loadCafeSoundOn,
+  loadQuickTodos,
+  loadTodayGoal,
+  saveCafeSoundOn,
+  saveProgress,
+  saveQuickTodos,
+  saveTodayGoal,
+  SHOP_SHOES,
+  type GuestProfile,
+  type PlayerProgress,
+  type QuickTodo,
+} from "../storage";
 
-const EMOTE_ICON: Record<Emote, string> = { wave: "👋", heart: "❤️", clap: "👏", coffee: "☕" };
+type AppView = "office" | "tasks" | "calendar" | "focus" | "members" | "settings";
+
+const NAV: { id: AppView; label: string; icon: string; kbd?: string }[] = [
+  { id: "office", label: "작업실", icon: "⌂", kbd: "⌘1" },
+  { id: "tasks", label: "할 일", icon: "☑", kbd: "⌘2" },
+  { id: "calendar", label: "캘린더", icon: "▦", kbd: "⌘3" },
+  { id: "focus", label: "집중 기록", icon: "◷", kbd: "⌘4" },
+  { id: "members", label: "멤버", icon: "♧" },
+];
+
+const STATUS_DESC: Record<Status, string> = {
+  focus: "작업에 몰입하고 있어요. 급한 일이 아니라면 방해하지 말아 주세요.",
+  chat: "가볍게 말을 걸어도 좋아요.",
+  away: "잠시 자리를 비웠어요.",
+};
+
+function todayLabel() {
+  return new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }).toUpperCase();
+}
+function todayKo() {
+  return new Date().toLocaleDateString("ko-KR", { year: "numeric", month: "long", day: "numeric", weekday: "short" });
+}
 
 /** 입력이 없으면 자동으로 자리비움이 되는 시간. 테스트용으로 ?idle=ms 로 바꿀 수 있어요. */
 function idleMsFromUrl() {
@@ -84,13 +119,21 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
     setQSource("auto");
     setQReasons(d.reasons);
   };
-  const fs = useFullscreen(rootRef);
+  const mapFrameRef = useRef<HTMLDivElement>(null);
+  const fs = useFullscreen(mapFrameRef);
   /** 터치 기기에서만 조이스틱·작은 화면용 패널 버튼을 보여요 */
   const [touch] = useState(isTouchDevice);
   const [sheetOpen, setSheetOpen] = useState(false);
   const sheetRef = useRef(false);
   sheetRef.current = sheetOpen;
   const [chatUnread, setChatUnread] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [view, setView] = useState<AppView>("office");
+  const [mapZoom, setMapZoom] = useState(1);
+  const [todayGoal, setTodayGoal] = useState(loadTodayGoal);
+  const [todos, setTodos] = useState<QuickTodo[]>(loadQuickTodos);
+  const [cafeSound, setCafeSound] = useState(loadCafeSoundOn);
+  const [statusMenu, setStatusMenu] = useState(false);
   const [tipHidden, setTipHidden] = useState(() => {
     try {
       return localStorage.getItem("mini-office:a2hs-tip") === "1";
@@ -100,6 +143,19 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   });
   const showTip = touch && !fs.supported && !isStandalone() && !tipHidden;
   const room = useMemo(roomFromUrl, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey)) return;
+      const map: Record<string, AppView> = { "1": "office", "2": "tasks", "3": "calendar", "4": "focus" };
+      const next = map[e.key];
+      if (!next) return;
+      e.preventDefault();
+      setView(next);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   const pomoRef = useRef<PomodoroApi | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
@@ -435,179 +491,539 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight });
   }, [chat]);
 
+  const [, forceTick] = useState(0);
+  useEffect(() => {
+    const id = window.setInterval(() => forceTick((n) => n + 1), 250);
+    return () => window.clearInterval(id);
+  }, []);
+
   const list = Object.values(users).sort((a, b) => (a.id === me ? -1 : b.id === me ? 1 : a.name.localeCompare(b.name, "ko")));
   const myStatus = me ? users[me]?.status : undefined;
+  const pomoLeft = pomo.run ? pomo.run.endsAt - Date.now() : pomo.settings.focus * 60_000;
+  const pomoTotal = pomo.run
+    ? (pomo.run.phase === "focus" ? pomo.settings.focus : pomo.settings.break) * 60_000
+    : pomo.settings.focus * 60_000;
+  const pomoProgress = pomo.run ? Math.max(0, Math.min(100, ((pomoTotal - Math.max(0, pomoLeft)) / pomoTotal) * 100)) : 0;
+
+  const updateTodos = (next: QuickTodo[]) => {
+    setTodos(next);
+    saveQuickTodos(next);
+  };
+  const addTodo = () => {
+    const text = window.prompt("오늘 할 일을 적어 주세요");
+    if (!text?.trim()) return;
+    updateTodos([...todos, { id: `t${Date.now()}`, text: text.trim().slice(0, 80), done: false }]);
+  };
+
+  const pageTitle: Record<AppView, string> = {
+    office: "우리들의 작업실",
+    tasks: "할 일",
+    calendar: "캘린더",
+    focus: "집중 기록",
+    members: "멤버",
+    settings: "설정",
+  };
 
   return (
     <main ref={rootRef} className={`office${fs.fake ? " fake-fs" : ""}${fs.active ? " is-fs" : ""}`} data-testid="office-root" data-quality={quality} data-fs={fs.real ? "real" : fs.fake ? "fake" : "off"}>
-      <header className="office-head">
-        <div className="logo small">
-          <span className="logo-dot" />
-          미니오피스
+      <header className="topbar">
+        <div className="brand-crumb">
+          <div className="brand-mark" aria-hidden>
+            ✿
+          </div>
+          <div className="brand-copy">
+            <strong>MOYEO STUDIO</strong>
+            <span>우리들의 온라인 작업실 · #{room}</span>
+          </div>
         </div>
-        <span className="room">#{room}</span>
-        <span className={`conn ${conn}`}>{conn === "open" ? "연결됨" : conn === "connecting" ? "연결 중…" : "다시 연결 중…"}</span>
-        <span className="coins" data-testid="coins" title="업무 의자에서 1분당 1원">
-          💰 {progress.coins}원{progress.shoes ? " · 👟" : ""}
-        </span>
-        <div className="spacer" />
-        <div className="me-chip">
-          <AvatarPreview avatar={profile.avatar} scale={1} walk={false} />
-          <span>{profile.name}</span>
-        </div>
-        <QualityMenu quality={quality} source={qSource} reasons={qReasons} onPick={pickQuality} onAuto={autoQuality} />
-        {!isStandalone() && (
-          <button className="btn btn-ghost fs-btn" onClick={fs.toggle} aria-pressed={fs.active} data-testid="fs-toggle" title={fs.active ? "전체화면 해제" : "전체화면"}>
-            <span aria-hidden>⛶</span>
-            <span className="hide-compact">{fs.active ? " 전체화면 해제" : " 전체화면"}</span>
-            <span className="sr-only">{fs.active ? "전체화면 해제" : "전체화면"}</span>
+        <nav className="top-main-nav" aria-label="상단 메뉴">
+          {NAV.map((n) => (
+            <button key={n.id} type="button" className={view === n.id ? "top-tab active" : "top-tab"} onClick={() => setView(n.id)}>
+              <span aria-hidden>{n.icon}</span> {n.label}
+            </button>
+          ))}
+        </nav>
+        <div className="top-actions">
+          <div className="connection-pill">
+            <span className="online-dot" />
+            <span>{conn === "open" ? "연결됨" : conn === "connecting" ? "연결 중…" : "다시 연결 중…"}</span>
+          </div>
+          <span className="coins" data-testid="coins" title="업무 의자에서 1분당 1원">
+            💰 {progress.coins}원{progress.shoes ? " · 👟" : ""}
+          </span>
+          <QualityMenu quality={quality} source={qSource} reasons={qReasons} onPick={pickQuality} onAuto={autoQuality} />
+          <button className="icon-button" type="button" onClick={() => setView("settings")} title="설정" aria-label="설정">
+            ⚙
           </button>
-        )}
-        <button className="btn btn-ghost" onClick={onEdit} data-testid="edit-avatar">
-          <span className="hide-compact">미니미 </span>꾸미기
-        </button>
-        <button className="btn btn-ghost" onClick={onLogout}>
-          나가기
-        </button>
+          <button className="icon-button" type="button" onClick={onEdit} data-testid="edit-avatar" title="미니미 꾸미기">
+            ✎
+          </button>
+          <button className="icon-button" type="button" onClick={onLogout} title="나가기">
+            ⎋
+          </button>
+        </div>
       </header>
 
-      <div className="office-body">
-        <section className="map-wrap">
-          <div className="map" ref={host} />
-          <p className="hint">이동 · 책상=집중(분당 1원) · 아래 빛나는 바닥으로 광장 · 광장 상점·푸드트럭 · 핫바 1~3</p>
-          {showTip && (
-            <div className="a2hs" role="note" data-testid="a2hs-tip">
-              <span>📲 주소창 없이 크게 보려면 공유 버튼 → <b>홈 화면에 추가</b>로 열어 보세요.</span>
-              <button
-                className="btn btn-ghost"
-                aria-label="안내 닫기"
-                onClick={() => {
-                  setTipHidden(true);
-                  try {
-                    localStorage.setItem("mini-office:a2hs-tip", "1");
-                  } catch {
-                    /* 저장 못 해도 이번엔 닫아요 */
-                  }
-                }}
-              >
-                ✕
+      <div className="app-shell">
+        <aside className="sidebar">
+          <div className="nav-label">WORKSPACE</div>
+          <nav className="main-nav" aria-label="주 메뉴">
+            {NAV.map((n) => (
+              <button key={n.id} type="button" className={view === n.id ? "nav-item active" : "nav-item"} onClick={() => setView(n.id)}>
+                <span className="nav-icon" aria-hidden>
+                  {n.icon}
+                </span>
+                <span>{n.label}</span>
+                {n.kbd && <kbd>{n.kbd}</kbd>}
               </button>
-            </div>
-          )}
-          <Hotbar selected={hotbarSlot} owned={ownedCoffee} onSelect={selectHotbar} />
-          <CoffeePicker open={coffeeOpen} onPick={brewCoffee} onClose={() => setCoffeeOpen(false)} />
-          <ShopPanel open={shopOpen} coins={progress.coins} hasShoes={progress.shoes} onBuyShoes={buyShoes} onClose={() => setShopOpen(false)} />
-          {toast && (
-            <div className="toast" role="status">
-              {toast}
-            </div>
-          )}
-          {fatal && (
-            <div className="fatal" role="alert" data-testid="fatal">
-              <div className="fatal-box">
-                <p>{fatal}</p>
-                {nameTaken && (
-                  <button className="btn btn-primary" data-testid="rename" onClick={() => onRename(profile.name)}>
-                    이름만 다시 정하기
-                  </button>
-                )}
+            ))}
+          </nav>
+          <div className="sidebar-bottom">
+            <button type="button" className={view === "settings" ? "nav-item active" : "nav-item"} onClick={() => setView("settings")}>
+              <span className="nav-icon" aria-hidden>
+                ⚙
+              </span>
+              <span>설정</span>
+            </button>
+          </div>
+        </aside>
+
+        <div className="main-area">
+          <section className={view === "office" ? "view active" : "view"} id="view-office">
+            <div className="page-heading">
+              <div>
+                <div className="eyebrow">{todayLabel()}</div>
+                <h1>
+                  {pageTitle.office} <span className="heading-sparkle">✦</span>
+                </h1>
+                <p>각자의 자리에서, 함께 보내는 오늘.</p>
               </div>
             </div>
-          )}
-        </section>
 
-        {sheetOpen && <div className="sheet-backdrop" data-testid="sheet-backdrop" onClick={() => setSheetOpen(false)} />}
-        <aside className={sheetOpen ? "side open" : "side"} data-testid="side-panel">
-          <div className="sheet-head">
-            <b>패널</b>
-            <button className="btn btn-ghost" data-testid="sheet-close" aria-label="패널 닫기" onClick={() => setSheetOpen(false)}>
-              ✕ 닫기
-            </button>
-          </div>
-          <section className="card panel">
-            <h2>
-              접속자 <span className="count">{list.length}</span>
-            </h2>
-            <ul className="users" data-testid="user-list">
-              {list.map((u) => (
-                <li key={u.id}>
-                  <AvatarPreview avatar={u.avatar} scale={1} walk={false} />
-                  <span className="uname">
-                    {u.name}
-                    {u.id === me && <em> (나)</em>}
-                  </span>
-                  <span className={`status ${u.status}`}>{STATUS_LABEL[u.status]}</span>
-                </li>
-              ))}
-            </ul>
-            <div className="status-picker" role="radiogroup" aria-label="내 상태">
-              {STATUSES.map((s) => (
-                <button key={s} role="radio" aria-checked={myStatus === s} className={myStatus === s ? `chip on ${s}` : "chip"} onClick={() => setMyStatus(s)}>
-                  {STATUS_LABEL[s]}
-                </button>
-              ))}
-            </div>
-            <div className="emotes">
-              {EMOTES.filter((e) => e !== "coffee").map((e) => (
-                <button key={e} className="emote-btn" data-emote={e} onClick={() => connRef.current?.send({ t: "emote", emote: e })} title={EMOTE_LABEL[e]}>
-                  <span aria-hidden>{EMOTE_ICON[e]}</span> {EMOTE_LABEL[e]}
-                </button>
-              ))}
+            <div className="office-layout">
+              <div className="office-center">
+                <div className="section-toolbar">
+                  <div className="section-title">
+                    <span className="live-pulse" />
+                    <strong>오피스 맵</strong>
+                    <span className="muted-count">{list.length}명 접속 중</span>
+                  </div>
+                  <div className="map-controls">
+                    <button type="button" className="square-button" aria-label="축소" onClick={() => setMapZoom((z) => Math.max(0.8, +(z - 0.1).toFixed(2)))}>
+                      −
+                    </button>
+                    <button type="button" className="square-button" aria-label="확대" onClick={() => setMapZoom((z) => Math.min(1.4, +(z + 0.1).toFixed(2)))}>
+                      ＋
+                    </button>
+                    {!isStandalone() && (
+                      <button type="button" className="square-button" data-testid="fs-toggle" aria-pressed={fs.active} title={fs.active ? "전체화면 해제" : "전체화면"} onClick={fs.toggle}>
+                        ⛶
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="map-frame" ref={mapFrameRef} id="mapFrame">
+                  <div className="map-stage">
+                    <div className="map-zoom" style={{ transform: `scale(${mapZoom})` }}>
+                      <div className="map" ref={host} />
+                    </div>
+                    <Hotbar selected={hotbarSlot} owned={ownedCoffee} onSelect={selectHotbar} />
+                    <CoffeePicker open={coffeeOpen} onPick={brewCoffee} onClose={() => setCoffeeOpen(false)} />
+                    <ShopPanel open={shopOpen} coins={progress.coins} hasShoes={progress.shoes} onBuyShoes={buyShoes} onClose={() => setShopOpen(false)} />
+                    {toast && (
+                      <div className="toast" role="status">
+                        {toast}
+                      </div>
+                    )}
+                    {fatal && (
+                      <div className="fatal" role="alert" data-testid="fatal">
+                        <div className="fatal-box">
+                          <p>{fatal}</p>
+                          {nameTaken && (
+                            <button className="btn btn-primary" data-testid="rename" onClick={() => onRename(profile.name)}>
+                              이름만 다시 정하기
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                  <div className="map-caption">
+                    <span>✦</span> 방향키·WASD·클릭으로 이동 · 책상=집중 · 포탈로 광장
+                    <span className="caption-divider">·</span>
+                    <span className="spacer" />
+                    <span className="map-legend">
+                      <i className="legend-dot" /> 접속 중
+                    </span>
+                  </div>
+                </div>
+
+                {showTip && (
+                  <div className="a2hs" role="note" data-testid="a2hs-tip">
+                    <span>
+                      📲 주소창 없이 크게 보려면 공유 버튼 → <b>홈 화면에 추가</b>로 열어 보세요.
+                    </span>
+                    <button
+                      className="btn btn-ghost"
+                      aria-label="안내 닫기"
+                      onClick={() => {
+                        setTipHidden(true);
+                        try {
+                          localStorage.setItem("mini-office:a2hs-tip", "1");
+                        } catch {
+                          /* ignore */
+                        }
+                      }}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {sheetOpen && <div className="sheet-backdrop" data-testid="sheet-backdrop" onClick={() => setSheetOpen(false)} />}
+              <aside className={sheetOpen ? "right-rail open" : "right-rail"} data-testid="side-panel">
+                <div className="sheet-head">
+                  <b>패널</b>
+                  <button className="btn btn-ghost" data-testid="sheet-close" aria-label="패널 닫기" onClick={() => setSheetOpen(false)}>
+                    ✕ 닫기
+                  </button>
+                </div>
+
+                <section className="panel my-profile-panel">
+                  <div className="panel-heading">
+                    <div>
+                      <span className="panel-kicker">MY STATUS</span>
+                      <h3>나의 프로필</h3>
+                    </div>
+                    <span className="profile-online">
+                      <i />
+                      온라인
+                    </span>
+                  </div>
+                  <div className="right-profile-row">
+                    <div className="right-profile-avatar">
+                      <AvatarPreview avatar={profile.avatar} scale={2} walk={false} />
+                    </div>
+                    <div className="right-profile-copy">
+                      <strong>{profile.name}</strong>
+                      <button
+                        type="button"
+                        className="profile-status-button"
+                        aria-expanded={statusMenu}
+                        onClick={() => setStatusMenu((v) => !v)}
+                      >
+                        <i className={`status-dot ${myStatus ?? "chat"}`} />
+                        <span>{myStatus ? STATUS_LABEL[myStatus] : "상태"}</span>
+                        <b>⌄</b>
+                      </button>
+                    </div>
+                  </div>
+                  {statusMenu && (
+                    <div className="status-picker" role="radiogroup" aria-label="내 상태">
+                      {STATUSES.map((s) => (
+                        <button
+                          key={s}
+                          role="radio"
+                          aria-checked={myStatus === s}
+                          className={myStatus === s ? `chip on ${s}` : "chip"}
+                          onClick={() => {
+                            setMyStatus(s);
+                            setStatusMenu(false);
+                          }}
+                        >
+                          {STATUS_LABEL[s]}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <div className="goal-field">
+                    <label htmlFor="today-goal">오늘 목표</label>
+                    <input
+                      id="today-goal"
+                      value={todayGoal}
+                      maxLength={80}
+                      placeholder="오늘 꼭 하고 싶은 일을 적어 보세요"
+                      onChange={(e) => {
+                        setTodayGoal(e.target.value);
+                        saveTodayGoal(e.target.value);
+                      }}
+                    />
+                  </div>
+                  <div className="status-guide" aria-label="상태 안내">
+                    <div className="status-guide-row">
+                      <i className="status-guide-dot focus-dot" />
+                      <strong>집중 중</strong>
+                      <span>작업에 몰입하고 있어요.</span>
+                    </div>
+                    <div className="status-guide-row">
+                      <i className="status-guide-dot chat-dot" />
+                      <strong>대화 가능</strong>
+                      <span>가볍게 말을 걸어도 좋아요.</span>
+                    </div>
+                    <div className="status-guide-row">
+                      <i className="status-guide-dot away-dot" />
+                      <strong>자리 비움</strong>
+                      <span>잠시 자리를 비웠어요.</span>
+                    </div>
+                  </div>
+                  {myStatus && <p className="timer-caption">{STATUS_DESC[myStatus]}</p>}
+                </section>
+
+                <section className="panel timer-panel" data-testid="pomo-panel" aria-label="집중 타이머">
+                  <div className="panel-heading">
+                    <div>
+                      <span className="panel-kicker">FOCUS</span>
+                      <h3>집중 타이머</h3>
+                    </div>
+                    <span className={pomo.run ? `pomo-phase ${pomo.run.phase}` : "pomo-phase"} data-testid="pomo-phase">
+                      {!pomo.run ? "대기 중" : pomo.run.phase === "focus" ? "집중 중" : "휴식 중"}
+                    </span>
+                  </div>
+                  <div className="timer-row">
+                    <div>
+                      <div className="timer-display" data-testid="pomo-time" role="timer">
+                        {fmt(pomoLeft)}
+                      </div>
+                      <div className="timer-caption">원하는 시간만큼 집중해요</div>
+                    </div>
+                    <div className="timer-buttons">
+                      {pomo.run ? (
+                        <button className="btn" data-testid="pomo-stop" onClick={pomo.stop}>
+                          그만하기
+                        </button>
+                      ) : (
+                        <button className="btn btn-primary" data-testid="pomo-start" onClick={pomo.start}>
+                          시작
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <div className="timer-progress">
+                    <span style={{ width: `${pomoProgress}%` }} />
+                  </div>
+                  <div className="pomo-set">
+                    <label className="pomo-field">
+                      집중
+                      <input
+                        type="number"
+                        data-testid="pomo-focus-min"
+                        min={1}
+                        max={90}
+                        value={pomo.settings.focus}
+                        disabled={!!pomo.run}
+                        onChange={(e) => pomo.setSettings({ ...pomo.settings, focus: clampPomoMin("focus", e.target.value) })}
+                      />
+                      분
+                    </label>
+                    <label className="pomo-field">
+                      휴식
+                      <input
+                        type="number"
+                        data-testid="pomo-break-min"
+                        min={1}
+                        max={30}
+                        value={pomo.settings.break}
+                        disabled={!!pomo.run}
+                        onChange={(e) => pomo.setSettings({ ...pomo.settings, break: clampPomoMin("break", e.target.value) })}
+                      />
+                      분
+                    </label>
+                  </div>
+                </section>
+
+                <section className="panel">
+                  <div className="todo-head">
+                    <div>
+                      <span className="panel-kicker">TODAY</span>
+                      <h3>오늘 할 일</h3>
+                    </div>
+                    <button type="button" className="icon-button" aria-label="할 일 추가" onClick={addTodo}>
+                      ＋
+                    </button>
+                  </div>
+                  <div className="todo-date">{todayKo()}</div>
+                  <div className="quick-task-list">
+                    {todos.length === 0 && <div className="timer-caption">아직 할 일이 없어요. ＋로 추가해 보세요.</div>}
+                    {todos.map((t) => (
+                      <label key={t.id} className={t.done ? "quick-task done" : "quick-task"}>
+                        <input
+                          className="task-check"
+                          type="checkbox"
+                          checked={t.done}
+                          onChange={() => updateTodos(todos.map((x) => (x.id === t.id ? { ...x, done: !x.done } : x)))}
+                        />
+                        <span>{t.text}</span>
+                      </label>
+                    ))}
+                  </div>
+                  <button type="button" className="add-inline" onClick={() => setView("tasks")}>
+                    전체 보기 ↗
+                  </button>
+                </section>
+
+                <section className="panel member-panel">
+                  <div className="panel-heading">
+                    <div>
+                      <span className="panel-kicker">RIGHT NOW</span>
+                      <h3>접속 중인 멤버</h3>
+                    </div>
+                    <span className="member-count">{list.length}</span>
+                  </div>
+                  <ul className="users" data-testid="user-list">
+                    {list.map((u) => (
+                      <li key={u.id} className="member-row">
+                        <AvatarPreview avatar={u.avatar} scale={1} walk={false} />
+                        <span className="uname">
+                          {u.name}
+                          {u.id === me && <em> (나)</em>}
+                        </span>
+                        <span className={`status ${u.status}`}>{STATUS_LABEL[u.status]}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              </aside>
             </div>
           </section>
 
-          <PomodoroPanel pomo={pomo} />
+          {(["tasks", "calendar", "focus", "members", "settings"] as const).map((id) => (
+            <section key={id} className={view === id ? "view active" : "view"}>
+              <div className="page-heading">
+                <div>
+                  <div className="eyebrow">{todayLabel()}</div>
+                  <h1>{pageTitle[id]}</h1>
+                  <p>다음 단계에서 이 페이지를 채울 예정이에요.</p>
+                </div>
+              </div>
+              <div className="page-stub">
+                <strong>{pageTitle[id]} 준비 중</strong>
+                레이아웃과 네비게이션은 맞춰 두었어요. 할 일·캘린더·집중 기록·멤버·설정 내용은 이어지는 PR에서 연결해요.
+              </div>
+            </section>
+          ))}
 
-          <div className="tabs" role="tablist" aria-label="대화와 게시판">
-            <button role="tab" aria-selected={tab === "chat"} className={tab === "chat" ? "tab on" : "tab"} data-testid="tab-chat" onClick={() => setTab("chat")}>
-              💬 대화
-            </button>
+          <div className="bottom-dock" role="toolbar" aria-label="빠른 행동">
+            <div className="dock-me">
+              <AvatarPreview avatar={profile.avatar} scale={1} walk={false} />
+              <strong>{profile.name}</strong>
+              <button
+                type="button"
+                className="dock-status"
+                onClick={() => setStatusMenu((v) => !v)}
+                aria-label="상태 변경"
+              >
+                <i className={`status-dot ${myStatus ?? "chat"}`} />
+                {myStatus ? STATUS_LABEL[myStatus] : "상태"} ⌄
+              </button>
+            </div>
+            <div className="dock-actions">
+              <button type="button" className="dock-action" onClick={() => connRef.current?.send({ t: "emote", emote: "wave" })}>
+                <span>✋</span>인사
+              </button>
+              <button type="button" className="dock-action" onClick={() => connRef.current?.send({ t: "emote", emote: "clap" })}>
+                <span>👏</span>응원
+              </button>
+              <button type="button" className="dock-action" onClick={() => setCoffeeOpen(true)}>
+                <span>☕</span>커피
+              </button>
+              <button
+                type="button"
+                className="dock-action"
+                onClick={() => {
+                  if (pomo.run) pomo.stop();
+                  else pomo.start();
+                }}
+              >
+                <span>🍅</span>함께 집중
+              </button>
+              <button
+                type="button"
+                className={chatOpen ? "dock-action active" : "dock-action"}
+                onClick={() => {
+                  setChatOpen((v) => !v);
+                  setChatUnread(false);
+                }}
+              >
+                <span>▤</span>채팅
+                {(chatUnread || boardUnread) && <span className="dot" data-testid="sheet-unread" aria-label="새 글" />}
+              </button>
+            </div>
             <button
-              role="tab"
-              aria-selected={tab === "board"}
-              className={tab === "board" ? "tab on" : "tab"}
-              data-testid="tab-board"
+              type="button"
+              className="dock-sound"
+              aria-pressed={cafeSound}
               onClick={() => {
-                setTab("board");
-                setBoardUnread(false);
+                const next = !cafeSound;
+                setCafeSound(next);
+                saveCafeSoundOn(next);
+                flash(next ? "🎵 카페소음을 켰어요 (데모)" : "🔇 카페소음을 껐어요");
               }}
             >
-              📌 게시판 {board.length > 0 && <span className="count">{board.length}</span>}
-              {boardUnread && <span className="dot" data-testid="board-unread" aria-label="새 글" />}
+              {cafeSound ? "🔊" : "🔈"} 카페소음
             </button>
           </div>
-          <section className="card panel chat" hidden={tab !== "chat"}>
-            <h2>대화</h2>
-            <ol className="log" ref={logRef} data-testid="chat-log">
-              {chat.length === 0 && <li className="empty">아직 대화가 없어요. 먼저 인사해 보세요!</li>}
-              {chat.map((c) => (
-                <li key={c.id} className={c.userId === me ? "mine" : ""}>
-                  <b>{c.name}</b>
-                  <span>{c.text}</span>
-                  <time>{new Date(c.ts).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })}</time>
-                </li>
-              ))}
-            </ol>
-            <form onSubmit={sendChat} className="chat-form">
-              <input
-                className="input"
-                value={text}
-                maxLength={CHAT_MAX_LEN}
-                onChange={(e) => setText(e.target.value)}
-                placeholder="메시지 입력 후 Enter (말풍선으로 떠요)"
-                aria-label="채팅 메시지"
-                data-testid="chat-input"
-              />
-              <button className="btn btn-primary" type="submit">
-                보내기
-              </button>
-            </form>
-          </section>
+        </div>
+      </div>
 
-          <section className="card panel boardcard" hidden={tab !== "board"}>
-            <BoardPanel posts={board} me={me} onPost={(text) => connRef.current?.send({ t: "board_post", text })} />
-          </section>
-        </aside>
+      <div className={chatOpen ? "chat-drawer open" : "chat-drawer"} aria-label="채팅">
+        <div className="chat-drawer-head">
+          <div>
+            <span className="panel-kicker">SAY HELLO</span>
+            <h3>작업실 채팅</h3>
+          </div>
+          <button type="button" className="icon-button" aria-label="채팅 닫기" onClick={() => setChatOpen(false)}>
+            ×
+          </button>
+        </div>
+        <div className="tabs" role="tablist" aria-label="대화와 게시판">
+          <button role="tab" aria-selected={tab === "chat"} className={tab === "chat" ? "tab on" : "tab"} data-testid="tab-chat" onClick={() => setTab("chat")}>
+            💬 대화
+          </button>
+          <button
+            role="tab"
+            aria-selected={tab === "board"}
+            className={tab === "board" ? "tab on" : "tab"}
+            data-testid="tab-board"
+            onClick={() => {
+              setTab("board");
+              setBoardUnread(false);
+            }}
+          >
+            📌 게시판 {board.length > 0 && <span className="count">{board.length}</span>}
+            {boardUnread && <span className="dot" data-testid="board-unread" aria-label="새 글" />}
+          </button>
+        </div>
+        <section className="panel chat" hidden={tab !== "chat"}>
+          <ol className="log" ref={logRef} data-testid="chat-log">
+            {chat.length === 0 && <li className="empty">아직 대화가 없어요. 먼저 인사해 보세요!</li>}
+            {chat.map((c) => (
+              <li key={c.id} className={c.userId === me ? "mine" : ""}>
+                <b>{c.name}</b>
+                <span>{c.text}</span>
+                <time>{new Date(c.ts).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })}</time>
+              </li>
+            ))}
+          </ol>
+          <form onSubmit={sendChat} className="chat-form">
+            <input
+              className="input"
+              value={text}
+              maxLength={CHAT_MAX_LEN}
+              onChange={(e) => setText(e.target.value)}
+              placeholder="메시지 입력 후 Enter (말풍선으로 떠요)"
+              aria-label="채팅 메시지"
+              data-testid="chat-input"
+            />
+            <button className="btn btn-primary" type="submit">
+              보내기
+            </button>
+          </form>
+        </section>
+        <section className="panel boardcard" hidden={tab !== "board"}>
+          <BoardPanel posts={board} me={me} onPost={(t) => connRef.current?.send({ t: "board_post", text: t })} />
+        </section>
       </div>
 
       {!sheetOpen && (
@@ -619,8 +1035,8 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
             setChatUnread(false);
           }}
         >
-          💬 대화·접속자
-          {(chatUnread || boardUnread) && <span className="dot" data-testid="sheet-unread" aria-label="새 글" />}
+          💬 패널
+          {(chatUnread || boardUnread) && <span className="dot" data-testid="sheet-unread-mobile" aria-label="새 글" />}
         </button>
       )}
       {touch && <Joystick onDir={(x, y) => sceneRef.current?.setJoystick(x, y)} />}

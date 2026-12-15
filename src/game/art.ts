@@ -159,9 +159,9 @@ export function drawBackground(level = 0, mapId: MapId = "office"): HTMLCanvasEl
   const H = WALL_H;
   const T = 0.3; // 벽 두께(타일)
 
-  // 바닥 옆면(두께)
-  g.faceL(v1, u0, u1, -FLOOR_THICK, 0, "#c99a62");
-  g.faceR(u1, v0, v1, -FLOOR_THICK, 0, "#b3854f");
+  // 바닥 옆면(두께) — 크림·오트밀 팔레트
+  g.faceL(v1, u0, u1, -FLOOR_THICK, 0, "#c9a574");
+  g.faceR(u1, v0, v1, -FLOOR_THICK, 0, "#b89262");
   
   // 상 품질 + 텍스처 로드 완료 시 포토리얼 렌더링
   const usePhotoreal = level >= 2 && areTexturesLoaded();
@@ -177,37 +177,37 @@ export function drawBackground(level = 0, mapId: MapId = "office"): HTMLCanvasEl
     drawWarmWindowLight(ctx);
   } else {
     // 중·하 품질: 기존 절차적 렌더링
-    // 마루 타일
+    // 마루 타일(따뜻한 오트밀·골드)
     for (let v = v0; v < v1; v++)
       for (let u = u0; u < u1; u++) {
         const tone = level >= 1 ? (hash(u, v, 1) - 0.5) * 0.07 : 0;
-        const base = (u + v) % 2 ? "#eac793" : "#e3bb83";
-        g.top(u, v, u + 1, v + 1, 0, tone ? shade(base, tone) : base, "rgba(176, 126, 76, 0.35)");
+        const base = (u + v) % 2 ? "#e8d4a8" : "#dfc898";
+        g.top(u, v, u + 1, v + 1, 0, tone ? shade(base, tone) : base, "rgba(168, 130, 80, 0.32)");
         // 나뭇결(바닥 x축과 나란한 판자 줄)
-        g.top(u + 0.06, v + 0.48, u + 0.94, v + 0.52, 0, "rgba(201, 150, 96, 0.45)", null);
+        g.top(u + 0.06, v + 0.48, u + 0.94, v + 0.52, 0, "rgba(201, 160, 110, 0.4)", null);
         if (level >= 1) woodGrain(g, ctx, u, v, level);
       }
-    // 러그
+    // 러그(크림·소프트 핑크, 세이지 포인트)
     for (const r of FURNITURE.filter((f) => f.kind === "rug")) {
-      g.top(r.x + 0.15, r.y + 0.15, r.x + r.w - 0.15, r.y + r.h - 0.15, 0, "#b7e3e4", "rgba(80, 140, 150, 0.6)");
+      g.top(r.x + 0.15, r.y + 0.15, r.x + r.w - 0.15, r.y + r.h - 0.15, 0, "#f3ebe0", "rgba(148, 120, 110, 0.45)");
       ctx.setLineDash([5, 4]);
-      g.top(r.x + 0.5, r.y + 0.5, r.x + r.w - 0.5, r.y + r.h - 0.5, 0, "rgba(0,0,0,0)", "#ffffff");
+      g.top(r.x + 0.5, r.y + 0.5, r.x + r.w - 0.5, r.y + r.h - 0.5, 0, "rgba(0,0,0,0)", "#fffdfb");
       ctx.setLineDash([]);
-      g.top(r.x + 1.6, r.y + 1.6, r.x + r.w - 1.6, r.y + r.h - 1.6, 0, "#ffd1e0", null);
+      g.top(r.x + 1.6, r.y + 1.6, r.x + r.w - 1.6, r.y + r.h - 1.6, 0, "#f5d6de", null);
       if (level >= 1) rugPattern(g, ctx, r, level);
     }
     if (level >= 1) floorShadows(g, ctx, level);
   }
 
-  // 뒤쪽 벽: 상은 석고 텍스처, 중·하는 핑크 절차적
+  // 뒤쪽 벽: 상은 석고 텍스처, 중·하는 소프트 핑크 절차적
   const wallsOk = usePhotoreal && drawPhotorealWalls(ctx);
   if (!wallsOk) {
-    g.faceL(v0, u0, u1, 0, H, "#fde3ea");
-    for (let u = u0; u < u1; u += 0.5) g.faceL(v0, u, u + 0.25, 0, H, "#fbd5df", null);
-    for (let u = u0 + 0.25; u < u1; u += 1) for (let z = 18; z < H - 10; z += 26) g.faceL(v0, u, u + 0.06, z, z + 3, "#ffffff", null);
-    g.faceR(u0, v0, v1, 0, H, "#f7d3de");
-    for (let v = v0; v < v1; v += 0.5) g.faceR(u0, v, v + 0.25, 0, H, "#f2c6d3", null);
-    for (let v = v0 + 0.25; v < v1; v += 1) for (let z = 18; z < H - 10; z += 26) g.faceR(u0, v, v + 0.06, z, z + 3, "#fff4f7", null);
+    g.faceL(v0, u0, u1, 0, H, "#f6e0e6");
+    for (let u = u0; u < u1; u += 0.5) g.faceL(v0, u, u + 0.25, 0, H, "#f0d4dc", null);
+    for (let u = u0 + 0.25; u < u1; u += 1) for (let z = 18; z < H - 10; z += 26) g.faceL(v0, u, u + 0.06, z, z + 3, "#fffdfb", null);
+    g.faceR(u0, v0, v1, 0, H, "#efd5dd");
+    for (let v = v0; v < v1; v += 0.5) g.faceR(u0, v, v + 0.25, 0, H, "#e8c8d2", null);
+    for (let v = v0 + 0.25; v < v1; v += 1) for (let z = 18; z < H - 10; z += 26) g.faceR(u0, v, v + 0.06, z, z + 3, "#fff8f6", null);
     if (level >= 1) wallDetail(g, level);
   } else {
     // 텍스처 벽 위에도 은은한 패널 라인만 얹어요
@@ -215,17 +215,17 @@ export function drawBackground(level = 0, mapId: MapId = "office"): HTMLCanvasEl
     for (let v = v0 + 0.25; v < v1; v += 2) g.faceR(u0, v, v + 0.04, 12, H - 8, "rgba(255,255,255,0.12)", null);
   }
   // 걸레받이
-  g.faceL(v0, u0, u1, 0, 8, "#b98a5b");
-  g.faceR(u0, v0, v1, 0, 8, "#a87a4d");
+  g.faceL(v0, u0, u1, 0, 8, "#c4a06a");
+  g.faceR(u0, v0, v1, 0, 8, "#b08e5c");
   if (level >= 1) {
     g.faceL(v0, u0, u1, 7, 8.5, "rgba(255, 235, 200, 0.55)", null); // 걸레받이 윗선 하이라이트
     g.faceR(u0, v0, v1, 7, 8.5, "rgba(255, 235, 200, 0.4)", null);
   }
   // 벽 윗면(두께)과 끝면
-  g.top(u0 - T, v0 - T, u1, v0, H, "#f2c4d0");
-  g.top(u0 - T, v0, u0, v1, H, "#f2c4d0");
-  g.faceR(u1, v0 - T, v0, -FLOOR_THICK, H, "#e2a9ba");
-  g.faceL(v1, u0 - T, u0, -FLOOR_THICK, H, "#ecb8c7");
+  g.top(u0 - T, v0 - T, u1, v0, H, "#ecc9d2");
+  g.top(u0 - T, v0, u0, v1, H, "#ecc9d2");
+  g.faceR(u1, v0 - T, v0, -FLOOR_THICK, H, "#d9aeb8");
+  g.faceL(v1, u0 - T, u0, -FLOOR_THICK, H, "#e2b8c2");
   // 벽 모서리 선
   g.poly([worldProj(u0, v0, 0), worldProj(u0, v0, H)], "rgba(0,0,0,0)", "rgba(150, 90, 110, 0.5)");
 
