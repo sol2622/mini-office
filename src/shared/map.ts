@@ -184,7 +184,7 @@ const OFFICE_FURNITURE: Furniture[] = [
   f("nook-chair2", "armchair", 3, 11, 1, 1, { seat: "chat" }),
   f("nook-plant1", "plant", 1, 12),
   f("nook-glass-front", "glassFront", 1, 13, 3, 1),
-  f("nook-glass-side", "glassSide", 5, 10, 1, 4),
+  f("nook-glass-side", "glassSide", 5, 10, 1, 3),
 
   f("plant-br", "plant", 20, 7),
   f("plant-bl", "plant", 7, 12),
