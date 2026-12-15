@@ -37,6 +37,17 @@ import {
 } from "./WorkspacePages";
 import { appendFocusSession, todayISO, type CalendarEvent, type DatedTodo, type FocusSession, type WorkspaceSettings } from "../workspaceData";
 
+/** 지도 확대 범위: 0.8배(조금 작게) ~ 2.5배. 핀치·+/- 버튼이 같은 범위를 써요. */
+const ZOOM_MIN = 0.8;
+const ZOOM_MAX = 2.5;
+const clampZoom = (z: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, +z.toFixed(3)));
+/** 확대했을 때 지도 가장자리가 화면 밖으로 나가 빈 곳이 보이지 않게 이동 범위를 제한해요. */
+const clampPan = (z: number, p: { x: number; y: number }, w: number, h: number) => {
+  const mx = Math.max(0, ((z - 1) * w) / 2);
+  const my = Math.max(0, ((z - 1) * h) / 2);
+  return { x: Math.min(mx, Math.max(-mx, p.x)), y: Math.min(my, Math.max(-my, p.y)) };
+};
+
 type AppView = "office" | "tasks" | "calendar" | "focus" | "members" | "settings";
 
 const NAV: { id: AppView; label: string; icon: string; kbd?: string }[] = [
@@ -141,7 +152,76 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   const [chatOpen, setChatOpen] = useState(false);
   chatOpenRef.current = chatOpen;
   const [view, setView] = useState<AppView>("office");
-  const [mapZoom, setMapZoom] = useState(1);
+  const [mapView, setMapView] = useState({ z: 1, x: 0, y: 0 });
+  const [pinching, setPinching] = useState(false);
+  const mapViewRef = useRef(mapView);
+  mapViewRef.current = mapView;
+  const mapStageRef = useRef<HTMLDivElement>(null);
+  const stepMapZoom = (d: number) => {
+    const st = mapStageRef.current;
+    setMapView((v) => {
+      const z = clampZoom(v.z + d);
+      return { z, ...clampPan(z, v, st?.clientWidth ?? 0, st?.clientHeight ?? 0) };
+    });
+  };
+  // 두 손가락 핀치 확대/축소 + 두 손가락 이동(확대했을 때 지도 이동). 캐릭터 이동(탭)은 OfficeScene이 핀치 중에는 막아요.
+  useEffect(() => {
+    const el = mapStageRef.current;
+    if (!el) return;
+    const pts = new Map<number, { x: number; y: number }>();
+    let g: { d0: number; z0: number; sx: number; sy: number; x0: number; y0: number } | null = null;
+    const two = () => [...pts.values()].slice(0, 2);
+    const center = () => {
+      const [a, b] = two();
+      return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    };
+    const onDown = (e: PointerEvent) => {
+      if (e.pointerType !== "touch") return;
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pts.size === 2) {
+        const [a, b] = two();
+        const c = center();
+        const v = mapViewRef.current;
+        g = { d0: Math.max(24, Math.hypot(a.x - b.x, a.y - b.y)), z0: v.z, sx: c.x, sy: c.y, x0: v.x, y0: v.y };
+        setPinching(true);
+      }
+    };
+    const onMove = (e: PointerEvent) => {
+      if (!pts.has(e.pointerId)) return;
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (!g || pts.size < 2) return;
+      const [a, b] = two();
+      const c = center();
+      const r = el.getBoundingClientRect();
+      const z = clampZoom((g.z0 * Math.hypot(a.x - b.x, a.y - b.y)) / g.d0);
+      // 처음 손가락 가운데에 있던 지도 위의 점이 계속 손가락 가운데에 오도록 이동값을 정해요
+      const cx = r.left + r.width / 2;
+      const cy = r.top + r.height / 2;
+      const x = c.x - cx - (z * (g.sx - cx - g.x0)) / g.z0;
+      const y = c.y - cy - (z * (g.sy - cy - g.y0)) / g.z0;
+      setMapView({ z, ...clampPan(z, { x, y }, r.width, r.height) });
+    };
+    const onUp = (e: PointerEvent) => {
+      if (!pts.delete(e.pointerId)) return;
+      if (pts.size < 2 && g) {
+        g = null;
+        setPinching(false);
+      }
+    };
+    el.addEventListener("pointerdown", onDown, true);
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+    const onResize = () => setMapView((v) => ({ z: v.z, ...clampPan(v.z, v, el.clientWidth, el.clientHeight) }));
+    window.addEventListener("resize", onResize);
+    return () => {
+      el.removeEventListener("pointerdown", onDown, true);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      window.removeEventListener("resize", onResize);
+    };
+  }, []);
   const [todayGoal, setTodayGoal] = useState(loadTodayGoal);
   const [boot] = useState(bootstrapWorkspace);
   const [todos, setTodos] = useState<DatedTodo[]>(boot.todos);
@@ -716,10 +796,10 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
                     <span className="muted-count">{list.length}명 접속 중</span>
                   </div>
                   <div className="map-controls">
-                    <button type="button" className="square-button" aria-label="축소" onClick={() => setMapZoom((z) => Math.max(0.8, +(z - 0.1).toFixed(2)))}>
+                    <button type="button" className="square-button" aria-label="축소" onClick={() => stepMapZoom(-0.2)}>
                       −
                     </button>
-                    <button type="button" className="square-button" aria-label="확대" onClick={() => setMapZoom((z) => Math.min(1.4, +(z + 0.1).toFixed(2)))}>
+                    <button type="button" className="square-button" aria-label="확대" onClick={() => stepMapZoom(0.2)}>
                       ＋
                     </button>
                     {!isStandalone() && (
@@ -731,8 +811,8 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
                 </div>
 
                 <div className="map-frame" ref={mapFrameRef} id="mapFrame">
-                  <div className="map-stage">
-                    <div className="map-zoom" style={{ transform: `scale(${mapZoom})` }}>
+                  <div className="map-stage" ref={mapStageRef}>
+                    <div className={pinching ? "map-zoom pinching" : "map-zoom"} data-testid="map-zoom" style={{ transform: `translate(${mapView.x}px, ${mapView.y}px) scale(${mapView.z})` }}>
                       <div className="map" ref={host} />
                     </div>
                     <CoffeePicker open={coffeeOpen} onPick={brewCoffee} onClose={() => setCoffeeOpen(false)} />
@@ -1017,7 +1097,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
                 type="button"
                 className="dock-status"
                 onClick={() => setStatusMenu((v) => !v)}
-                aria-label="상태 변경"
+                aria-label={"상태 변경, 현재 " + (myStatus ? STATUS_LABEL[myStatus] : "상태")}
               >
                 <i className={`status-dot ${myStatus ?? "chat"}`} />
                 {myStatus ? STATUS_LABEL[myStatus] : "상태"} ⌄
