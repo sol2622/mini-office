@@ -41,6 +41,8 @@ export type FurnitureKind =
   | "neonSign"
   | "armchair"
   | "diningChair"
+  | "stool"
+  | "sofaSet"
   | "wallClock"
   | "displayCase"
   | "cafeSign"
@@ -92,6 +94,8 @@ const NON_SOLID: FurnitureKind[] = [
   "armchair",
   "diningChair",
   "wallClock",
+  "stool",
+  "sofaSet",
 ];
 
 const f = (id: string, kind: FurnitureKind, x: number, y: number, w = 1, h = 1, extra: Partial<Furniture> = {}): Furniture => ({
@@ -146,7 +150,7 @@ function pxSpawns(tiles: [number, number][]): [number, number][] {
  */
 export function chairsAt(
   table: Furniture,
-  kind: "chair" | "diningChair",
+  kind: "chair" | "diningChair" | "stool",
   side: Facing,
   at: number[],
   seat: "focus" | "chat",
@@ -185,9 +189,18 @@ function rugAround(id: string, table: Furniture, pad = 1): Furniture {
 // ----- 오피스 (moyeo-reference: 카페·책상·중앙 회의·라운지·독서 코너) -----
 // 유리방(좌하단)은 만들지 않아요. 왼쪽 아래는 독서 코너예요.
 const meet = f("meet", "meetingTable", 7, 7, 3, 2);
-const round1 = f("round1", "roundTable", 4, 10, 2, 2);
-const round2 = f("round2", "roundTable", 12, 7, 2, 2);
-const loungeTable = f("lounge-table", "coffeeTable", 12, 10, 2, 1);
+const round1 = f("round1", "roundTable", 5, 10, 2, 2);
+const round2 = f("round2", "roundTable", 12, 6, 2, 2);
+const cafeCounter = f("cafe-counter", "counter", 1, 3, 1, 4, { facing: "E" });
+const loungeTable = f("lounge-table", "coffeeTable", 12, 13, 2, 1);
+
+/** 오피스 벽 램프 위치: wall "R" = 뒤쪽 벽(a = 타일 x), "L" = 왼쪽 벽(a = 타일 y). 창·시계·진열장·책장·네온과 겹치지 않아야 해요(scripts/check-map.mjs). */
+export const WALL_LIGHTS: { wall: "R" | "L"; at: number; z: number }[] = [
+  { wall: "R", at: 5.0, z: 64 },
+  { wall: "R", at: 13.7, z: 64 },
+  { wall: "L", at: 6.6, z: 72 },
+  { wall: "L", at: 14.4, z: 70 },
+];
 
 const OFFICE_FURNITURE: Furniture[] = [
   // 뒤쪽 벽: 벚꽃 창 + 벽시계, 왼쪽 벽: 네온 간판
@@ -197,7 +210,9 @@ const OFFICE_FURNITURE: Furniture[] = [
   f("neon", "neonSign", 0, 9, 1, 3),
 
   // 왼쪽 벽 카페 카운터(손님은 오른쪽=E에 서요) + 커피머신 + 진열장 + "Cafe" 입간판
-  f("cafe-counter", "counter", 1, 3, 1, 4, { facing: "E" }),
+  cafeCounter,
+  // 카운터 앞 바 스툴 2개(카운터를 봐요). 커피머신 앞 칸(2,4)은 비워 둬요
+  ...chairsAt(cafeCounter, "stool", "E", [2, 3], "chat"),
   f("coffee", "coffeeMachine", 1, 4, 1, 1, { interactive: "coffee", facing: "E" }),
   f("cafe-case", "displayCase", 1, 7, 1, 2, { facing: "E" }),
   f("cafe-sign", "cafeSign", 2, 9, 1, 1, { facing: "E" }),
@@ -210,13 +225,16 @@ const OFFICE_FURNITURE: Furniture[] = [
 
   // 카페 둥근 테이블 2개 + 크림색 다이닝 의자
   round1,
-  ...chairsAt(round1, "diningChair", "W", [1], "chat"),
+  // 둥근 테이블은 사방에 하나씩, 풍차 모양(N0·E1·S1·W0)으로 4개
   ...chairsAt(round1, "diningChair", "N", [0], "chat"),
+  ...chairsAt(round1, "diningChair", "E", [1], "chat"),
   ...chairsAt(round1, "diningChair", "S", [1], "chat"),
+  ...chairsAt(round1, "diningChair", "W", [0], "chat"),
   round2,
-  ...chairsAt(round2, "diningChair", "W", [0], "chat"),
-  ...chairsAt(round2, "diningChair", "N", [1], "chat"),
+  ...chairsAt(round2, "diningChair", "N", [0], "chat"),
   ...chairsAt(round2, "diningChair", "E", [1], "chat"),
+  ...chairsAt(round2, "diningChair", "S", [1], "chat"),
+  ...chairsAt(round2, "diningChair", "W", [0], "chat"),
 
   // 중앙 회의 테이블 + 러그(러그 안에 의자가 다 들어와요). 한 변에 의자 3개씩 칸마다 하나
   rugAround("rug", meet),
@@ -224,26 +242,23 @@ const OFFICE_FURNITURE: Furniture[] = [
   ...chairsAt(meet, "diningChair", "N", [0, 1, 2], "focus"),
   ...chairsAt(meet, "diningChair", "S", [0, 1, 2], "focus"),
 
-  // 우하단 소파 라운지: 소파 4칸(테이블을 봐요) + 테이블 + 오토만 + 플로어 램프
-  f("lounge-rug", "rug", 10, 10, 6, 4),
-  f("sofa1", "sofa", 11, 12, 1, 1, { seat: "chat", facing: "N" }),
-  f("sofa2", "sofa", 12, 12, 1, 1, { seat: "chat", facing: "N" }),
-  f("sofa3", "sofa", 13, 12, 1, 1, { seat: "chat", facing: "N" }),
-  f("sofa4", "sofa", 14, 12, 1, 1, { seat: "chat", facing: "N" }),
+  // 우하단 소파 라운지: 소파(카메라 쪽 S를 봐요, 앉는 칸 4개) + 테이블 + 오토만 + 플로어 램프
+  f("lounge-rug", "rug", 10, 10, 6, 5),
+  f("sofa-set", "sofaSet", 11, 11, 4, 1, { facing: "S" }),
+  ...[11, 12, 13, 14].map((x, i) => f("sofa" + (i + 1), "sofa", x, 11, 1, 1, { seat: "chat", facing: "S" })),
   loungeTable,
-  f("ottoman", "ottoman", 14, 10, 1, 1),
-  f("floor-lamp", "floorLamp", 15, 12),
+  f("ottoman", "ottoman", 14, 13, 1, 1),
+  f("floor-lamp", "floorLamp", 10, 13),
 
   // 좌하단 독서 코너(유리방 없음): 왼쪽 벽 책장 + 안락의자 + 스탠드
   f("nook-shelf", "bookshelf", 1, 12, 1, 2, { facing: "E" }),
-  f("nook-chair", "armchair", 3, 13, 1, 1, { seat: "chat", facing: "N" }),
-  f("nook-lamp", "floorLamp", 2, 14),
+  f("nook-chair", "armchair", 3, 13, 1, 1, { seat: "chat", facing: "W" }),
+  f("nook-lamp", "floorLamp", 4, 13),
 
   // 화분(다른 가구에서 최소 한 칸 이상 떨어뜨려요. scripts/check-map.ts 가 검사해요)
   f("plant-tl", "plant", 3, 3),
-  f("plant-l", "plant", 4, 7),
+  f("plant-l", "plant", 5, 7),
   f("plant-r", "plant", 15, 5),
-  f("plant-br", "plant", 10, 14),
 
   // 광장 포탈(아래쪽)
   f("portal-plaza", "portal", 7, 14, 2, 1, { interactive: "portal", portalTo: "plaza", solid: false }),
@@ -302,11 +317,11 @@ export const MAPS: Record<MapId, MapDef> = {
     spawns: pxSpawns([
       [7, 5],
       [9, 5],
-      [12, 5],
+      [12, 4],
       [3, 6],
-      [6, 11],
+      [8, 12],
       [9, 11],
-      [4, 13],
+      [5, 14],
       [11, 14],
     ]),
     portalSpawn: [8 * TILE + TILE / 2, 13 * TILE + TILE / 2],

@@ -448,7 +448,7 @@ export class OfficeScene {
     const high = this.qcfg.detail >= 2;
     const level = high ? 2 : 1;
     const lc = drawLighting(level);
-    const mk = (c: HTMLCanvasElement, blend: "add" | "normal", alpha = 1) => {
+    const mk = (c: HTMLCanvasElement, blend: "add" | "normal" | "screen", alpha = 1) => {
       const sp = new Sprite(this.artTexture(c));
       sp.blendMode = blend;
       sp.alpha = alpha;
@@ -456,7 +456,8 @@ export class OfficeScene {
       return sp;
     };
     // 상 빛은 중보다 살짝만 세게 — 너무 불투명하면 가구가 가려져요.
-    this.shaftsSprite = mk(lc.shafts, "add", high ? 0.62 : 0.9);
+    // 빛줄기는 screen 으로 섞어요(add 는 연한 가구색을 하얗게 날려요)
+    this.shaftsSprite = mk(lc.shafts, "screen", high ? 0.62 : 0.7);
     this.glowSprite = mk(lc.glow, "add", 1);
     // 모니터 빛: 중은 고정, 상은 깜빡여요
     const mtex = this.artTexture(monitorGlowCanvas());
@@ -597,7 +598,7 @@ export class OfficeScene {
         return sp;
       };
       // 앉는 자리: 방석은 앉은 사람 뒤, 등받이는 앞
-      const seat = it.kind === "chair" || it.kind === "diningChair" || it.kind === "sofa" || it.kind === "armchair";
+      const seat = it.kind === "chair" || it.kind === "diningChair" || it.kind === "sofa" || it.kind === "sofaSet" || it.kind === "armchair" || it.kind === "stool";
       layers.push({ sprite: place(art.canvas, "base"), z: depth + (art.depthBias ?? 0) - (seat ? 1 : 0) });
       if (art.front) layers.push({ sprite: place(art.front, "front"), z: depth + 1 });
     }
@@ -1046,7 +1047,7 @@ export class OfficeScene {
 
   private puffSteam() {
     if (!this.coffee) return;
-    const top = toScreen((this.coffee.x + 0.5) * TILE, (this.coffee.y + 0.45) * TILE, 90);
+    const top = toScreen((this.coffee.x + 0.5) * TILE, (this.coffee.y + 0.45) * TILE, 84);
     const cx = top.x;
     const cy = top.y;
     for (let i = 0; i < 3; i++) {
@@ -1347,7 +1348,7 @@ export class OfficeScene {
       if (this.dust.length) for (const d of this.dust) d.sprite.alpha = 0;
       for (const p of this.plants) p.sprite.skew.x = 0;
       for (const m of this.monitorGlows) m.sprite.alpha = 0.3;
-      if (this.shaftsSprite) this.shaftsSprite.alpha = this.qcfg.detail >= 2 ? 0.62 : 0.9;
+      if (this.shaftsSprite) this.shaftsSprite.alpha = this.qcfg.detail >= 2 ? 0.62 : 0.7;
       if (this.glowSprite) this.glowSprite.alpha = 1;
       return;
     }
