@@ -186,7 +186,7 @@ export class OfficeScene {
     await this.app.init({
       width: VIEW_W,
       height: VIEW_H,
-      background: "#fff3f7",
+      background: "#f6f4ef",
       antialias: false,
       // 아이소 뷰는 넓어서 화면에 보이는 크기 x 기기 배율만큼만 그려요(글자는 선명하게, 소프트웨어 렌더링도 가볍게).
       resolution: this.targetResolution(host),
