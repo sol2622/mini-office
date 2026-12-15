@@ -134,6 +134,9 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   const [sheetOpen, setSheetOpen] = useState(false);
   const sheetRef = useRef(false);
   sheetRef.current = sheetOpen;
+  /** 하단 탭에서 시트를 열 때 어느 패널로 이동할지(모바일 세로) */
+  const [sheetFocus, setSheetFocus] = useState<"timer" | "todo" | "members" | null>(null);
+  const railRef = useRef<HTMLElement>(null);
   const [chatUnread, setChatUnread] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   chatOpenRef.current = chatOpen;
@@ -574,6 +577,51 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
     persistEvents(next);
   };
 
+  /** 모바일 하단 탭: 오른쪽 패널을 시트로 열고 해당 패널로 스크롤해요. */
+  const openPanel = (focus: "timer" | "todo" | "members") => {
+    setView("office");
+    setChatOpen(false);
+    setSheetFocus(focus);
+    setSheetOpen(true);
+  };
+  const goOffice = () => {
+    setView("office");
+    setSheetOpen(false);
+    setChatOpen(false);
+    setSheetFocus(null);
+  };
+  const toggleChatTab = () => {
+    setView("office");
+    setSheetOpen(false);
+    setChatOpen((v) => !v);
+    setChatUnread(false);
+    setDmUnread(false);
+  };
+  const goView = (v: AppView) => {
+    setView(v);
+    setSheetOpen(false);
+    setChatOpen(false);
+  };
+  const activeTab: "office" | "todo" | "timer" | "members" | "chat" | null = chatOpen
+    ? "chat"
+    : sheetOpen && sheetFocus === "todo"
+      ? "todo"
+      : sheetOpen && sheetFocus === "timer"
+        ? "timer"
+        : sheetOpen && sheetFocus === "members"
+          ? "members"
+          : view === "office" && !sheetOpen
+            ? "office"
+            : null;
+  useEffect(() => {
+    const rail = railRef.current;
+    if (!sheetOpen || !rail) return;
+    const id = sheetFocus === "timer" ? "panel-timer" : sheetFocus === "todo" ? "panel-todo" : sheetFocus === "members" ? "panel-members" : null;
+    const el = id ? document.getElementById(id) : null;
+    const head = rail.querySelector<HTMLElement>(".sheet-head");
+    rail.scrollTop = el ? Math.max(0, el.offsetTop - (head?.offsetHeight ?? 0) - 4) : 0;
+  }, [sheetOpen, sheetFocus]);
+
   const pageTitle: Record<AppView, string> = {
     office: "우리들의 작업실",
     tasks: "할 일",
@@ -584,7 +632,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   };
 
   return (
-    <main ref={rootRef} className={`office${fs.fake ? " fake-fs" : ""}${fs.active ? " is-fs" : ""}`} data-testid="office-root" data-quality={quality} data-fs={fs.real ? "real" : fs.fake ? "fake" : "off"}>
+    <main ref={rootRef} className={`office view-${view}${fs.fake ? " fake-fs" : ""}${fs.active ? " is-fs" : ""}`} data-testid="office-root" data-quality={quality} data-fs={fs.real ? "real" : fs.fake ? "fake" : "off"}>
       <header className="topbar">
         <div className="brand-crumb">
           <div className="brand-mark" aria-hidden>
@@ -741,9 +789,26 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
               </div>
 
               {sheetOpen && <div className="sheet-backdrop" data-testid="sheet-backdrop" onClick={() => setSheetOpen(false)} />}
-              <aside className={sheetOpen ? "right-rail open" : "right-rail"} data-testid="side-panel">
+              <aside ref={railRef} className={sheetOpen ? "right-rail open" : "right-rail"} data-testid="side-panel">
                 <div className="sheet-head">
                   <b>패널</b>
+                  <span className="sheet-links" role="group" aria-label="바로가기">
+                    <button type="button" className="sheet-link" onClick={() => goView("calendar")}>
+                      캘린더
+                    </button>
+                    <button type="button" className="sheet-link" onClick={() => goView("focus")}>
+                      집중 기록
+                    </button>
+                    <button type="button" className="sheet-link" onClick={() => goView("settings")}>
+                      설정
+                    </button>
+                    <button type="button" className="sheet-link" onClick={onEdit}>
+                      꾸미기
+                    </button>
+                    <button type="button" className="sheet-link" onClick={onLogout}>
+                      나가기
+                    </button>
+                  </span>
                   <button className="btn btn-ghost" data-testid="sheet-close" aria-label="패널 닫기" onClick={() => setSheetOpen(false)}>
                     ✕ 닫기
                   </button>
@@ -811,7 +876,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
                   </div>
                 </section>
 
-                <section className="panel timer-panel" data-testid="pomo-panel" aria-label="집중 타이머">
+                <section className="panel timer-panel" id="panel-timer" data-testid="pomo-panel" aria-label="집중 타이머">
                   <div className="panel-heading">
                     <div>
                       <span className="panel-kicker">FOCUS</span>
@@ -873,7 +938,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
                   </div>
                 </section>
 
-                <section className="panel">
+                <section className="panel" id="panel-todo">
                   <div className="todo-head">
                     <div>
                       <span className="panel-kicker">TODAY</span>
@@ -903,7 +968,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
                   </button>
                 </section>
 
-                <section className="panel member-panel">
+                <section className="panel member-panel" id="panel-members">
                   <div className="panel-heading">
                     <div>
                       <span className="panel-kicker">RIGHT NOW</span>
@@ -980,8 +1045,9 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
               </button>
               <button
                 type="button"
-                className={chatOpen ? "dock-action active" : "dock-action"}
+                className={chatOpen ? "dock-action dock-chat active" : "dock-action dock-chat"}
                 onClick={() => {
+                  setSheetOpen(false);
                   setChatOpen((v) => !v);
                   setChatUnread(false);
                   setDmUnread(false);
@@ -1141,16 +1207,39 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
           className="btn btn-primary sheet-toggle"
           data-testid="sheet-toggle"
           onClick={() => {
+            setChatOpen(false);
+            setSheetFocus(null);
             setSheetOpen(true);
-            setChatOpen(true);
-            setChatUnread(false);
-            setDmUnread(false);
           }}
         >
           💬 패널
           {(chatUnread || dmUnread || boardUnread) && <span className="dot" data-testid="sheet-unread-mobile" aria-label="새 글" />}
         </button>
       )}
+      {view !== "office" && (
+        <button type="button" className="back-office" onClick={goOffice}>
+          ← 작업실
+        </button>
+      )}
+      <nav className="tab-bar" aria-label="하단 탭" data-testid="tab-bar">
+        {(
+          [
+            ["office", "⌂", "작업실", goOffice],
+            ["todo", "☑", "할 일", () => openPanel("todo")],
+            ["timer", "◷", "타이머", () => openPanel("timer")],
+            ["members", "♧", "멤버", () => openPanel("members")],
+            ["chat", "💬", "채팅", toggleChatTab],
+          ] as const
+        ).map(([id, icon, label, onClick]) => (
+          <button key={id} type="button" className={activeTab === id ? "tab-item active" : "tab-item"} aria-current={activeTab === id ? "page" : undefined} data-testid={"bottom-tab-" + id} onClick={onClick}>
+            <span className="tab-icon" aria-hidden>
+              {icon}
+            </span>
+            <span>{label}</span>
+            {id === "chat" && (chatUnread || dmUnread || boardUnread) && <i className="dot" aria-label="새 글" />}
+          </button>
+        ))}
+      </nav>
       {touch && <Joystick onDir={(x, y) => sceneRef.current?.setJoystick(x, y)} />}
     </main>
   );
