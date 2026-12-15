@@ -6,7 +6,7 @@ import { MAP_LABEL } from "../shared/map";
 import { AvatarPreview } from "./AvatarPreview";
 import { BoardPanel } from "./Board";
 import { CoffeePicker } from "./CoffeePicker";
-import { Hotbar, type HotbarSlot } from "./Hotbar";
+import { HOTBAR_SLOTS, Hotbar, type HotbarSlot } from "./Hotbar";
 import { Joystick, isTouchDevice } from "./Joystick";
 import { QualityMenu } from "./QualityMenu";
 import { ShopPanel } from "./ShopPanel";
@@ -488,10 +488,16 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      const map: Record<string, HotbarSlot> = { Digit1: "hands", Digit2: "americano", Digit3: "iced", Numpad1: "hands", Numpad2: "americano", Numpad3: "iced" };
-      const slot = map[e.code];
-      if (!slot) return;
+      // 1–9 / 넘패드 1–9: 핫바 슬롯(지금은 1–3만 물건, 4–9는 빈 칸)
+      const digit = /^Digit([1-9])$/.exec(e.code) ?? /^Numpad([1-9])$/.exec(e.code);
+      if (!digit) return;
       e.preventDefault();
+      const idx = Number(digit[1]) - 1;
+      const slot = HOTBAR_SLOTS[idx];
+      if (!slot) {
+        flash("아직 비어 있는 칸이에요");
+        return;
+      }
       if (slot !== "hands" && !ownedCoffeeRef.current.has(slot)) {
         flash("커피머신에서 먼저 뽑아 주세요");
         return;
@@ -651,7 +657,6 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
                     <div className="map-zoom" style={{ transform: `scale(${mapZoom})` }}>
                       <div className="map" ref={host} />
                     </div>
-                    <Hotbar selected={hotbarSlot} owned={ownedCoffee} onSelect={selectHotbar} />
                     <CoffeePicker open={coffeeOpen} onPick={brewCoffee} onClose={() => setCoffeeOpen(false)} />
                     <ShopPanel open={shopOpen} coins={progress.coins} hasShoes={progress.shoes} onBuyShoes={buyShoes} onClose={() => setShopOpen(false)} />
                     {toast && (
@@ -973,6 +978,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
                 {(chatUnread || boardUnread) && <span className="dot" data-testid="sheet-unread" aria-label="새 글" />}
               </button>
             </div>
+            <Hotbar selected={hotbarSlot} owned={ownedCoffee} onSelect={selectHotbar} />
             <button
               type="button"
               className="dock-sound"

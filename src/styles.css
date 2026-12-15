@@ -447,54 +447,72 @@ h1, h2, h3 { margin: 0; }
 }
 @keyframes pop { from { transform: translate(-50%, -6px); opacity: 0; } }
 
-/* 핫바·조이스틱·모달 오버레이 */
+/* 핫바(하단 액션 바에 통합) · 조이스틱·모달 오버레이 */
 .hotbar {
-  position: absolute;
-  left: 50%;
-  bottom: 18px;
-  transform: translateX(-50%);
+  position: static;
+  transform: none;
   display: flex;
-  gap: 4px;
-  padding: 6px;
-  background: rgba(28, 22, 26, 0.72);
-  border: 3px solid #1a1418;
-  border-radius: 8px;
-  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.12);
-  z-index: 6;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  margin: 0 2px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  z-index: auto;
   pointer-events: auto;
+  flex: 0 0 auto;
 }
 .hotbar-slot {
   position: relative;
-  width: 52px;
-  height: 52px;
+  width: 44px;
+  height: 44px;
   margin: 0;
   padding: 0;
-  border: 3px solid #3a3238;
-  border-radius: 4px;
-  background: linear-gradient(180deg, #5a5058 0%, #3a3238 100%);
-  box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.35);
+  border: 1px solid #efdfe0;
+  border-radius: 14px;
+  background: #fffdfb;
+  box-shadow: 0 2px 8px rgba(149, 99, 108, 0.08);
   cursor: pointer;
-  color: #fff;
+  color: #5b5150;
   display: grid;
   place-items: center;
+  transition: background 0.15s, border-color 0.15s, box-shadow 0.15s, transform 0.15s;
+}
+.hotbar-slot:not(.locked):hover {
+  background: #fff0f2;
+  border-color: #edcbd3;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(149, 99, 108, 0.12);
 }
 .hotbar-slot.on {
-  border-color: #f0e6c8;
-  box-shadow: inset 0 0 0 2px #1a1418, 0 0 0 2px #f5d76e;
-  background: linear-gradient(180deg, #6a6068 0%, #4a4248 100%);
+  border-color: #e88fa1;
+  background: #fff7f8;
+  box-shadow: 0 0 0 2px rgba(232, 143, 161, 0.35), 0 3px 10px rgba(209, 126, 143, 0.18);
 }
-.hotbar-slot.locked { opacity: 0.45; cursor: not-allowed; }
-.hotbar-slot:not(.locked):hover { filter: brightness(1.08); }
+.hotbar-slot.locked { opacity: 0.42; cursor: not-allowed; filter: grayscale(0.2); }
+.hotbar-slot.locked:hover { transform: none; background: #fffdfb; border-color: #efdfe0; box-shadow: 0 2px 8px rgba(149, 99, 108, 0.08); }
 .hotbar-key {
   position: absolute;
-  top: 2px;
-  left: 4px;
-  font-size: 10px;
+  top: 3px;
+  left: 5px;
+  min-width: 12px;
+  height: 12px;
+  padding: 0 3px;
+  border-radius: 6px;
+  background: #f7eee2;
+  color: #a78167;
+  font-size: 9px;
   font-weight: 800;
-  color: rgba(255, 255, 255, 0.75);
-  line-height: 1;
+  line-height: 12px;
+  text-align: center;
 }
-.hotbar-icon { font-size: 22px; line-height: 1; }
+.hotbar-slot.on .hotbar-key {
+  background: #fde9ec;
+  color: #c36e81;
+}
+.hotbar-icon { font-size: 20px; line-height: 1; }
 
 .coffee-picker-backdrop,
 .shop-backdrop {
@@ -888,6 +906,13 @@ h1, h2, h3 { margin: 0; }
   background: rgba(255, 249, 247, 0.97);
   box-shadow: 0 8px 22px rgba(159, 105, 112, 0.12);
   backdrop-filter: blur(14px);
+  flex-wrap: wrap;
+}
+.bottom-dock .hotbar {
+  border-left: 1px solid #eee2df;
+  border-right: 1px solid #eee2df;
+  padding-left: 10px;
+  padding-right: 10px;
 }
 .dock-me {
   display: flex;
@@ -1497,11 +1522,17 @@ h1, h2, h3 { margin: 0; }
     margin: 0;
   }
   .dock-me { border-right: 0; width: 100%; }
-  .dock-sound { margin-left: 0; }
+  .dock-sound { margin-left: 0; order: 4; }
+  .bottom-dock .hotbar {
+    border-left: 0;
+    border-right: 0;
+    border-top: 1px solid #eee2df;
+    padding: 8px 0 2px;
+  }
   .joystick { bottom: calc(150px + env(safe-area-inset-bottom)); width: 124px; height: 124px; }
-  .hotbar { bottom: 12px; padding: 4px; gap: 3px; }
-  .hotbar-slot { width: 44px; height: 44px; }
-  .hotbar-icon { font-size: 18px; }
+  .hotbar { padding: 2px 0; gap: 4px; width: 100%; justify-content: center; order: 3; }
+  .hotbar-slot { width: 40px; height: 40px; border-radius: 12px; }
+  .hotbar-icon { font-size: 17px; }
 }
 
 @media (max-height: 520px) {
