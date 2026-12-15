@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { OfficeScene } from "../game/OfficeScene";
 import { DEFAULT_HEARTBEAT, OfficeConnection, type Heartbeat } from "../game/net";
-import { CHAT_MAX_LEN, HELD_LABEL, STATUS_MIN_INTERVAL_MS, isValidRoomName, STATUSES, STATUS_LABEL, clampPomoMin, type BoardPost, BOARD_MAX_POSTS, type ChatMessage, type ClientMsg, type HeldKind, type ServerMsg, type Status, type UserState } from "../shared/protocol";
+import { CHAT_MAX_LEN, HELD_LABEL, STATUS_DESC, STATUS_MIN_INTERVAL_MS, isValidRoomName, STATUSES, STATUS_LABEL, clampPomoMin, type BoardPost, BOARD_MAX_POSTS, type ChatMessage, type ClientMsg, type DmMessage, type HeldKind, type ServerMsg, type Status, type UserState } from "../shared/protocol";
 import { MAP_LABEL } from "../shared/map";
 import { AvatarPreview } from "./AvatarPreview";
 import { BoardPanel } from "./Board";
@@ -47,12 +47,6 @@ const NAV: { id: AppView; label: string; icon: string; kbd?: string }[] = [
   { id: "members", label: "멤버", icon: "♧" },
 ];
 
-const STATUS_DESC: Record<Status, string> = {
-  focus: "작업에 몰입하고 있어요. 급한 일이 아니라면 방해하지 말아 주세요.",
-  chat: "가볍게 말을 걸어도 좋아요.",
-  away: "잠시 자리를 비웠어요.",
-};
-
 function todayLabel() {
   return new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }).toUpperCase();
 }
@@ -60,7 +54,7 @@ function todayKo() {
   return new Date().toLocaleDateString("ko-KR", { year: "numeric", month: "long", day: "numeric", weekday: "short" });
 }
 
-/** 입력이 없으면 자동으로 자리비움이 되는 시간. 테스트용으로 ?idle=ms 로 바꿀 수 있어요. */
+/** 입력이 없으면 자동으로 자리 비움이 되는 시간. 테스트용으로 ?idle=ms 로 바꿀 수 있어요. */
 function idleMsFromUrl() {
   const v = Number(new URLSearchParams(location.search).get("idle"));
   return Number.isFinite(v) && v >= 1000 ? v : 5 * 60 * 1000;
@@ -87,10 +81,13 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   const [me, setMe] = useState<string | null>(null);
   const [users, setUsers] = useState<Record<string, UserState>>({});
   const [chat, setChat] = useState<ChatMessage[]>([]);
+  const [dms, setDms] = useState<DmMessage[]>([]);
+  const [dmPeer, setDmPeer] = useState<string | null>(null);
   const [board, setBoard] = useState<BoardPost[]>([]);
-  const [tab, setTab] = useState<"chat" | "board">("chat");
+  const [tab, setTab] = useState<"chat" | "dm" | "board">("chat");
   const [boardUnread, setBoardUnread] = useState(false);
-  const tabRef = useRef<"chat" | "board">("chat");
+  const [dmUnread, setDmUnread] = useState(false);
+  const tabRef = useRef<"chat" | "dm" | "board">("chat");
   tabRef.current = tab;
   const [conn, setConn] = useState<"connecting" | "open" | "closed">("connecting");
   const [toast, setToast] = useState<string | null>(null);
@@ -105,7 +102,10 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   const [fatal, setFatal] = useState<string | null>(null);
   const [nameTaken, setNameTaken] = useState(false);
   const [text, setText] = useState("");
+  const [dmText, setDmText] = useState("");
   const logRef = useRef<HTMLOListElement>(null);
+  const dmLogRef = useRef<HTMLOListElement>(null);
+  const chatOpenRef = useRef(false);
   const rootRef = useRef<HTMLElement>(null);
   // 그래픽 품질: 저장된 값이 있으면 그것(예전에 고른 상은 중), 없으면 중.
   const [q0] = useState(initialQuality);
@@ -136,6 +136,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   sheetRef.current = sheetOpen;
   const [chatUnread, setChatUnread] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
+  chatOpenRef.current = chatOpen;
   const [view, setView] = useState<AppView>("office");
   const [mapZoom, setMapZoom] = useState(1);
   const [todayGoal, setTodayGoal] = useState(loadTodayGoal);
@@ -238,6 +239,8 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
           usersRef.current = map;
           setUsers(map);
           setChat(m.chat);
+          setDms([]);
+          setDmPeer(null);
           setBoard(m.board ?? []);
           {
             // 재접속 시 손에 든 커피·핫바·맵 복원
@@ -265,7 +268,11 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
         case "chat":
           scene.showBubble(m.msg.userId, m.msg.text);
           setChat((c) => [...c.slice(-99), m.msg]);
-          if (!sheetRef.current && m.msg.userId !== meRef.current) setChatUnread(true);
+          if (!chatOpenRef.current && !sheetRef.current && m.msg.userId !== meRef.current) setChatUnread(true);
+          break;
+        case "dm":
+          setDms((c) => [...c.slice(-99), m.msg]);
+          if ((!chatOpenRef.current || tabRef.current !== "dm") && m.msg.fromId !== meRef.current) setDmUnread(true);
           break;
         case "board_post":
           setBoard((b) => [...b.filter((p) => p.id !== m.post.id), m.post].slice(-BOARD_MAX_POSTS));
@@ -349,7 +356,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
     setUsers(usersRef.current);
   };
 
-  // 서버는 status를 500ms에 한 번만 받아요. 너무 붙어서 보내야 하면(예: 자동 자리비움 직후 복귀) 마지막 것만 조금 미뤄서 보내요.
+  // 서버는 status를 500ms에 한 번만 받아요. 너무 붙어서 보내야 하면(예: 자동 자리 비움 직후 복귀) 마지막 것만 조금 미뤄서 보내요.
   const lastStatusSent = useRef(0);
   const pendingStatus = useRef<{ s: Status; timer: number } | null>(null);
   function sendStatus(s: Status) {
@@ -371,7 +378,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
     else pendingStatus.current = { s, timer: window.setTimeout(go, wait) };
   }
 
-  // 자동 자리비움: 한동안 키보드·마우스 입력이 없으면 자리비움, 다시 입력하면 원래 상태로
+  // 자동 자리 비움: 한동안 키보드·마우스 입력이 없으면 자리 비움, 다시 입력하면 원래 상태로
   const autoAwayPrev = useRef<Status | null>(null);
   useEffect(() => {
     const idleMs = idleMsFromUrl();
@@ -389,10 +396,10 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
       const id = meRef.current;
       const cur = id ? usersRef.current[id]?.status : undefined;
       if (!id || !cur || cur === "away" || Date.now() - last < idleMs) return;
-      if (pomoRef.current?.run?.phase === "focus") return; // 집중 타이머가 도는 동안은 자리비움으로 바꾸지 않아요
+      if (pomoRef.current?.run?.phase === "focus") return; // 집중 타이머가 도는 동안은 자리 비움으로 바꾸지 않아요
       autoAwayPrev.current = cur;
       sendStatus("away");
-      flash("🌙 한동안 입력이 없어서 자리비움으로 바꿨어요");
+      flash("🌙 한동안 입력이 없어서 자리 비움으로 바꿨어요");
     }, 500);
     const evs = ["keydown", "pointerdown", "wheel"] as const;
     evs.forEach((e) => window.addEventListener(e, active, { passive: true }));
@@ -408,10 +415,10 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
     autoAwayPrev.current = null;
     if (usersRef.current[id]?.status === s) return;
     sendStatus(s);
-    if (auto) flash(s === "focus" ? "💻 책상에 앉았어요 · 집중 중" : "🛋️ 소파에 앉았어요 · 수다 가능");
+    if (auto) flash(s === "focus" ? "💻 책상에 앉았어요 · 집중 중" : "🛋️ 소파에 앉았어요 · 대화 가능");
   }
 
-  // 개인 뽀모도로: 집중이 시작되면 상태를 집중 중, 휴식이 시작되면 수다 가능으로 바꾸고, 서버에는 단계가 바뀔 때만 남은 시간을 보내요.
+  // 개인 뽀모도로: 집중이 시작되면 상태를 집중 중, 휴식이 시작되면 대화 가능으로 바꾸고, 서버에는 단계가 바뀔 때만 남은 시간을 보내요.
   // 집중을 끝까지 마쳤을 때만(why=next로 휴식 진입) 집중 기록에 남겨요.
   const pomo = usePomodoro({
     onPhase: (phase, ms, why) => {
@@ -439,6 +446,22 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
     if (!t) return;
     connRef.current?.send({ t: "chat", text: t.slice(0, CHAT_MAX_LEN) });
     setText("");
+  };
+
+  const sendDm = (e: FormEvent) => {
+    e.preventDefault();
+    const t = dmText.trim();
+    const peer = dmPeer;
+    const myId = meRef.current;
+    if (!t || !peer || !myId) return;
+    const body = t.slice(0, CHAT_MAX_LEN);
+    connRef.current?.send({ t: "dm", toId: peer, text: body });
+    // 서버는 상대에게만 보내므로, 보낸 사람은 로컬에 붙여요.
+    setDms((c) => [
+      ...c.slice(-99),
+      { id: `local-${Date.now()}`, fromId: myId, fromName: profile.name, toId: peer, text: body, ts: Date.now() },
+    ]);
+    setDmText("");
   };
 
   const applyHold = (slot: HotbarSlot) => {
@@ -515,6 +538,9 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   useEffect(() => {
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight });
   }, [chat]);
+  useEffect(() => {
+    dmLogRef.current?.scrollTo({ top: dmLogRef.current.scrollHeight });
+  }, [dms, dmPeer]);
 
   const [, forceTick] = useState(0);
   useEffect(() => {
@@ -523,6 +549,10 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   }, []);
 
   const list = Object.values(users).sort((a, b) => (a.id === me ? -1 : b.id === me ? 1 : a.name.localeCompare(b.name, "ko")));
+  const friends = list.filter((u) => u.id !== me);
+  const dmThread = dmPeer
+    ? dms.filter((m) => (m.fromId === me && m.toId === dmPeer) || (m.fromId === dmPeer && m.toId === me))
+    : [];
   const myStatus = me ? users[me]?.status : undefined;
   const pomoLeft = pomo.run ? pomo.run.endsAt - Date.now() : pomo.settings.focus * 60_000;
   const pomoTotal = pomo.run
@@ -748,24 +778,24 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
                       </button>
                     </div>
                   </div>
-                  {statusMenu && (
-                    <div className="status-picker" role="radiogroup" aria-label="내 상태">
-                      {STATUSES.map((s) => (
-                        <button
-                          key={s}
-                          role="radio"
-                          aria-checked={myStatus === s}
-                          className={myStatus === s ? `chip on ${s}` : "chip"}
-                          onClick={() => {
-                            setMyStatus(s);
-                            setStatusMenu(false);
-                          }}
-                        >
-                          {STATUS_LABEL[s]}
-                        </button>
-                      ))}
-                    </div>
-                  )}
+                  <div className="status-picker" role="radiogroup" aria-label="내 상태">
+                    {STATUSES.map((s) => (
+                      <button
+                        key={s}
+                        role="radio"
+                        aria-checked={myStatus === s}
+                        className={myStatus === s ? `chip on ${s}` : "chip"}
+                        title={STATUS_DESC[s]}
+                        onClick={() => {
+                          setMyStatus(s);
+                          setStatusMenu(false);
+                        }}
+                      >
+                        {STATUS_LABEL[s]}
+                      </button>
+                    ))}
+                  </div>
+                  {myStatus && <p className="timer-caption status-desc" data-testid="status-desc">{STATUS_DESC[myStatus]}</p>}
                   <div className="goal-field">
                     <label htmlFor="today-goal">오늘 목표</label>
                     <input
@@ -779,24 +809,6 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
                       }}
                     />
                   </div>
-                  <div className="status-guide" aria-label="상태 안내">
-                    <div className="status-guide-row">
-                      <i className="status-guide-dot focus-dot" />
-                      <strong>집중 중</strong>
-                      <span>작업에 몰입하고 있어요.</span>
-                    </div>
-                    <div className="status-guide-row">
-                      <i className="status-guide-dot chat-dot" />
-                      <strong>대화 가능</strong>
-                      <span>가볍게 말을 걸어도 좋아요.</span>
-                    </div>
-                    <div className="status-guide-row">
-                      <i className="status-guide-dot away-dot" />
-                      <strong>자리 비움</strong>
-                      <span>잠시 자리를 비웠어요.</span>
-                    </div>
-                  </div>
-                  {myStatus && <p className="timer-caption">{STATUS_DESC[myStatus]}</p>}
                 </section>
 
                 <section className="panel timer-panel" data-testid="pomo-panel" aria-label="집중 타이머">
@@ -972,10 +984,11 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
                 onClick={() => {
                   setChatOpen((v) => !v);
                   setChatUnread(false);
+                  setDmUnread(false);
                 }}
               >
                 <span>▤</span>채팅
-                {(chatUnread || boardUnread) && <span className="dot" data-testid="sheet-unread" aria-label="새 글" />}
+                {(chatUnread || dmUnread || boardUnread) && <span className="dot" data-testid="sheet-unread" aria-label="새 글" />}
               </button>
             </div>
             <Hotbar selected={hotbarSlot} owned={ownedCoffee} onSelect={selectHotbar} />
@@ -1007,8 +1020,31 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
           </button>
         </div>
         <div className="tabs" role="tablist" aria-label="대화와 게시판">
-          <button role="tab" aria-selected={tab === "chat"} className={tab === "chat" ? "tab on" : "tab"} data-testid="tab-chat" onClick={() => setTab("chat")}>
-            💬 대화
+          <button
+            role="tab"
+            aria-selected={tab === "chat"}
+            className={tab === "chat" ? "tab on" : "tab"}
+            data-testid="tab-chat"
+            onClick={() => {
+              setTab("chat");
+              setChatUnread(false);
+            }}
+          >
+            전체 채팅
+            {chatUnread && tab !== "chat" && <span className="dot" aria-label="새 채팅" />}
+          </button>
+          <button
+            role="tab"
+            aria-selected={tab === "dm"}
+            className={tab === "dm" ? "tab on" : "tab"}
+            data-testid="tab-dm"
+            onClick={() => {
+              setTab("dm");
+              setDmUnread(false);
+            }}
+          >
+            친구 DM
+            {dmUnread && tab !== "dm" && <span className="dot" data-testid="dm-unread" aria-label="새 DM" />}
           </button>
           <button
             role="tab"
@@ -1020,7 +1056,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
               setBoardUnread(false);
             }}
           >
-            📌 게시판 {board.length > 0 && <span className="count">{board.length}</span>}
+            게시판 {board.length > 0 && <span className="count">{board.length}</span>}
             {boardUnread && <span className="dot" data-testid="board-unread" aria-label="새 글" />}
           </button>
         </div>
@@ -1050,6 +1086,51 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
             </button>
           </form>
         </section>
+        <section className="panel chat dm-panel" hidden={tab !== "dm"} data-testid="dm-panel">
+          <div className="dm-peers" role="listbox" aria-label="DM 상대">
+            {friends.length === 0 && <p className="empty">아직 같이 있는 친구가 없어요.</p>}
+            {friends.map((u) => (
+              <button
+                key={u.id}
+                type="button"
+                role="option"
+                aria-selected={dmPeer === u.id}
+                className={dmPeer === u.id ? "dm-peer on" : "dm-peer"}
+                data-testid={`dm-peer-${u.id}`}
+                onClick={() => setDmPeer(u.id)}
+              >
+                <b>{u.name}</b>
+                {wsSettings.showFriendStatus && <span className={`status ${u.status}`}>{STATUS_LABEL[u.status]}</span>}
+              </button>
+            ))}
+          </div>
+          <ol className="log" ref={dmLogRef} data-testid="dm-log">
+            {!dmPeer && <li className="empty">왼쪽에서 친구를 고른 뒤 메시지를 보내 보세요.</li>}
+            {dmPeer && dmThread.length === 0 && <li className="empty">아직 주고받은 메시지가 없어요.</li>}
+            {dmThread.map((c) => (
+              <li key={c.id} className={c.fromId === me ? "mine" : ""}>
+                <b>{c.fromName}</b>
+                <span>{c.text}</span>
+                <time>{new Date(c.ts).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })}</time>
+              </li>
+            ))}
+          </ol>
+          <form onSubmit={sendDm} className="chat-form">
+            <input
+              className="input"
+              value={dmText}
+              maxLength={CHAT_MAX_LEN}
+              onChange={(e) => setDmText(e.target.value)}
+              placeholder={dmPeer ? "친구에게만 보이는 메시지" : "먼저 친구를 골라 주세요"}
+              aria-label="DM 메시지"
+              data-testid="dm-input"
+              disabled={!dmPeer}
+            />
+            <button className="btn btn-primary" type="submit" disabled={!dmPeer}>
+              보내기
+            </button>
+          </form>
+        </section>
         <section className="panel boardcard" hidden={tab !== "board"}>
           <BoardPanel posts={board} me={me} onPost={(t) => connRef.current?.send({ t: "board_post", text: t })} />
         </section>
@@ -1061,11 +1142,13 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
           data-testid="sheet-toggle"
           onClick={() => {
             setSheetOpen(true);
+            setChatOpen(true);
             setChatUnread(false);
+            setDmUnread(false);
           }}
         >
           💬 패널
-          {(chatUnread || boardUnread) && <span className="dot" data-testid="sheet-unread-mobile" aria-label="새 글" />}
+          {(chatUnread || dmUnread || boardUnread) && <span className="dot" data-testid="sheet-unread-mobile" aria-label="새 글" />}
         </button>
       )}
       {touch && <Joystick onDir={(x, y) => sceneRef.current?.setJoystick(x, y)} />}

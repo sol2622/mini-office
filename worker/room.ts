@@ -18,6 +18,7 @@ import {
   BOARD_RATE,
   CHAT_HISTORY,
   CHAT_RATE,
+  DM_RATE,
   DIRS,
   EMOTES,
   isHeldKind,
@@ -35,6 +36,7 @@ import {
   type BoardPost,
   type ChatMessage,
   type ClientMsg,
+  type DmMessage,
   type ServerMsg,
   type TimerPhase,
   type TimerState,
@@ -262,6 +264,14 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
     }
   }
 
+  /** 같은 방에 들어와 있는 사람 id로 소켓을 찾아요. */
+  private socketByUserId(id: string): WebSocket | null {
+    for (const { ws, user } of this.joinedSockets()) {
+      if (user.id === id) return ws;
+    }
+    return null;
+  }
+
   /** 게시판을 읽어요. 보관 기간이 지난 글은 지워요. 글은 오래된 순서예요. */
   private async loadBoard(now = Date.now()): Promise<BoardPost[]> {
     if (!this.board) this.board = (await this.ctx.storage.get<BoardPost[]>(BOARD_KEY)) ?? [];
@@ -427,6 +437,47 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
         if (chat.length > CHAT_HISTORY) chat.splice(0, chat.length - CHAT_HISTORY);
         await this.ctx.storage.put("chat", chat);
         this.broadcast({ t: "chat", msg: m });
+        return;
+      }
+      case "dm": {
+        if (typeof msg.toId !== "string" || typeof msg.text !== "string") {
+          this.strike(ws, a, STRIKE.malformed, now);
+          return;
+        }
+        const text = cleanChat(msg.text);
+        if (!text) {
+          this.send(ws, { t: "error", code: "bad_message", message: "메시지를 입력해 주세요." });
+          return;
+        }
+        if (msg.toId === user.id) {
+          this.send(ws, { t: "error", code: "bad_message", message: "자기 자신에게는 보낼 수 없어요." });
+          this.strike(ws, a, STRIKE.malformed, now);
+          return;
+        }
+        const targetWs = this.socketByUserId(msg.toId);
+        if (!targetWs) {
+          this.send(ws, { t: "error", code: "bad_message", message: "상대가 이 방에 없어요." });
+          return;
+        }
+        // 전체 채팅과 같은 속도 제한(연결별). DM은 저장하지 않고 상대·보낸 사람에게만 전달해요.
+        a.chatTimes = a.chatTimes.filter((t) => now - t < DM_RATE.windowMs);
+        if (a.chatTimes.length >= DM_RATE.count) {
+          this.send(ws, { t: "error", code: "rate_limited", message: "조금 천천히 말해 주세요." });
+          this.strike(ws, a, STRIKE.throttled, now);
+          return;
+        }
+        a.chatTimes.push(now);
+        ws.serializeAttachment(a);
+        const dm: DmMessage = {
+          id: crypto.randomUUID().slice(0, 12),
+          fromId: user.id,
+          fromName: user.name,
+          toId: msg.toId,
+          text,
+          ts: now,
+        };
+        // 방 전체에는 보내지 않고 상대에게만 전달해요. 보낸 사람은 클라이언트가 로컬로 붙입니다.
+        this.send(targetWs, { t: "dm", msg: dm });
         return;
       }
       case "board_post": {
