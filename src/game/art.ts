@@ -557,9 +557,9 @@ export interface FurnitureArt {
   depthBias?: number;
 }
 
-const WOOD = "#b07a4a";
-const WOOD_D = "#8a5a33";
-const WOOD_L = "#d9a46c";
+const WOOD = "#d29a62";
+const WOOD_D = "#ad6f3f";
+const WOOD_L = "#efc08a";
 
 /** 가구 한 개의 아이소 그림. 바닥 footprint(w x h 타일)를 마름모로 투영하고 위로 top px 여유를 둬요. */
 function isoArt(it: Furniture, top: number, back: (g: Painter) => void, front?: (g: Painter) => void, depthBias = 0): FurnitureArt {
@@ -794,8 +794,8 @@ function drawFurniture(it: Furniture, level = 0): FurnitureArt | null {
         g.box(W - 0.2, 0.12, W - 0.08, D - 0.1, 0, 26, WOOD_D);
         g.box(0, 0, W, D, 26, 31, WOOD_L); // 상판
         for (const m of [0.22, W / 2 + 0.18]) {
-          g.box(m + 0.24, 0.2, m + 0.36, 0.3, 31, 37, "#3b3f4e");
-          g.box(m, 0.14, m + 0.6, 0.24, 37, 58, "#3b3f4e");
+          g.box(m + 0.24, 0.2, m + 0.36, 0.3, 31, 37, "#e8e2ea");
+          g.box(m, 0.14, m + 0.6, 0.24, 37, 58, "#e8e2ea");
           g.faceL(0.24, m + 0.05, m + 0.55, 40, 55, "#7ec8ff", null);
           g.faceL(0.24, m + 0.08, m + 0.25, 50, 54, "#c9ecff", null);
           g.box(m + 0.05, 0.5, m + 0.55, 0.68, 31, 33, "#f4f4f4"); // 키보드
@@ -815,7 +815,7 @@ function drawFurniture(it: Furniture, level = 0): FurnitureArt | null {
         if (level >= 2) {
           for (const m of [0.22, W / 2 + 0.18]) {
             g.faceL(0.24, m + 0.38, m + 0.42, 42, 54, "rgba(255, 255, 255, 0.35)", null); // 화면 반사
-            g.box(m + 0.58, 0.55, m + 0.64, 0.6, 31, 36, "#8a97a8"); // 작은 소품(펜꽂이)
+            g.box(m + 0.58, 0.55, m + 0.64, 0.6, 31, 36, "#c9a07a"); // 작은 소품(펜꽂이)
           }
           g.box(0.1, 0.85, 0.5, 0.95, 31, 32, "#fff5c4"); // 포스트잇
           for (const bb of [0.3, 0.6]) g.faceL(D, 0.15, W - 0.15, 27 + bb * 3, 27.8 + bb * 3, "rgba(80, 40, 20, 0.2)", null); // 앞판 결
@@ -826,21 +826,21 @@ function drawFurniture(it: Furniture, level = 0): FurnitureArt | null {
         it,
         44,
         (g) => {
-          g.box(0.25, 0.46, 0.75, 0.54, 0, 3, "#3b3f4e");
-          g.box(0.46, 0.25, 0.54, 0.75, 0, 3, "#3b3f4e");
-          g.box(0.45, 0.45, 0.55, 0.55, 3, 12, "#3b3f4e");
-          g.box(0.15, 0.15, 0.85, 0.85, 12, 17, "#7d89ec"); // 방석
+          g.box(0.25, 0.46, 0.75, 0.54, 0, 3, "#9a7456");
+          g.box(0.46, 0.25, 0.54, 0.75, 0, 3, "#9a7456");
+          g.box(0.45, 0.45, 0.55, 0.55, 3, 12, "#9a7456");
+          g.box(0.15, 0.15, 0.85, 0.85, 12, 17, "#a9d3a0"); // 방석
           if (level >= 1) {
             g.top(0.22, 0.5, 0.78, 0.52, 17, "rgba(40, 50, 140, 0.35)", null); // 방석 솔기
-            g.box(0.2, 0.45, 0.3, 0.55, 0, 2, "#22252e"); // 다리 끝 바퀴
-            g.box(0.7, 0.45, 0.8, 0.55, 0, 2, "#22252e");
-            g.box(0.45, 0.2, 0.55, 0.3, 0, 2, "#22252e");
-            g.box(0.45, 0.7, 0.55, 0.8, 0, 2, "#22252e");
+            g.box(0.2, 0.45, 0.3, 0.55, 0, 2, "#6e5240"); // 다리 끝 바퀴
+            g.box(0.7, 0.45, 0.8, 0.55, 0, 2, "#6e5240");
+            g.box(0.45, 0.2, 0.55, 0.3, 0, 2, "#6e5240");
+            g.box(0.45, 0.7, 0.55, 0.8, 0, 2, "#6e5240");
           }
         },
         (g) => {
-          g.box(0.47, 0.84, 0.53, 0.9, 12, 20, "#3b3f4e");
-          g.box(0.16, 0.86, 0.84, 0.96, 20, 38, "#4a55b8"); // 등받이(화면 앞쪽)
+          g.box(0.47, 0.84, 0.53, 0.9, 12, 20, "#9a7456");
+          g.box(0.16, 0.86, 0.84, 0.96, 20, 38, "#86b88a"); // 등받이(화면 앞쪽)
           if (level >= 1) g.faceL(0.96, 0.3, 0.7, 28, 29.5, "rgba(255, 255, 255, 0.28)", null); // 등받이 광택
           if (level >= 2) {
             g.faceL(0.96, 0.22, 0.78, 24, 24.8, "rgba(30, 40, 120, 0.35)", null); // 등받이 솔기
@@ -894,12 +894,12 @@ function drawFurniture(it: Furniture, level = 0): FurnitureArt | null {
       });
     case "counter":
       return isoArt(it, 46, (g) => {
-        g.box(0, 0, W, D, 0, 38, "#cfd8e3");
+        g.box(0, 0, W, D, 0, 38, "#f1d9c0");
         for (let i = 0; i < W; i++) {
-          g.faceL(D, i + 0.08, i + 0.92, 4, 34, "#e2e9f1");
-          g.faceL(D, i + 0.78, i + 0.84, 18, 26, "#8a97a8", null);
+          g.faceL(D, i + 0.08, i + 0.92, 4, 34, "#f9e9d6");
+          g.faceL(D, i + 0.78, i + 0.84, 18, 26, "#c9a07a", null);
         }
-        g.box(-0.02, -0.02, W + 0.02, D + 0.02, 38, 42, "#f3efe6"); // 상판
+        g.box(-0.02, -0.02, W + 0.02, D + 0.02, 38, 42, "#fff3e6"); // 상판
         if (level >= 1) g.top(0, D - 0.05, W, D + 0.02, 42, "rgba(255, 255, 255, 0.7)", null); // 상판 윤기
         if (level >= 2) for (let i = 0; i < W; i++) g.faceL(D, i + 0.1, i + 0.9, 30, 33, "rgba(255, 255, 255, 0.4)", null);
       });
@@ -908,8 +908,8 @@ function drawFurniture(it: Furniture, level = 0): FurnitureArt | null {
         it,
         96,
         (g) => {
-          g.box(0.18, 0.15, 0.82, 0.78, 42, 86, "#3b3f4e");
-          g.faceL(0.78, 0.24, 0.76, 74, 83, "#e94f4f");
+          g.box(0.18, 0.15, 0.82, 0.78, 42, 86, "#6a4e58");
+          g.faceL(0.78, 0.24, 0.76, 74, 83, "#ff7f93");
           g.faceL(0.78, 0.3, 0.4, 77, 80, "#ffd25e", null);
           g.faceL(0.78, 0.3, 0.7, 46, 68, "#22252e");
           g.box(0.42, 0.62, 0.58, 0.78, 44, 52, "#ffffff"); // 컵
@@ -945,7 +945,7 @@ function drawFurniture(it: Furniture, level = 0): FurnitureArt | null {
     case "bookshelf":
       return isoArt(it, 92, (g) => {
         g.box(0, 0.1, W, D - 0.05, 0, 84, WOOD);
-        const colors = ["#e94f4f", "#4f86c6", "#ffd25e", "#5dbb63", "#8e5cc8", "#ff9ec4", "#ffffff"];
+        const colors = ["#f08a94", "#8fb8e0", "#ffd98a", "#a6d9a4", "#c4a6e6", "#ffb6cc", "#fff8f0"];
         const fb = D - 0.05;
         for (const [k, z] of [6, 32, 58].entries()) {
           g.faceL(fb, 0.08, W - 0.08, z, z + 22, WOOD_D, null);
@@ -1025,16 +1025,16 @@ function drawFurniture(it: Furniture, level = 0): FurnitureArt | null {
       });
     case "lamp":
       return isoArt(it, 52, (g) => {
-        g.box(0.42, 0.42, 0.58, 0.58, 0, 4, "#c9a574");
-        g.box(0.46, 0.46, 0.54, 0.54, 4, 28, "#8a7a6a");
+        g.box(0.42, 0.42, 0.58, 0.58, 0, 4, "#d9b48c");
+        g.box(0.46, 0.46, 0.54, 0.54, 4, 28, "#c9a27c");
         g.box(0.28, 0.28, 0.72, 0.72, 28, 36, "#f6e2b8");
         g.top(0.3, 0.3, 0.7, 0.7, 36, "#fff4d6", null);
         if (level >= 1) g.glow(0.5, 0.5, 32, 14, 10, "rgba(255, 220, 150, 0.35)");
       });
     case "floorLamp":
       return isoArt(it, 88, (g) => {
-        g.box(0.35, 0.35, 0.65, 0.65, 0, 6, "#6b5a4e");
-        g.box(0.46, 0.46, 0.54, 0.54, 6, 54, "#8a7a6a");
+        g.box(0.35, 0.35, 0.65, 0.65, 0, 6, "#b08a6a");
+        g.box(0.46, 0.46, 0.54, 0.54, 6, 54, "#c9a27c");
         g.box(0.22, 0.22, 0.78, 0.78, 54, 72, "#f0d9a8");
         g.top(0.28, 0.28, 0.72, 0.72, 72, "#fff1cc", null);
         if (level >= 1) g.glow(0.5, 0.5, 60, 18, 14, "rgba(255, 210, 140, 0.4)");

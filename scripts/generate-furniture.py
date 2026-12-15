@@ -87,11 +87,11 @@ class Iso:
         canvas.save(path, "WEBP", quality=94, method=6)
         print(f"  {name} {out_w}x{out_h} {os.path.getsize(path)/1024:.1f}KB")
 
-WOOD, WOOD_L, WOOD_D = rgba(192, 138, 88), rgba(236, 190, 136), rgba(126, 82, 44)
-METAL, METAL_L, BLACK = rgba(44, 48, 60), rgba(102, 110, 128), rgba(20, 22, 30)
+WOOD, WOOD_L, WOOD_D = rgba(214, 160, 104), rgba(244, 206, 152), rgba(170, 110, 62)
+METAL, METAL_L, BLACK = rgba(128, 94, 72), rgba(178, 144, 114), rgba(20, 22, 30)
 WHITE, SCREEN = rgba(250, 250, 253), rgba(70, 205, 255)
 PINK, PINK_L, PINK_D = rgba(255, 155, 195), rgba(255, 205, 228), rgba(198, 88, 132)
-BLUE, BLUE_L = rgba(112, 134, 250), rgba(178, 192, 255)
+BLUE, BLUE_L = rgba(158, 208, 152), rgba(208, 238, 202)
 
 def desk():
     i = Iso()
@@ -138,7 +138,7 @@ def chair():
     # 등받이: +y(화면 앞/카메라) — 절차적 의자와 같은 방향
     i.box(-1.05, 0.55, 1.05, 1.05, 2.0, 3.95, BLUE)
     i.box(-0.85, 0.62, 0.85, 0.98, 2.25, 3.7, BLUE_L, edge=False)
-    i.box(-0.6, 0.65, 0.6, 0.95, 2.7, 3.0, rgba(210, 220, 255), edge=False)
+    i.box(-0.6, 0.65, 0.6, 0.95, 2.7, 3.0, rgba(228, 246, 222), edge=False)
     for x0, x1 in ((-1.22, -0.9), (0.9, 1.22)):
         # 팔걸이 기둥은 등받이 쪽, 막대는 책상(-y) 쪽으로
         i.box(x0, -0.6, x1, 0.5, 2.0, 2.18, METAL_L)
@@ -186,11 +186,11 @@ def coffee_table():
 def counter():
     i = Iso(1100, 90)
     i.shadow(1.15, 0.6, 2.3, 1.2)
-    body = rgba(212, 216, 226)
+    body = rgba(240, 218, 196)
     i.box(0.0, 0.0, 2.4, 1.15, 0, 1.7, body)
     i.box(0.0, 0.0, 2.4, 1.15, 1.7, 1.95, WHITE)
-    i.box(0.12, 0.15, 1.15, 1.05, 0.2, 1.6, rgba(236, 240, 248), edge=False)
-    i.box(1.25, 0.15, 2.28, 1.05, 0.2, 1.6, rgba(236, 240, 248), edge=False)
+    i.box(0.12, 0.15, 1.15, 1.05, 0.2, 1.6, rgba(252, 238, 222), edge=False)
+    i.box(1.25, 0.15, 2.28, 1.05, 0.2, 1.6, rgba(252, 238, 222), edge=False)
     i.box(1.0, 0.52, 1.12, 0.68, 0.85, 1.25, METAL_L, edge=False)
     i.box(1.28, 0.52, 1.4, 0.68, 0.85, 1.25, METAL_L, edge=False)
     i.line(i.p(0, 1.15, 1.95), i.p(2.4, 1.15, 1.95), rgba(255, 255, 255, 160), 3)
