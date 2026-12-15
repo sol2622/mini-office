@@ -2,8 +2,8 @@
 // 가구 그림은 src/assets/manifest.ts 에서 kind 별로 바꿔 끼울 수 있어요.
 
 export const TILE = 32;
-export const COLS = 22;
-export const ROWS = 15;
+export const COLS = 17;
+export const ROWS = 16;
 export const WORLD_W = COLS * TILE;
 export const WORLD_H = ROWS * TILE;
 export const WALL_ROWS = 2; // 위쪽 벽/울타리 높이(타일)
@@ -39,7 +39,17 @@ export type FurnitureKind =
   | "roundTable"
   | "meetingTable"
   | "neonSign"
-  | "armchair";
+  | "armchair"
+  | "diningChair"
+  | "wallClock"
+  | "displayCase"
+  | "cafeSign"
+  | "ottoman";
+
+/** 바라보는 방향(바닥 좌표 기준). N=-y(화면 오른쪽 위), E=+x(오른쪽 아래), S=+y(왼쪽 아래), W=-x(왼쪽 위) */
+export type Facing = "N" | "E" | "S" | "W";
+export const FACING_DELTA: Record<Facing, [number, number]> = { N: [0, -1], E: [1, 0], S: [0, 1], W: [-1, 0] };
+export const OPPOSITE: Record<Facing, Facing> = { N: "S", S: "N", E: "W", W: "E" };
 
 export type InteractKind = "coffee" | "portal" | "food" | "shop";
 export type FoodKind = "icecream" | "hotdog";
@@ -53,6 +63,11 @@ export interface Furniture {
   h: number;
   /** 지나갈 수 없는 가구 */
   solid: boolean;
+  /**
+   * 앞면이 향하는 쪽. 의자·소파: 앉은 사람이 보는 방향. 책상·카운터·책장·커피머신: 화면·진열면이 향하는 쪽(사람이 서는 쪽).
+   * 없으면 의자·소파는 N(-y, 뒤쪽 벽 책상을 봐요), 나머지는 S(+y, 카메라 쪽)예요.
+   */
+  facing?: Facing;
   /** 앉으면 상태가 자동으로 바뀌는 자리 */
   seat?: "focus" | "chat";
   /** 클릭하면 반응하는 물건 */
@@ -75,6 +90,8 @@ const NON_SOLID: FurnitureKind[] = [
   "floorLamp",
   "neonSign",
   "armchair",
+  "diningChair",
+  "wallClock",
 ];
 
 const f = (id: string, kind: FurnitureKind, x: number, y: number, w = 1, h = 1, extra: Partial<Furniture> = {}): Furniture => ({
@@ -111,115 +128,156 @@ function seatsOf(furniture: Furniture[]): Map<string, "focus" | "chat"> {
   return new Map(furniture.filter((it) => it.seat).map((it) => [`${it.x},${it.y}`, it.seat!]));
 }
 
+function seatFacingsOf(furniture: Furniture[]): Map<string, Facing> {
+  return new Map(furniture.filter((it) => it.seat).map((it) => [it.x + "," + it.y, it.facing ?? "N"]));
+}
+
 function pxSpawns(tiles: [number, number][]): [number, number][] {
   return tiles.map(([x, y]) => [x * TILE + TILE / 2, y * TILE + TILE / 2]);
 }
 
+// ----- 배치 도우미: 의자 좌표는 책상·테이블에서 계산해요(손으로 좌표를 적지 않아요) -----
+
+/**
+ * 책상·테이블 한 변에 의자를 놓아요.
+ * - side: 의자가 놓이는 변(N=위쪽 y-1, S=아래쪽 y+h, W=왼쪽 x-1, E=오른쪽 x+w)
+ * - at: 그 변을 따라 몇 번째 칸에 놓을지(0부터). 칸 하나에 의자 하나라서 간격이 늘 같아요.
+ * 의자는 항상 테이블 쪽을 봐요(facing = side 의 반대편).
+ */
+export function chairsAt(
+  table: Furniture,
+  kind: "chair" | "diningChair",
+  side: Facing,
+  at: number[],
+  seat: "focus" | "chat",
+): Furniture[] {
+  return at.map((i) => {
+    let x = table.x;
+    let y = table.y;
+    if (side === "N") {
+      x = table.x + i;
+      y = table.y - 1;
+    } else if (side === "S") {
+      x = table.x + i;
+      y = table.y + table.h;
+    } else if (side === "W") {
+      x = table.x - 1;
+      y = table.y + i;
+    } else {
+      x = table.x + table.w;
+      y = table.y + i;
+    }
+    return f(table.id + "-" + side.toLowerCase() + i, kind, x, y, 1, 1, { seat, facing: OPPOSITE[side] });
+  });
+}
+
+/** 벽에 붙은 책상(화면이 아래쪽을 봐요) + 모니터마다 초록 사무용 의자 하나씩 */
+function deskSet(id: string, x: number, y: number): Furniture[] {
+  const desk = f(id, "desk", x, y, 2, 1, { facing: "S" });
+  return [desk, ...chairsAt(desk, "chair", "S", [0, 1], "focus")];
+}
+
+/** 테이블 둘레(한 칸 띄운 바깥 한 줄)를 덮는 러그 */
+function rugAround(id: string, table: Furniture, pad = 1): Furniture {
+  return f(id, "rug", table.x - pad, table.y - pad, table.w + pad * 2, table.h + pad * 2);
+}
+
 // ----- 오피스 (moyeo-reference: 카페·책상·중앙 회의·라운지·독서 코너) -----
-// 유리방(좌하단)은 만들지 않고 독서 코너로 대체해요.
+// 유리방(좌하단)은 만들지 않아요. 왼쪽 아래는 독서 코너예요.
+const meet = f("meet", "meetingTable", 7, 7, 3, 2);
+const round1 = f("round1", "roundTable", 4, 10, 2, 2);
+const round2 = f("round2", "roundTable", 12, 7, 2, 2);
+const loungeTable = f("lounge-table", "coffeeTable", 12, 10, 2, 1);
+
 const OFFICE_FURNITURE: Furniture[] = [
-  // 뒤쪽 벽: 벚꽃 창 + 네온 간판(왼쪽 벽면 장식)
+  // 뒤쪽 벽: 벚꽃 창 + 벽시계, 왼쪽 벽: 네온 간판
   f("window1", "window", 6, 0, 2, 2),
-  f("window2", "window", 10, 0, 2, 2),
-  f("window3", "window", 14, 0, 2, 2),
-  f("neon", "neonSign", 0, 3, 1, 2),
+  f("window2", "window", 11, 0, 2, 2),
+  f("clock", "wallClock", 9, 0, 1, 1),
+  f("neon", "neonSign", 0, 9, 1, 3),
 
-  // 좌상단 카페 카운터 + 커피머신
-  f("cafe-counter", "counter", 1, 2, 3, 1),
-  f("coffee", "coffeeMachine", 2, 2, 1, 1, { interactive: "coffee" }),
-  f("cafe-plant", "plant", 4, 2),
-  f("cafe-shelf", "bookshelf", 1, 3, 2, 1),
+  // 왼쪽 벽 카페 카운터(손님은 오른쪽=E에 서요) + 커피머신 + 진열장 + "Cafe" 입간판
+  f("cafe-counter", "counter", 1, 3, 1, 4, { facing: "E" }),
+  f("coffee", "coffeeMachine", 1, 4, 1, 1, { interactive: "coffee", facing: "E" }),
+  f("cafe-case", "displayCase", 1, 7, 1, 2, { facing: "E" }),
+  f("cafe-sign", "cafeSign", 2, 9, 1, 1, { facing: "E" }),
 
-  // 뒷벽 개인 책상(모니터·램프) + 집중 의자
-  f("desk0", "desk", 6, 3, 2, 1),
-  f("lamp0", "lamp", 7, 3),
-  f("chair0", "chair", 6, 4, 1, 1, { seat: "focus" }),
-  f("chair0b", "chair", 7, 4, 1, 1, { seat: "focus" }),
+  // 뒷벽 책상 4개 (책상마다 의자 2개, 모두 모니터를 봐요)
+  ...deskSet("desk0", 5, 2),
+  ...deskSet("desk1", 8, 2),
+  ...deskSet("desk2", 11, 2),
+  ...deskSet("desk3", 14, 2),
 
-  f("desk1", "desk", 10, 3, 2, 1),
-  f("lamp1", "lamp", 11, 3),
-  f("chair1", "chair", 10, 4, 1, 1, { seat: "focus" }),
-  f("chair1b", "chair", 11, 4, 1, 1, { seat: "focus" }),
+  // 카페 둥근 테이블 2개 + 크림색 다이닝 의자
+  round1,
+  ...chairsAt(round1, "diningChair", "W", [1], "chat"),
+  ...chairsAt(round1, "diningChair", "N", [0], "chat"),
+  ...chairsAt(round1, "diningChair", "S", [1], "chat"),
+  round2,
+  ...chairsAt(round2, "diningChair", "W", [0], "chat"),
+  ...chairsAt(round2, "diningChair", "N", [1], "chat"),
+  ...chairsAt(round2, "diningChair", "E", [1], "chat"),
 
-  f("desk2", "desk", 14, 3, 2, 1),
-  f("lamp2", "lamp", 15, 3),
-  f("chair2", "chair", 14, 4, 1, 1, { seat: "focus" }),
-  f("chair2b", "chair", 15, 4, 1, 1, { seat: "focus" }),
+  // 중앙 회의 테이블 + 러그(러그 안에 의자가 다 들어와요). 한 변에 의자 3개씩 칸마다 하나
+  rugAround("rug", meet),
+  meet,
+  ...chairsAt(meet, "diningChair", "N", [0, 1, 2], "focus"),
+  ...chairsAt(meet, "diningChair", "S", [0, 1, 2], "focus"),
 
-  f("wall-shelf", "bookshelf", 17, 2, 2, 1),
-  f("plant-tr", "plant", 19, 2),
-  f("plant-tr2", "plant", 20, 3),
+  // 우하단 소파 라운지: 소파 4칸(테이블을 봐요) + 테이블 + 오토만 + 플로어 램프
+  f("lounge-rug", "rug", 10, 10, 6, 4),
+  f("sofa1", "sofa", 11, 12, 1, 1, { seat: "chat", facing: "N" }),
+  f("sofa2", "sofa", 12, 12, 1, 1, { seat: "chat", facing: "N" }),
+  f("sofa3", "sofa", 13, 12, 1, 1, { seat: "chat", facing: "N" }),
+  f("sofa4", "sofa", 14, 12, 1, 1, { seat: "chat", facing: "N" }),
+  loungeTable,
+  f("ottoman", "ottoman", 14, 10, 1, 1),
+  f("floor-lamp", "floorLamp", 15, 12),
 
-  // 카페 라운드 테이블
-  f("round1", "roundTable", 4, 6, 2, 2),
-  f("round1-a", "chair", 3, 6, 1, 1, { seat: "chat" }),
-  f("round1-b", "chair", 6, 7, 1, 1, { seat: "chat" }),
-  f("round2", "roundTable", 16, 6, 2, 2),
-  f("round2-a", "chair", 15, 7, 1, 1, { seat: "chat" }),
-  f("round2-b", "chair", 18, 6, 1, 1, { seat: "chat" }),
+  // 좌하단 독서 코너(유리방 없음): 왼쪽 벽 책장 + 안락의자 + 스탠드
+  f("nook-shelf", "bookshelf", 1, 12, 1, 2, { facing: "E" }),
+  f("nook-chair", "armchair", 3, 13, 1, 1, { seat: "chat", facing: "N" }),
+  f("nook-lamp", "floorLamp", 2, 14),
 
-  // 중앙 회의 테이블 + 러그
-  f("rug", "rug", 8, 7, 5, 5),
-  f("meet", "meetingTable", 9, 8, 3, 2),
-  f("meet-n0", "chair", 9, 7, 1, 1, { seat: "focus" }),
-  f("meet-n1", "chair", 11, 7, 1, 1, { seat: "focus" }),
-  f("meet-s0", "chair", 9, 10, 1, 1, { seat: "focus" }),
-  f("meet-s1", "chair", 11, 10, 1, 1, { seat: "focus" }),
-
-  // 우하단 소파 라운지 + 플로어 램프
-  f("sofa1", "sofa", 16, 11, 1, 1, { seat: "chat" }),
-  f("sofa2", "sofa", 17, 11, 1, 1, { seat: "chat" }),
-  f("sofa3", "sofa", 18, 11, 1, 1, { seat: "chat" }),
-  f("sofa4", "sofa", 19, 11, 1, 1, { seat: "chat" }),
-  f("lounge-table", "coffeeTable", 17, 10, 2, 1),
-  f("floor-lamp", "floorLamp", 20, 10),
-  f("lounge-plant", "plant", 20, 12),
-
-  // 좌하단: 유리방 대신 아늑한 독서 코너
-  f("nook-shelf", "bookshelf", 1, 9, 2, 1),
-  f("nook-shelf2", "bookshelf", 1, 10, 2, 1),
-  f("nook-chair", "armchair", 3, 11, 1, 1, { seat: "chat" }),
-  f("nook-table", "roundTable", 2, 12, 1, 1),
-  f("nook-plant1", "plant", 1, 12),
-  f("nook-plant2", "plant", 4, 10),
-  f("nook-lamp", "floorLamp", 4, 12),
-
-  f("plant-br", "plant", 20, 7),
-  f("plant-bl", "plant", 7, 12),
+  // 화분(다른 가구에서 최소 한 칸 이상 떨어뜨려요. scripts/check-map.ts 가 검사해요)
+  f("plant-tl", "plant", 3, 3),
+  f("plant-l", "plant", 4, 7),
+  f("plant-r", "plant", 15, 5),
+  f("plant-br", "plant", 10, 14),
 
   // 광장 포탈(아래쪽)
-  f("portal-plaza", "portal", 10, 13, 2, 1, { interactive: "portal", portalTo: "plaza", solid: false }),
+  f("portal-plaza", "portal", 7, 14, 2, 1, { interactive: "portal", portalTo: "plaza", solid: false }),
 ];
 
 // ----- 광장(공원) -----
 const PLAZA_FURNITURE: Furniture[] = [
   // 가운데 분수
-  f("fountain", "fountain", 10, 6, 2, 2),
+  f("fountain", "fountain", 7, 6, 2, 2),
   // 벤치(분수 주변)
-  f("bench-n", "bench", 10, 5, 2, 1, { seat: "chat" }),
-  f("bench-s", "bench", 10, 9, 2, 1, { seat: "chat" }),
-  f("bench-w", "bench", 8, 7, 1, 1, { seat: "chat" }),
-  f("bench-e", "bench", 13, 7, 1, 1, { seat: "chat" }),
+  f("bench-n", "bench", 7, 5, 2, 1, { seat: "chat" }),
+  f("bench-s", "bench", 7, 9, 2, 1, { seat: "chat" }),
+  f("bench-w", "bench", 5, 7, 1, 1, { seat: "chat" }),
+  f("bench-e", "bench", 10, 7, 1, 1, { seat: "chat" }),
   // 푸드트럭
-  f("truck-icecream", "foodTruck", 3, 4, 3, 2, { interactive: "food", food: "icecream" }),
-  f("truck-hotdog", "foodTruck", 16, 4, 3, 2, { interactive: "food", food: "hotdog" }),
+  f("truck-icecream", "foodTruck", 2, 3, 3, 2, { interactive: "food", food: "icecream" }),
+  f("truck-hotdog", "foodTruck", 12, 3, 3, 2, { interactive: "food", food: "hotdog" }),
   // 상점
-  f("shop", "shop", 16, 9, 3, 2, { interactive: "shop" }),
+  f("shop", "shop", 12, 9, 3, 2, { interactive: "shop" }),
   // 나무·울타리 느낌
-  f("tree1", "tree", 2, 2),
-  f("tree2", "tree", 5, 2),
-  f("tree3", "tree", 16, 2),
-  f("tree4", "tree", 19, 2),
-  f("tree5", "tree", 2, 11),
-  f("tree6", "tree", 19, 11),
-  f("hedge1", "hedge", 7, 2, 2, 1),
-  f("hedge2", "hedge", 13, 2, 2, 1),
+  f("tree1", "tree", 1, 1),
+  f("tree2", "tree", 5, 1),
+  f("tree3", "tree", 11, 1),
+  f("tree4", "tree", 15, 1),
+  f("tree5", "tree", 1, 11),
+  f("tree6", "tree", 15, 13),
+  f("hedge1", "hedge", 6, 1, 2, 1),
+  f("hedge2", "hedge", 9, 1, 2, 1),
   f("plant-p1", "plant", 1, 8),
-  f("plant-p2", "plant", 20, 8),
-  f("plant-p3", "plant", 6, 12),
-  f("plant-p4", "plant", 15, 12),
+  f("plant-p2", "plant", 15, 7),
+  f("plant-p3", "plant", 4, 12),
+  f("plant-p4", "plant", 12, 13),
   // 오피스로 돌아가는 포탈
-  f("portal-office", "portal", 10, 13, 2, 1, { interactive: "portal", portalTo: "office", solid: false }),
+  f("portal-office", "portal", 7, 14, 2, 1, { interactive: "portal", portalTo: "office", solid: false }),
 ];
 
 export interface MapDef {
@@ -227,6 +285,8 @@ export interface MapDef {
   furniture: Furniture[];
   blocked: boolean[][];
   seats: Map<string, "focus" | "chat">;
+  /** 자리(타일)마다 앉은 사람이 보는 방향 */
+  seatFacings: Map<string, Facing>;
   spawns: [number, number][];
   /** 입장 시 기본 스폰(다른 맵에서 워프해 올 때) */
   portalSpawn: [number, number];
@@ -238,32 +298,34 @@ export const MAPS: Record<MapId, MapDef> = {
     furniture: OFFICE_FURNITURE,
     blocked: buildBlocked(OFFICE_FURNITURE, false),
     seats: seatsOf(OFFICE_FURNITURE),
+    seatFacings: seatFacingsOf(OFFICE_FURNITURE),
     spawns: pxSpawns([
-      [8, 6],
-      [12, 6],
-      [8, 12],
-      [12, 12],
-      [5, 8],
-      [14, 8],
-      [7, 11],
-      [13, 11],
+      [7, 5],
+      [9, 5],
+      [12, 5],
+      [3, 6],
+      [6, 11],
+      [9, 11],
+      [4, 13],
+      [11, 14],
     ]),
-    portalSpawn: [11 * TILE + TILE / 2, 12 * TILE + TILE / 2],
+    portalSpawn: [8 * TILE + TILE / 2, 13 * TILE + TILE / 2],
   },
   plaza: {
     id: "plaza",
     furniture: PLAZA_FURNITURE,
     blocked: buildBlocked(PLAZA_FURNITURE, true),
     seats: seatsOf(PLAZA_FURNITURE),
+    seatFacings: seatFacingsOf(PLAZA_FURNITURE),
     spawns: pxSpawns([
+      [6, 11],
+      [7, 11],
+      [8, 11],
       [9, 11],
-      [10, 11],
-      [11, 11],
-      [12, 11],
-      [8, 10],
-      [13, 10],
+      [5, 10],
+      [10, 10],
     ]),
-    portalSpawn: [11 * TILE + TILE / 2, 12 * TILE + TILE / 2],
+    portalSpawn: [8 * TILE + TILE / 2, 13 * TILE + TILE / 2],
   },
 };
 
@@ -298,6 +360,11 @@ function footClear(px: number, py: number, hw: number, hh: number, mapId: MapId)
 
 export function walkable(px: number, py: number, shrink = 0, mapId: MapId = "office"): boolean {
   return footClear(px, py, FOOT_HALF_W - shrink, FOOT_HALF_H - shrink, mapId);
+}
+
+/** 자리에 앉은 사람이 보는 방향(자리가 아니면 undefined) */
+export function seatFacingAt(px: number, py: number, mapId: MapId = "office"): Facing | undefined {
+  return getMap(mapId).seatFacings.get(Math.floor(px / TILE) + "," + Math.floor(py / TILE));
 }
 
 export function seatAt(px: number, py: number, mapId: MapId = "office"): "focus" | "chat" | undefined {

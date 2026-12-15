@@ -2,7 +2,7 @@
 // 위치·충돌·길찾기·서버 검증은 모두 바닥 좌표(타일 x 32px)로 하고, 그릴 때만 iso.ts로 화면에 투영해요.
 import { Application, CanvasSource, Container, Graphics, Rectangle, Sprite, Text, Texture, type FederatedPointerEvent } from "pixi.js";
 import type { AvatarConfig } from "../shared/avatar";
-import { TILE, getMap, planPath, portalAt, seatAt, tileBlocked, walkable, type Furniture, type MapId } from "../shared/map";
+import { FACING_DELTA, OPPOSITE, TILE, getMap, planPath, portalAt, seatAt, seatFacingAt, tileBlocked, walkable, type Facing, type Furniture, type MapId } from "../shared/map";
 // portalAt: stepMe에서 포탈 자동 워프에 써요
 import { MOVE_MAX_STEP_PX, MOVE_MIN_INTERVAL_MS, MOVE_SPEED, STATUS_LABEL, type Dir, type Emote, type HeldItem, type Status, type TimerState, type UserState } from "../shared/protocol";
 import { DIR_ROWS, FRAME_H, FRAME_W, WALK_CYCLE, buildAvatarSheet } from "../avatar/draw";
@@ -32,6 +32,12 @@ const SEND_INTERVAL = 100; // 초당 10회
 const STEP_MARGIN_PX = 3; // 서버 한도(MOVE_MAX_STEP_PX)에서 반올림·여유로 남겨 두는 거리
 const BUBBLE_MS = 5000;
 const FONT = '"Gothic A1", "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
+const FACING_DIR: Record<Facing, "up" | "down" | "left" | "right"> = { N: "up", S: "down", W: "left", E: "right" };
+// 지도 가로세로 비율을 CSS 에서 쓰도록 노출해요(방 크기가 바뀌어도 CSS 상수를 고치지 않게)
+if (typeof document !== "undefined") {
+  document.documentElement.style.setProperty("--map-w", String(VIEW_W));
+  document.documentElement.style.setProperty("--map-h", String(VIEW_H));
+}
 const SIT_LIFT = 9; // 앉으면 방석 높이만큼 올려 그려요
 const STATUS_COLOR: Record<Status, number> = { focus: 0xff6b6b, away: 0x9aa3b2, chat: 0x3ccf7a };
 /** 이름표 옆 상태 글자 색(흰 알약 위에서 읽히게 조금 진하게) */
@@ -591,7 +597,7 @@ export class OfficeScene {
         return sp;
       };
       // 앉는 자리: 방석은 앉은 사람 뒤, 등받이는 앞
-      const seat = it.kind === "chair" || it.kind === "sofa";
+      const seat = it.kind === "chair" || it.kind === "diningChair" || it.kind === "sofa" || it.kind === "armchair";
       layers.push({ sprite: place(art.canvas, "base"), z: depth + (art.depthBias ?? 0) - (seat ? 1 : 0) });
       if (art.front) layers.push({ sprite: place(art.front, "front"), z: depth + 1 });
     }
@@ -1155,9 +1161,12 @@ export class OfficeScene {
     if (c && cs && this.hitSprite(cs, pos)) {
       const near = Math.hypot(me.x - (c.x * TILE + TILE / 2), me.y - (c.y * TILE + TILE / 2)) < TILE * 2.6;
       if (near) {
-        me.dir = "up";
+        me.dir = FACING_DIR[OPPOSITE[c.facing ?? "S"]];
         this.cb.onInteract("coffee");
-      } else this.walkToTile(c.x, c.y + 1);
+      } else {
+        const fd = FACING_DELTA[c.facing ?? "S"];
+        this.walkToTile(c.x + fd[0], c.y + fd[1]);
+      }
       return;
     }
     for (const p of this.portalSprites) {
@@ -1238,9 +1247,14 @@ export class OfficeScene {
       const walking = a.isMe ? a.moving : a.moving || Math.hypot(a.tx - a.x, a.ty - a.y) > 1.5;
       a.animT = walking ? a.animT + dt : 0;
       const frame = walking ? WALK_CYCLE[Math.floor(a.animT * 8) % WALK_CYCLE.length] : 0;
+      const sitting = !walking && !!seatAt(a.x, a.y, a.mapId);
+      if (sitting) {
+        // 앉아 있으면 의자가 보는 쪽(책상·테이블)을 봐요
+        const sf = seatFacingAt(a.x, a.y, a.mapId);
+        if (sf) a.dir = FACING_DIR[sf];
+      }
       const row = DIR_ROWS.indexOf(a.dir);
       a.sprite.texture = a.frames[row][frame];
-      const sitting = !walking && !!seatAt(a.x, a.y, a.mapId);
       const sp = toScreen(a.x, a.y, sitting ? SIT_LIFT : 0);
       // 중·상: 서 있을 때 숨쉬기, 걸을 때 위아래 통통 + 좌우 기울기
       let bob = 0;
@@ -1432,7 +1446,8 @@ export class OfficeScene {
       const seat = seatAt(me.x, me.y, this.mapId);
       const seatKey = seat ? `${Math.floor(me.x / TILE)},${Math.floor(me.y / TILE)}` : "";
       if (seat && seatKey !== this.lastSeatKey) {
-        me.dir = "up";
+        const sf = seatFacingAt(me.x, me.y, this.mapId);
+        me.dir = FACING_DIR[sf ?? "N"];
         this.cb.onSeat(seat);
       }
       this.lastSeatKey = seatKey;

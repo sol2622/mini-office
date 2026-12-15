@@ -5,10 +5,10 @@ import { ROOM, VIEW_H, VIEW_W, toScreen } from "./iso";
 
 /** 벽 램프 위치: wall "R"=뒤쪽 오른편 벽(a=타일 x), "L"=뒤쪽 왼편 벽(a=타일 y). */
 export const SCONCES: { wall: "R" | "L"; at: number; z: number }[] = [
-  { wall: "R", at: 7.0, z: 64 },
-  { wall: "R", at: 11.0, z: 64 },
-  { wall: "L", at: 8.2, z: 64 },
-  { wall: "L", at: 12.6, z: 64 },
+  { wall: "R", at: 5.0, z: 64 },
+  { wall: "R", at: 10.0, z: 64 },
+  { wall: "L", at: 7.0, z: 64 },
+  { wall: "L", at: 11.5, z: 64 },
 ];
 
 /** 램프의 화면 좌표와 램프 바로 아래 바닥 좌표 */

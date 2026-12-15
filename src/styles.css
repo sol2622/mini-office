@@ -1715,7 +1715,7 @@ h1, h2, h3 { margin: 0; }
   .map-frame, .map-stage, .map { background: #f6f4ef; }
   .map-stage, .map-zoom, .map { height: 100%; }
   .map { display: grid; place-items: center; }
-  .office-canvas { width: min(100%, calc(100dvh * 1072 / 692)) !important; height: auto !important; }
+  .office-canvas { width: min(100%, calc(100dvh * var(--map-w, 1072) / var(--map-h, 692))) !important; height: auto !important; }
 
   .joystick { left: calc(14px + env(safe-area-inset-left)); bottom: calc(10px + env(safe-area-inset-bottom)); width: var(--joy); height: var(--joy); }
   .bottom-dock {
@@ -1780,7 +1780,7 @@ h1, h2, h3 { margin: 0; }
 
 /* ---- 데스크톱: 맵이 높이에 맞춰 줄어서 첫 화면에 패널과 도크가 모두 들어와요(문서 높이 = 화면 높이) ---- */
 @media (min-width: 821px) and (min-height: 521px) {
-  .office-canvas { width: min(100%, calc((100dvh - 330px) * 1072 / 692)) !important; margin-inline: auto; }
+  .office-canvas { width: min(100%, calc((100dvh - 330px) * var(--map-w, 1072) / var(--map-h, 692))) !important; margin-inline: auto; }
   .map-zoom { display: grid; justify-items: center; }
 }
 

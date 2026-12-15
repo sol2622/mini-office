@@ -47,6 +47,9 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: Map layout check
+        run: npm run check:map
+
       - name: Visual tests
         run: npm run test:visual
 
