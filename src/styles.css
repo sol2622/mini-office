@@ -1825,7 +1825,11 @@ h1, h2, h3 { margin: 0; }
     --moyeo-gap: 12px;
     background: linear-gradient(150deg, #fdf2eb 0%, #f8e7e0 100%);
   }
-  .view-office:not(.is-fs) .topbar { background: #fff3ed; border-color: #efccc6; }
+  .view-office:not(.is-fs) .topbar {
+    grid-template-columns: minmax(180px, 1fr) auto minmax(max-content, 1fr);
+    background: #fff3ed;
+    border-color: #efccc6;
+  }
   .view-office:not(.is-fs) .sidebar { background: rgba(255, 246, 239, .7); border-color: #efd4ce; }
   .view-office:not(.is-fs) .brand-copy strong { color: #371f23; letter-spacing: .45px; font-size: 16px; }
   .view-office:not(.is-fs) .brand-mark { color: #9f2343; background: #ffd7d7; }

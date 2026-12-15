@@ -7,6 +7,7 @@ export { OfficeRoom };
 export interface Env extends LimitEnv {
   OFFICE_ROOM: DurableObjectNamespace<OfficeRoom>;
   ASSETS: Fetcher;
+  OFFICE_ORIGIN?: string;
 }
 
 export default {
@@ -15,7 +16,7 @@ export default {
 
     if (url.pathname === "/ws") {
       // 다른 사이트(또는 Origin 없는 클라이언트)가 사용자 브라우저를 통해 방에 붙는 걸 막아요.
-      if (!isAllowedOrigin(request.headers.get("Origin"))) {
+      if (!isAllowedOrigin(request.headers.get("Origin"), env.OFFICE_ORIGIN)) {
         return new Response("허용되지 않은 Origin이에요.", { status: 403 });
       }
       if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
@@ -40,8 +41,8 @@ export default {
 
 /** 허용 Origin: 운영 도메인, 개발용 localhost / 127.0.0.1(아무 포트, http만) */
 const PROD_ORIGIN = "https://office.hubcloud.cloud";
-function isAllowedOrigin(origin: string | null): boolean {
+function isAllowedOrigin(origin: string | null, officeOrigin = PROD_ORIGIN): boolean {
   if (!origin) return false;
-  if (origin === PROD_ORIGIN) return true;
+  if (origin === officeOrigin) return true;
   return /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/.test(origin);
 }
