@@ -2,6 +2,7 @@ import { HELD_LABEL, type HeldKind } from "../shared/protocol";
 
 export type HotbarSlot = "hands" | HeldKind;
 
+/** 현재 쓰는 슬롯(1–3). 키 4–9는 빈 칸으로 예약해 두었어요. */
 const SLOTS: HotbarSlot[] = ["hands", "americano", "iced"];
 
 const SLOT_ICON: Record<HotbarSlot, string> = {

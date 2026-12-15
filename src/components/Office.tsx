@@ -6,7 +6,7 @@ import { MAP_LABEL } from "../shared/map";
 import { AvatarPreview } from "./AvatarPreview";
 import { BoardPanel } from "./Board";
 import { CoffeePicker } from "./CoffeePicker";
-import { Hotbar, type HotbarSlot } from "./Hotbar";
+import { HOTBAR_SLOTS, Hotbar, type HotbarSlot } from "./Hotbar";
 import { Joystick, isTouchDevice } from "./Joystick";
 import { QualityMenu } from "./QualityMenu";
 import { ShopPanel } from "./ShopPanel";
@@ -17,17 +17,25 @@ import {
   defaultProgress,
   loadAccount,
   loadCafeSoundOn,
-  loadQuickTodos,
   loadTodayGoal,
   saveCafeSoundOn,
   saveProgress,
-  saveQuickTodos,
   saveTodayGoal,
   SHOP_SHOES,
   type GuestProfile,
   type PlayerProgress,
-  type QuickTodo,
 } from "../storage";
+import {
+  CalendarPage,
+  FocusPage,
+  MembersPage,
+  SettingsPage,
+  TasksPage,
+  bootstrapWorkspace,
+  persistEvents,
+  persistTodos,
+} from "./WorkspacePages";
+import { appendFocusSession, todayISO, type CalendarEvent, type DatedTodo, type FocusSession, type WorkspaceSettings } from "../workspaceData";
 
 type AppView = "office" | "tasks" | "calendar" | "focus" | "members" | "settings";
 
@@ -131,9 +139,14 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   const [view, setView] = useState<AppView>("office");
   const [mapZoom, setMapZoom] = useState(1);
   const [todayGoal, setTodayGoal] = useState(loadTodayGoal);
-  const [todos, setTodos] = useState<QuickTodo[]>(loadQuickTodos);
+  const [boot] = useState(bootstrapWorkspace);
+  const [todos, setTodos] = useState<DatedTodo[]>(boot.todos);
+  const [events, setEvents] = useState<CalendarEvent[]>(boot.events);
+  const [focusSessions, setFocusSessions] = useState<FocusSession[]>(boot.sessions);
+  const [wsSettings, setWsSettings] = useState<WorkspaceSettings>(boot.settings);
   const [cafeSound, setCafeSound] = useState(loadCafeSoundOn);
   const [statusMenu, setStatusMenu] = useState(false);
+  const todayTodos = todos.filter((t) => t.date === todayISO());
   const [tipHidden, setTipHidden] = useState(() => {
     try {
       return localStorage.getItem("mini-office:a2hs-tip") === "1";
@@ -399,11 +412,17 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   }
 
   // 개인 뽀모도로: 집중이 시작되면 상태를 집중 중, 휴식이 시작되면 수다 가능으로 바꾸고, 서버에는 단계가 바뀔 때만 남은 시간을 보내요.
+  // 집중을 끝까지 마쳤을 때만(why=next로 휴식 진입) 집중 기록에 남겨요.
   const pomo = usePomodoro({
     onPhase: (phase, ms, why) => {
       if (phase) {
         connRef.current?.send({ t: "timer", phase, ms });
         if (why === "resend") return;
+        if (phase === "break" && why === "next") {
+          const mins = pomoRef.current?.settings.focus ?? Math.round(ms / 60_000);
+          appendFocusSession(mins);
+          setFocusSessions((s) => [{ id: `f${Date.now()}`, endedAt: Date.now(), minutes: mins }, ...s].slice(0, 100));
+        }
         setMyStatus(phase === "focus" ? "focus" : "chat");
         flash(phase === "focus" ? "🍅 집중 시작! 힘내요" : "☕ 집중 끝! 휴식 시간이에요");
       } else {
@@ -469,10 +488,16 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      const map: Record<string, HotbarSlot> = { Digit1: "hands", Digit2: "americano", Digit3: "iced", Numpad1: "hands", Numpad2: "americano", Numpad3: "iced" };
-      const slot = map[e.code];
-      if (!slot) return;
+      // 1–9 / 넘패드 1–9: 핫바 슬롯(지금은 1–3만 물건, 4–9는 빈 칸)
+      const digit = /^Digit([1-9])$/.exec(e.code) ?? /^Numpad([1-9])$/.exec(e.code);
+      if (!digit) return;
       e.preventDefault();
+      const idx = Number(digit[1]) - 1;
+      const slot = HOTBAR_SLOTS[idx];
+      if (!slot) {
+        flash("아직 비어 있는 칸이에요");
+        return;
+      }
       if (slot !== "hands" && !ownedCoffeeRef.current.has(slot)) {
         flash("커피머신에서 먼저 뽑아 주세요");
         return;
@@ -505,14 +530,18 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
     : pomo.settings.focus * 60_000;
   const pomoProgress = pomo.run ? Math.max(0, Math.min(100, ((pomoTotal - Math.max(0, pomoLeft)) / pomoTotal) * 100)) : 0;
 
-  const updateTodos = (next: QuickTodo[]) => {
+  const updateTodos = (next: DatedTodo[]) => {
     setTodos(next);
-    saveQuickTodos(next);
+    persistTodos(next);
   };
   const addTodo = () => {
     const text = window.prompt("오늘 할 일을 적어 주세요");
     if (!text?.trim()) return;
-    updateTodos([...todos, { id: `t${Date.now()}`, text: text.trim().slice(0, 80), done: false }]);
+    updateTodos([...todos, { id: `t${Date.now()}`, text: text.trim().slice(0, 80), done: false, date: todayISO() }]);
+  };
+  const updateEvents = (next: CalendarEvent[]) => {
+    setEvents(next);
+    persistEvents(next);
   };
 
   const pageTitle: Record<AppView, string> = {
@@ -628,7 +657,6 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
                     <div className="map-zoom" style={{ transform: `scale(${mapZoom})` }}>
                       <div className="map" ref={host} />
                     </div>
-                    <Hotbar selected={hotbarSlot} owned={ownedCoffee} onSelect={selectHotbar} />
                     <CoffeePicker open={coffeeOpen} onPick={brewCoffee} onClose={() => setCoffeeOpen(false)} />
                     <ShopPanel open={shopOpen} coins={progress.coins} hasShoes={progress.shoes} onBuyShoes={buyShoes} onClose={() => setShopOpen(false)} />
                     {toast && (
@@ -845,8 +873,8 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
                   </div>
                   <div className="todo-date">{todayKo()}</div>
                   <div className="quick-task-list">
-                    {todos.length === 0 && <div className="timer-caption">아직 할 일이 없어요. ＋로 추가해 보세요.</div>}
-                    {todos.map((t) => (
+                    {todayTodos.length === 0 && <div className="timer-caption">아직 할 일이 없어요. ＋로 추가해 보세요.</div>}
+                    {todayTodos.map((t) => (
                       <label key={t.id} className={t.done ? "quick-task done" : "quick-task"}>
                         <input
                           className="task-check"
@@ -879,7 +907,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
                           {u.name}
                           {u.id === me && <em> (나)</em>}
                         </span>
-                        <span className={`status ${u.status}`}>{STATUS_LABEL[u.status]}</span>
+                        {wsSettings.showFriendStatus && <span className={`status ${u.status}`}>{STATUS_LABEL[u.status]}</span>}
                       </li>
                     ))}
                   </ul>
@@ -888,21 +916,21 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
             </div>
           </section>
 
-          {(["tasks", "calendar", "focus", "members", "settings"] as const).map((id) => (
-            <section key={id} className={view === id ? "view active" : "view"}>
-              <div className="page-heading">
-                <div>
-                  <div className="eyebrow">{todayLabel()}</div>
-                  <h1>{pageTitle[id]}</h1>
-                  <p>다음 단계에서 이 페이지를 채울 예정이에요.</p>
-                </div>
-              </div>
-              <div className="page-stub">
-                <strong>{pageTitle[id]} 준비 중</strong>
-                레이아웃과 네비게이션은 맞춰 두었어요. 할 일·캘린더·집중 기록·멤버·설정 내용은 이어지는 PR에서 연결해요.
-              </div>
-            </section>
-          ))}
+          <section className={view === "tasks" ? "view active" : "view"}>
+            <TasksPage todos={todos} onChange={updateTodos} />
+          </section>
+          <section className={view === "calendar" ? "view active" : "view"}>
+            <CalendarPage todos={todos} events={events} onEvents={updateEvents} />
+          </section>
+          <section className={view === "focus" ? "view active" : "view"}>
+            <FocusPage sessions={focusSessions} />
+          </section>
+          <section className={view === "members" ? "view active" : "view"}>
+            <MembersPage list={list} me={me} room={room} showStatus={wsSettings.showFriendStatus} onCopy={flash} />
+          </section>
+          <section className={view === "settings" ? "view active" : "view"}>
+            <SettingsPage profile={profile} settings={wsSettings} onSettings={setWsSettings} onEdit={onEdit} onFlash={flash} />
+          </section>
 
           <div className="bottom-dock" role="toolbar" aria-label="빠른 행동">
             <div className="dock-me">
@@ -950,6 +978,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
                 {(chatUnread || boardUnread) && <span className="dot" data-testid="sheet-unread" aria-label="새 글" />}
               </button>
             </div>
+            <Hotbar selected={hotbarSlot} owned={ownedCoffee} onSelect={selectHotbar} />
             <button
               type="button"
               className="dock-sound"
