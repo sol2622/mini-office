@@ -636,6 +636,7 @@ export class OfficeScene {
     const me = this.avatars.get(id);
     if (me) {
       me.isMe = true;
+      this.drawBadge(me); // 내 이름표에 왕관을 붙여요
       this.lastSent = { x: me.x, y: me.y, dir: me.dir, moving: false, at: 0 };
     }
   }
@@ -667,7 +668,7 @@ export class OfficeScene {
     const badge = new Graphics();
     const nameTag = new Text({
       text: u.name,
-      style: { fontFamily: FONT, fontSize: 11, fontWeight: "700", fill: 0x2a1f2e },
+      style: { fontFamily: FONT, fontSize: 11, fontWeight: "700", fill: 0x5a3a48 },
     });
     nameTag.anchor.set(0, 0.5);
     const timerTag = new Text({ text: "", style: { fontFamily: FONT, fontSize: 11, fontWeight: "800", fill: 0xd94a4a } });
@@ -940,37 +941,40 @@ export class OfficeScene {
     this.drawBadge(a);
   }
 
-  /** 상태 배지(아이콘)와 이름표 알약을 다시 그려요. 중심(0,0) 기준 가로 가운데 정렬. */
+  /** 둥근 말풍선 이름표: [왕관(나)] [상태 점] 이름 [상태 글자/타이머] + 아래 꼬리. 중심(0,0) 기준 가로 가운데 정렬. */
   private drawBadge(a: Avatar) {
-    const R = 7;
-    const gap = 4;
-    const padX = 4;
-    const h = 18;
+    const R = 3.6; // 상태 점 반지름
+    const gap = 5;
+    const padX = 8;
+    const h = 20;
+    const crownW = a.isMe ? 13 : 0;
     const timerW = a.timerTag.visible ? 7 + a.timerTag.width : 0;
-    const w = padX + R * 2 + gap + a.nameTag.width + timerW + padX + 2;
+    const w = padX + crownW + R * 2 + gap + a.nameTag.width + timerW + padX;
     const x0 = -w / 2;
     const col = STATUS_COLOR[a.status];
-    a.nameBg.clear();
-    a.nameBg.roundRect(x0, -h / 2, w, h, h / 2).fill({ color: 0xffffff, alpha: 0.92 }).stroke({ width: 1.5, color: col });
-    const cx = x0 + padX + R;
+    const g0 = a.nameBg;
+    g0.clear();
+    // 살짝 아래 그림자 → 꼬리 → 알약 → 꼬리 이음새 가리기
+    g0.roundRect(x0, -h / 2 + 1.5, w, h, h / 2).fill({ color: 0xb06a80, alpha: 0.16 });
+    g0.poly([-4.5, h / 2 - 1, 4.5, h / 2 - 1, 0, h / 2 + 4.6]).fill(0xffffff).stroke({ width: 1.4, color: 0xf2b4c6, join: "round" });
+    g0.roundRect(x0, -h / 2, w, h, h / 2).fill({ color: 0xffffff, alpha: 0.97 }).stroke({ width: 1.4, color: 0xf2b4c6 });
+    g0.rect(-3.6, h / 2 - 2, 7.2, 2.6).fill(0xffffff);
     const g = a.badge;
     g.clear();
-    g.circle(cx, 0, R).fill(col);
-    if (a.status === "focus") {
-      // 집중 중: 과녁
-      g.circle(cx, 0, 4.2).stroke({ width: 1.4, color: 0xffffff });
-      g.circle(cx, 0, 1.6).fill(0xffffff);
-    } else if (a.status === "away") {
-      // 자리 비움: 초승달
-      g.circle(cx - 0.6, 0.2, 4.2).fill(0xffffff);
-      g.circle(cx + 1.4, -1.4, 3.6).fill(col);
-    } else {
-      // 대화 가능: 말풍선 + 점 세 개
-      g.roundRect(cx - 4.5, -3.6, 9, 6.2, 2.4).fill(0xffffff);
-      g.poly([cx - 2.6, 2.4, cx - 0.4, 2.4, cx - 3.2, 4.6]).fill(0xffffff);
-      for (const dx of [-2.4, 0, 2.4]) g.circle(cx + dx, -0.5, 0.8).fill(col);
+    let cx = x0 + padX;
+    if (a.isMe) {
+      // 왕관(내 캐릭터)
+      g.poly([cx, 3.6, cx, -3, cx + 2.6, -0.6, cx + 5, -4, cx + 7.4, -0.6, cx + 10, -3, cx + 10, 3.6])
+        .fill(0xffc83d)
+        .stroke({ width: 1, color: 0xd9962b, join: "round" });
+      g.circle(cx + 5, 0.9, 1).fill(0xff6f91);
+      cx += crownW;
     }
-    a.nameTag.x = cx + R + gap;
+    // 상태 점(집중 중=빨강, 자리 비움=회색, 대화 가능=초록)
+    g.circle(cx + R, 0, R + 1.2).fill({ color: col, alpha: 0.22 });
+    g.circle(cx + R, 0, R).fill(col);
+    g.circle(cx + R - 1, -1, 1).fill({ color: 0xffffff, alpha: 0.7 });
+    a.nameTag.x = cx + R * 2 + gap;
     a.nameTag.y = 0;
     a.timerTag.x = a.nameTag.x + a.nameTag.width + 7;
     a.timerTag.y = 0;
@@ -1230,8 +1234,8 @@ export class OfficeScene {
 
       // 머리 위 세로 배치: 머리 → 이름표(상태 배지) → 말풍선 → 이모트 (겹치지 않게 아래부터 쌓아요)
       let y = -this.avatarFrameH() * baseScale + 2;
-      a.nameRow.y = y - 10;
-      y -= 21;
+      a.nameRow.y = y - 13;
+      y -= 24;
       if (a.bubble) {
         if (now > a.bubble.until) {
           a.bubble.node.destroy({ children: true });
