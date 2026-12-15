@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 지도 배치 검사: 의자 방향·소속, 가구 겹침, 화분 간격, 러그 안 의자, 스폰/도달 가능 여부. 사용: node scripts/check-map.mjs
-import { MAPS, FACING_DELTA, TILE } from "../src/shared/map.ts";
+import { MAPS, FACING_DELTA, TILE, WALL_LIGHTS } from "../src/shared/map.ts";
 
 let fails = 0;
 const bad = (m) => {
@@ -16,14 +16,14 @@ for (const [mapId, map] of Object.entries(MAPS)) {
   const at = (x, y, pred = () => true) => F.filter((o) => inside(o, x, y) && pred(o));
 
   // 1) 의자: 바로 앞(facing 쪽 칸)에 알맞은 책상/테이블이 있어야 해요
-  for (const c of F.filter((o) => o.kind === "chair" || o.kind === "diningChair")) {
+  for (const c of F.filter((o) => o.kind === "chair" || o.kind === "diningChair" || o.kind === "stool")) {
     if (!c.facing) bad(where(c) + " facing 없음");
     const [dx, dy] = FACING_DELTA[c.facing ?? "N"];
     const front = at(c.x + dx, c.y + dy, (o) => o.solid);
-    const want = c.kind === "chair" ? ["desk"] : ["roundTable", "table", "meetingTable"];
+    const want = c.kind === "chair" ? ["desk"] : c.kind === "stool" ? ["counter"] : ["roundTable", "table", "meetingTable"];
     if (!front.some((o) => want.includes(o.kind))) bad(where(c) + " 앞에 " + want.join("/") + " 없음(" + (front.map((o) => o.kind).join(",") || "빈칸") + ")");
     if (c.kind === "chair" && !c.seat) bad(where(c) + " seat 없음");
-    if (c.kind === "diningChair" && !c.seat) bad(where(c) + " seat 없음");
+    if ((c.kind === "diningChair" || c.kind === "stool") && !c.seat) bad(where(c) + " seat 없음");
     // 책상 의자는 책상 화면 쪽(desk.facing)에만 앉아요
     const d = front.find((o) => o.kind === "desk");
     if (c.kind === "chair" && d) {
@@ -50,6 +50,49 @@ for (const [mapId, map] of Object.entries(MAPS)) {
       const v = list.map((c) => c[key]).sort((a, b) => a - b);
       for (let i = 1; i < v.length; i++) if (v[i] - v[i - 1] !== 1) bad(where(t) + " " + side + " 쪽 의자 간격이 고르지 않음");
     }
+  }
+  // 3-1) 둥근 테이블: 사방(N·E·S·W)에 의자가 하나씩, 모두 4개
+  for (const t of F.filter((o) => o.kind === "roundTable")) {
+    const cs = F.filter((c) => c.kind === "diningChair" && inside(t, c.x + FACING_DELTA[c.facing][0], c.y + FACING_DELTA[c.facing][1]));
+    const sides = cs.map((c) => c.facing).sort().join("");
+    if (cs.length !== 4 || sides !== "ENSW") bad(where(t) + " 의자는 N·E·S·W 한 개씩 4개여야 함(현재 " + cs.length + "개: " + sides + ")");
+    // 테이블에 딱 붙은 칸에만 놓여야 해요(떠 있는 의자 금지)
+    for (const c of cs) {
+      const [dx, dy] = FACING_DELTA[c.facing];
+      if (!inside(t, c.x + dx, c.y + dy)) bad(where(c) + " 테이블과 붙어 있지 않음");
+    }
+  }
+  // 3-2) 안락의자: 방향이 있고, 그 방향 두 칸 안에 책장·테이블 같은 고체 가구가 있어야 해요(빈 바닥을 보지 않게)
+  for (const c of F.filter((o) => o.kind === "armchair")) {
+    if (!c.facing) bad(where(c) + " facing 없음");
+    const [dx, dy] = FACING_DELTA[c.facing ?? "N"];
+    const hit = [1, 2].map((k) => at(c.x + dx * k, c.y + dy * k, (o) => o.solid)[0]).find(Boolean);
+    if (!hit) bad(where(c) + " 가 빈 바닥을 보고 있음(" + c.facing + ")");
+  }
+  // 3-3) 소파 자리(sofa)는 같은 방향의 sofaSet 한 덩어리 안에 있어야 해요(그림은 sofaSet 이 그려요)
+  for (const c of F.filter((o) => o.kind === "sofa")) {
+    const set = F.find((o) => o.kind === "sofaSet" && inside(o, c.x, c.y));
+    if (!set) bad(where(c) + " 가 sofaSet 밖에 있음");
+    else if ((set.facing ?? "S") !== c.facing) bad(where(c) + " 방향이 sofaSet 과 다름");
+  }
+  for (const set of F.filter((o) => o.kind === "sofaSet")) {
+    const n = F.filter((o) => o.kind === "sofa" && inside(set, o.x, o.y)).length;
+    if (n !== set.w * set.h) bad(where(set) + " 자리 " + n + "개(칸 " + set.w * set.h + "개)");
+  }
+  // 3-4) 벽 램프·벽 장식 겹침: 뒤쪽 벽(R)은 창·시계와, 왼쪽 벽(L)은 진열장·책장·네온과 안 겹쳐야 해요
+  if (mapId === "office") {
+    for (const l of WALL_LIGHTS) {
+      const items = F.filter((o) => (l.wall === "R" ? o.y <= 1 && ["window", "wallClock"].includes(o.kind) : o.x <= 1 && ["displayCase", "bookshelf", "neonSign"].includes(o.kind)));
+      for (const o of items) {
+        const lo = l.wall === "R" ? o.x : o.y;
+        const hi = lo + (l.wall === "R" ? o.w : o.h);
+        if (l.at > lo - 0.3 && l.at < hi + 0.3) bad("벽 램프(" + l.wall + " " + l.at + ")가 " + o.id + " 와 겹침");
+      }
+    }
+    // 네온은 진열장·책장 높이와 겹치지 않는 벽 구간에 있어야 해요
+    for (const n of F.filter((o) => o.kind === "neonSign"))
+      for (const o of F.filter((o) => o.x <= 1 && ["displayCase", "bookshelf"].includes(o.kind)))
+        if (n.y < o.y + o.h && o.y < n.y + n.h) bad(where(n) + " 가 " + o.id + " 와 같은 벽 구간");
   }
   // 4) 고체 가구끼리 겹침 금지
   const solids = F.filter((o) => o.solid);

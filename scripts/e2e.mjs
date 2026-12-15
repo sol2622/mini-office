@@ -254,7 +254,7 @@ if (FULL) {
   ok(aOnB.x === seat.x && aOnB.y === seat.y, `서버: 가구 통과·과속 이동 거절 (B가 보는 A ${aOnB.x},${aOnB.y})`);
   ok((await A.evaluate(() => window.__office.scene.corrections)) - corr0 >= 2, "서버 거절 → A에게 위치 보정(correct) 2번");
   // 소파 → 대화 가능
-  await A.evaluate(() => window.__office.scene.walkToTile(13, 12));
+  await A.evaluate(() => window.__office.scene.walkToTile(13, 11));
   ok(await waitFor(async () => /진우[^\n]*\n?[^\n]*대화 가능/.test(await listText(B)), 10000), "A 소파에 앉음 → 대화 가능");
 
   // 커피머신
@@ -1662,7 +1662,7 @@ if (FULL) {
   const walkWobble = async (q) => {
     await pickQ(G, q);
     await sleep(300);
-    await G.evaluate(() => window.__office.scene.walkToTile(11, 11));
+    await G.evaluate(() => window.__office.scene.walkToTile(11, 12));
     await sleep(250);
     const w = await G.evaluate(async () => {
       const av = window.__office.scene.avatars.get(window.__office.me());

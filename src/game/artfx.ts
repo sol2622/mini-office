@@ -1,15 +1,10 @@
 // 중·상 품질에서만 쓰는 효과 그림: 조명(창가 빛줄기, 벽 램프 글로우, 비네팅·색감), 그림자·먼지 같은 작은 텍스처.
 // 전부 Canvas 2D로 코드에서 그려요(외부 이미지 없음).
-import { FURNITURE, TILE } from "../shared/map";
+import { FURNITURE, TILE, WALL_LIGHTS } from "../shared/map";
 import { ROOM, VIEW_H, VIEW_W, toScreen } from "./iso";
 
-/** 벽 램프 위치: wall "R"=뒤쪽 오른편 벽(a=타일 x), "L"=뒤쪽 왼편 벽(a=타일 y). */
-export const SCONCES: { wall: "R" | "L"; at: number; z: number }[] = [
-  { wall: "R", at: 5.0, z: 64 },
-  { wall: "R", at: 10.0, z: 64 },
-  { wall: "L", at: 7.0, z: 64 },
-  { wall: "L", at: 11.5, z: 64 },
-];
+/** 벽 램프 위치: wall "R"=뒤쪽 오른편 벽(a=타일 x), "L"=뒤쪽 왼편 벽(a=타일 y). 배치는 src/shared/map.ts 의 WALL_LIGHTS. */
+export const SCONCES: { wall: "R" | "L"; at: number; z: number }[] = WALL_LIGHTS;
 
 /** 램프의 화면 좌표와 램프 바로 아래 바닥 좌표 */
 export function sconceScreen(s: (typeof SCONCES)[number]) {
@@ -107,11 +102,21 @@ export function drawLighting(detail: 1 | 2): LightingCanvases {
         grad.addColorStop(0, `rgba(255, 244, 206, ${high ? 0.42 : 0.4})`);
         grad.addColorStop(0.55, `rgba(255, 244, 206, ${high ? 0.16 : 0.12})`);
         grad.addColorStop(1, "rgba(255, 244, 206, 0)");
-        ctx.beginPath();
-        p.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)));
-        ctx.closePath();
+        // 가장자리를 부드럽게: 안쪽으로 조금씩 좁힌 겹을 포개요(경계선이 칼같이 보이지 않게)
+        const mid = { x: p.reduce((a, q) => a + q.x, 0) / 4, y: p.reduce((a, q) => a + q.y, 0) / 4 };
         ctx.fillStyle = grad;
-        ctx.fill();
+        for (const k of [1, 0.9, 0.8, 0.7]) {
+          ctx.globalAlpha = 0.34;
+          ctx.beginPath();
+          p.forEach((q, i) => {
+            const x = mid.x + (q.x - mid.x) * k;
+            const y = mid.y + (q.y - mid.y) * k;
+            i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+          });
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
       }
     }
     ctx.restore();

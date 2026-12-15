@@ -71,6 +71,23 @@ export async function openOffice(page: Page, room: string) {
   };
   await walk(plan.ax, plan.ay);
   await walk(plan.bx, plan.by, plan.cx, plan.cy);
+
+  // 걸어오는 길에 의자 칸에서 잠깐 멈추면 자동으로 '집중 중'이 돼서 화면마다 상태가 달라질 수 있어요.
+  // 늘 같은 상태(대화 가능)로 맞춰요: 안 바뀌면 서버의 상태 변경 간격이 지난 뒤 다시 보내요.
+  await expect
+    .poll(
+      async () => {
+        const st = await page.evaluate(() => {
+          const o = (window as any).__office;
+          return o.scene.avatars.get(o.me())?.badgeStatus as string | undefined;
+        });
+        if (st === "chat") return true;
+        await page.evaluate(() => (window as any).__office.send({ t: "status", status: "chat" }));
+        return false;
+      },
+      { timeout: 20_000, intervals: [900] },
+    )
+    .toBe(true);
 }
 
 /** 폰트가 다 올라오고 그림이 한 번 그려진 뒤에 장면(Pixi 티커)을 멈춰서 프레임이 더 안 바뀌게 해요. */
