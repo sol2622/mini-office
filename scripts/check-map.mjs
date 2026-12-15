@@ -48,7 +48,11 @@ for (const [mapId, map] of Object.entries(MAPS)) {
     for (const [side, list] of Object.entries(bySide)) {
       const key = side === "N" || side === "S" ? "x" : "y";
       const v = list.map((c) => c[key]).sort((a, b) => a - b);
-      for (let i = 1; i < v.length; i++) if (v[i] - v[i - 1] !== 1) bad(where(t) + " " + side + " 쪽 의자 간격이 고르지 않음");
+      // 같은 변 의자는 간격이 같고, 등받이가 거의 닿지 않게 한 칸 이상 띄워요(칸 간격 2 이상)
+      for (let i = 1; i < v.length; i++) {
+        if (v[i] - v[i - 1] < 2) bad(where(t) + " " + side + " 쪽 의자가 너무 붙어 있음(칸 간격 " + (v[i] - v[i - 1]) + ")");
+        if (v[i] - v[i - 1] !== v[1] - v[0]) bad(where(t) + " " + side + " 쪽 의자 간격이 고르지 않음");
+      }
     }
   }
   // 3-1) 둥근 테이블: 사방(N·E·S·W)에 의자가 하나씩, 모두 4개
@@ -136,6 +140,18 @@ for (const [mapId, map] of Object.entries(MAPS)) {
     let ok = false;
     for (let y = it.y - 1; y <= it.y + it.h; y++) for (let x = it.x - 1; x <= it.x + it.w; x++) if (seen.has(x + "," + y)) ok = true;
     if (!ok) bad(where(it) + " 주변에 서 있을 자리 없음");
+  }
+  // 7) 커피머신은 카운터 위에 있고 앞칸(facing)이 비어 있어야 해요 / 포탈은 앞쪽 벽 바로 앞 줄에 붙지 않게 한 줄 안쪽
+  for (const c of F.filter((o) => o.kind === "coffeeMachine")) {
+    if (!at(c.x, c.y, (o) => o.kind === "counter").length) bad(where(c) + " 가 카운터 위에 있지 않음");
+    const [dx, dy] = FACING_DELTA[c.facing ?? "S"];
+    if (blocked(c.x + dx, c.y + dy) || map.seats.has(c.x + dx + "," + (c.y + dy))) bad(where(c) + " 앞칸이 막혀 있거나 의자");
+  }
+  for (const p of F.filter((o) => o.kind === "portal")) {
+    const rows = map.blocked.length;
+    if (p.y + p.h > rows - 2) bad(where(p) + " 가 방 앞쪽 가장자리에 붙어 있음(y " + p.y + ")");
+    const [px, py] = map.portalSpawn;
+    if (blocked(Math.floor(px / TILE), Math.floor(py / TILE)) || inside(p, Math.floor(px / TILE), Math.floor(py / TILE))) bad(mapId + " portalSpawn 이 막혔거나 포탈 위");
   }
   console.log(mapId + ": 가구 " + F.length + "개, 의자 " + F.filter((o) => o.kind === "chair").length + " + 식탁 의자 " + F.filter((o) => o.kind === "diningChair").length + ", 걸을 수 있는 칸 " + seen.size);
 }

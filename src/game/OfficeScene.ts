@@ -1047,7 +1047,7 @@ export class OfficeScene {
 
   private puffSteam() {
     if (!this.coffee) return;
-    const top = toScreen((this.coffee.x + 0.5) * TILE, (this.coffee.y + 0.45) * TILE, 84);
+    const top = toScreen((this.coffee.x + 0.5) * TILE, (this.coffee.y + 0.45) * TILE, 78);
     const cx = top.x;
     const cy = top.y;
     for (let i = 0; i < 3; i++) {
