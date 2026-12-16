@@ -654,8 +654,10 @@ export interface FurnitureArt {
   /** 캔버스 왼쪽 위 → 가구 바닥 꼭짓점(x, y 타일 모서리)까지 거리(화면 px) */
   anchorX: number;
   anchorY: number;
-  /** 같은 깊이일 때 순서 보정 */
+  /** 같은 깊이일 때 순서 보정(바닥·안쪽 벽) */
   depthBias?: number;
+  /** 앞 층의 깊이 보정. 없으면 1(등받이처럼 바로 앞). */
+  frontBias?: number;
 }
 
 const WOOD = "#d29a62";
@@ -819,24 +821,56 @@ function truckWheels(g: Painter, W: number, D: number) {
   }
 }
 
-/** 아이스크림 트럭: 파스텔 + 콘 + 스쿱 */
+/** 안쪽 바닥은 사람보다 뒤, 문틀·지붕·차양은 바로 앞. 안에 선 사람은 그 사이로 정렬해요. */
+function truckLayers(art: FurnitureArt): FurnitureArt {
+  art.depthBias = -TILE;
+  art.frontBias = 1;
+  return art;
+}
+
+/**
+ * 아이스크림 트럭. facing E 라서 이 함수의 a↔b 가 뒤바뀌어요(a=월드 y, b=월드 x).
+ * 판매창·줄무늬·차양·지붕 아이스크림은 동쪽(+b, 분수 쪽) 그대로이고,
+ * 들어가는 문은 남쪽(+a, 카메라 쪽) 가운데를 바닥까지 열어요.
+ */
 function drawIcecreamTruck(it: Furniture): FurnitureArt {
   const W = it.w;
   const D = it.h;
-  return isoArt(it, 110, (g) => {
+  const body = "#fff6fb";
+  const pink = "#f7c6dc";
+  const doorB0 = 1.02;
+  const doorB1 = 1.98;
+  return truckLayers(isoArt(it, 110, (g) => {
     truckWheels(g, W, D);
-    g.box(0.12, 0.18, W - 0.12, D - 0.12, 8, 18, "#f7c6dc");
-    g.box(0.08, 0.12, W - 0.08, D - 0.08, 18, 58, "#fff6fb");
-    // 민트 스트라이프
+    // 분홍 치마(바깥 아랫단). 남쪽 문 구간은 앞 층에서 열어요.
+    g.box(0.12, 0.18, W - 0.12, 0.5, 8, 18, pink);
+    g.box(0.12, 0.5, 0.42, D - 0.12, 8, 18, pink);
+    g.box(0.12, D - 0.42, W - 0.12, D - 0.12, 8, 18, pink);
+    // 안쪽 바닥(지면과 거의 같은 높이 — 발을 바닥에 붙여요)
+    g.top(0.42, 0.5, W - 0.4, D - 0.42, 3, "#ffe4f2", null);
+    g.top(0.55, 0.7, W - 0.55, 1.7, 3.2, "#ffd0e6", null);
+    // 북쪽·서쪽 벽과 안쪽 카운터
+    g.box(0.08, 0.12, 0.42, D - 0.42, 8, 58, body);
+    g.box(0.42, 0.12, W - 0.08, 0.5, 8, 58, body);
+    g.box(0.5, 0.5, W - 0.5, 0.92, 8, 30, "#ffd0e4");
+    g.faceL(0.5, 0.55, W - 0.55, 14, 28, "#f7b7d2", null);
+  }, (g) => {
+    // 동쪽 판매면(분수 쪽) — 기존 몸통·줄무늬·창·차양
+    g.box(0.08, D - 0.42, W - 0.08, D - 0.08, 18, 58, body);
+    // 남쪽 문: 가운데(월드 x 한 칸)를 바닥까지 열고 양옆·상인방만 남겨요
+    g.box(W - 0.46, 0.12, W - 0.08, doorB0, 8, 58, body);
+    g.box(W - 0.46, doorB1, W - 0.08, D - 0.08, 8, 58, body);
+    g.box(W - 0.46, doorB0, W - 0.08, doorB1, 50, 58, body);
+    g.faceR(W - 0.08, 0.16, doorB0, 8, 18, pink, null);
+    g.faceR(W - 0.08, doorB1, D - 0.16, 8, 18, pink, null);
     g.faceL(D - 0.08, 0.15, W - 0.15, 28, 34, "#7ee0c8", null);
     g.faceL(D - 0.08, 0.15, W - 0.15, 40, 46, "#ffb7d5", null);
-    // 서빙 창
-    g.box(0.35, 0.28, W * 0.62, D - 0.22, 30, 50, "#1a2430");
-    g.faceL(D - 0.22, 0.42, W * 0.58, 33, 47, "#b9ecff", null);
+    g.box(0.35, D - 0.55, W * 0.62, D - 0.2, 30, 50, "#1a2430");
+    g.faceL(D - 0.2, 0.42, W * 0.58, 33, 47, "#b9ecff", null);
     g.box(0.4, D - 0.28, W * 0.7, D - 0.08, 22, 28, "#ffd0e4");
-    // 차양
     g.box(0.2, D - 0.35, W * 0.75, D + 0.05, 56, 64, "#ff8fb8");
     g.box(0.2, D - 0.35, W * 0.75, D + 0.05, 64, 68, "#fff");
+    g.top(0.08, 0.12, W - 0.08, D - 0.08, 58, shade(body, 0.12), null);
     // 지붕 아이스크림
     const cx = W * 0.42;
     g.box(cx - 0.12, 0.35, cx + 0.12, 0.7, 58, 78, "#e8c07a");
@@ -844,30 +878,57 @@ function drawIcecreamTruck(it: Furniture): FurnitureArt {
     g.blob(cx - 0.08, 0.48, 92, 8, "#fff7ea");
     g.blob(cx + 0.06, 0.5, 100, 7, "#7ee0c8");
     g.blob(cx, 0.48, 106, 3.5, "#ffffff");
-  });
+  }));
 }
 
-/** 핫도그 트럭: 빨강·노랑 + 빵·소시지 */
+/** 핫도그 트럭: 빨강·노랑 + 빵·소시지. 남쪽 가운데가 문이에요. */
 function drawHotdogTruck(it: Furniture): FurnitureArt {
   const W = it.w;
   const D = it.h;
-  return isoArt(it, 100, (g) => {
+  const body = "#ffd25e";
+  const red = "#e94f4f";
+  const dark = "#c43b3b";
+  const doorA0 = 1.02;
+  const doorA1 = W - 1.02;
+  return truckLayers(isoArt(it, 100, (g) => {
     truckWheels(g, W, D);
-    g.box(0.1, 0.16, W - 0.1, D - 0.1, 8, 16, "#c43b3b");
-    g.box(0.08, 0.12, W - 0.08, D - 0.08, 16, 56, "#ffd25e");
-    g.faceL(D - 0.08, 0.12, W - 0.12, 22, 30, "#e94f4f", null);
-    g.faceL(D - 0.08, 0.12, W - 0.12, 44, 52, "#e94f4f", null);
-    // 그릴 창
-    g.box(0.4, 0.3, W * 0.7, D - 0.2, 28, 48, "#2a1a14");
-    g.faceL(D - 0.2, 0.48, W * 0.66, 32, 46, "#ffb080", null);
-    for (let i = 0; i < 3; i++) g.faceL(D - 0.2, 0.52 + i * 0.28, 0.7 + i * 0.28, 36, 38, "#3a2418", null);
+    g.box(0.1, 0.16, W - 0.1, 0.46, 8, 16, dark);
+    g.box(0.1, 0.46, 0.42, D - 0.1, 8, 16, dark);
+    g.box(W - 0.42, 0.46, W - 0.1, D - 0.1, 8, 16, dark);
+    g.top(0.42, 0.46, W - 0.42, D - 0.12, 3, "#f0c56a", null);
+    g.top(0.58, 0.62, W - 0.58, 1.55, 3.2, "#e2b24e", null);
+    // 뒤·옆 벽. 남쪽 면은 앞 층의 문틀이 가져요.
+    g.box(0.08, 0.12, W - 0.08, 0.46, 16, 56, body);
+    g.box(0.08, 0.46, 0.42, D - 0.46, 16, 56, body);
+    g.box(W - 0.42, 0.46, W - 0.08, D - 0.46, 16, 56, body);
+    // 안쪽 그릴(문을 통해 보여요)
+    g.faceL(0.46, 0.7, W - 0.7, 24, 46, "#2a1a14", null);
+    g.faceL(0.46, 0.85, W - 0.85, 30, 42, "#ffb080", null);
+    for (let i = 0; i < 3; i++) g.faceL(0.46, 0.95 + i * 0.35, 1.15 + i * 0.35, 34, 36, "#3a2418", null);
+    g.box(0.55, 0.46, W - 0.55, 0.9, 16, 28, dark);
+  }, (g) => {
+    // 남쪽 문틀(양옆 벽 + 상인방). 가운데는 비워서 사람이 안으로 보여요.
+    g.box(0.08, D - 0.46, doorA0, D - 0.08, 16, 56, body);
+    g.box(doorA1, D - 0.46, W - 0.08, D - 0.08, 16, 56, body);
+    g.box(doorA0, D - 0.46, doorA1, D - 0.08, 44, 56, body);
+    g.faceL(D - 0.08, 0.12, doorA0, 8, 16, dark, null);
+    g.faceL(D - 0.08, doorA1, W - 0.12, 8, 16, dark, null);
+    g.faceL(D - 0.08, 0.12, doorA0, 22, 30, red, null);
+    g.faceL(D - 0.08, doorA1, W - 0.12, 22, 30, red, null);
+    g.faceL(D - 0.08, 0.12, W - 0.12, 44, 52, red, null);
+    // 문 옆 그릴 창
+    g.box(0.46, D - 0.4, 0.96, D - 0.14, 28, 46, "#2a1a14");
+    g.faceL(D - 0.14, 0.5, 0.92, 32, 44, "#ffb080", null);
+    g.box(doorA1 + 0.06, D - 0.4, W - 0.46, D - 0.14, 28, 46, "#2a1a14");
+    g.faceL(D - 0.14, doorA1 + 0.1, W - 0.5, 32, 44, "#ffb080", null);
     // 차양
-    g.box(0.15, D - 0.4, W * 0.78, D + 0.02, 54, 62, "#e94f4f");
-    g.box(0.15, D - 0.4, W * 0.78, D + 0.02, 62, 66, "#ffd25e");
+    g.box(0.15, D - 0.4, W * 0.78, D + 0.02, 54, 62, red);
+    g.box(0.15, D - 0.4, W * 0.78, D + 0.02, 62, 66, body);
+    g.top(0.08, 0.12, W - 0.08, D - 0.08, 56, shade(body, 0.16), null);
     // 지붕 핫도그: 지붕 윗면(z 56) 한가운데에 받침을 세우고 그 위에 올려요(아이스크림 트럭 콘과 같은 방식)
     const cx = W / 2;
     const cb = D / 2;
-    g.box(cx - 0.55, cb - 0.22, cx + 0.55, cb + 0.22, 56, 60, "#c43b3b"); // 받침
+    g.box(cx - 0.55, cb - 0.22, cx + 0.55, cb + 0.22, 56, 60, dark); // 받침
     g.blob(cx - 0.5, cb, 66, 7, "#f3d7a2"); // 빵 양 끝
     g.blob(cx + 0.5, cb, 66, 7, "#f3d7a2");
     g.box(cx - 0.5, cb - 0.15, cx + 0.5, cb + 0.15, 60, 72, "#f3d7a2"); // 빵
@@ -876,7 +937,7 @@ function drawHotdogTruck(it: Furniture): FurnitureArt {
     g.blob(cx + 0.62, cb, 69.5, 3.4, "#c9622f");
     for (let i = 0; i < 5; i++) g.blob(cx - 0.4 + i * 0.2, cb + 0.02, 73.5 + (i % 2) * 1.2, 2, "#ffe14a"); // 머스터드
     g.blob(cx + 0.3, cb, 75, 2.2, "#6fbf4a"); // 피클
-  });
+  }));
 }
 
 /** 가구 하나. 상(level>=2)+스프라이트면 실사 이스터에그, 아니면 절차적(하·중과 동일 배치). */
