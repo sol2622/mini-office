@@ -665,7 +665,7 @@ const WOOD_L = "#efc08a";
 /** 가구 한 개의 아이소 그림. 바닥 footprint(w x h 타일)를 마름모로 투영하고 위로 top px 여유를 둬요. */
 /** 앞면이 +x(E)를 보게 좌우 반전해서 그릴 때 원래 가구(월드 크기)를 기억해요. */
 let reflectOf: Furniture | null = null;
-const REFLECTABLE: Furniture["kind"][] = ["counter", "coffeeMachine", "bookshelf", "displayCase", "cafeSign", "desk", "portal", "sofaSet"];
+const REFLECTABLE: Furniture["kind"][] = ["counter", "coffeeMachine", "bookshelf", "displayCase", "cafeSign", "desk", "portal", "sofaSet", "foodTruck"];
 
 function isoArt(it: Furniture, top: number, back: (g: Painter) => void, front?: (g: Painter) => void, depthBias = 0): FurnitureArt {
   // 반전 중이면 it 는 가로·세로를 바꾼 "그리는 쪽" 가구예요. 캔버스 크기와 앵커는 실제(월드) 가구 기준이에요.
@@ -864,13 +864,18 @@ function drawHotdogTruck(it: Furniture): FurnitureArt {
     // 차양
     g.box(0.15, D - 0.4, W * 0.78, D + 0.02, 54, 62, "#e94f4f");
     g.box(0.15, D - 0.4, W * 0.78, D + 0.02, 62, 66, "#ffd25e");
-    // 지붕 핫도그
-    const cx = W * 0.45;
-    g.blob(cx, 0.48, 74, 14, "#f3d7a2");
-    g.blob(cx, 0.5, 78, 11, "#e7c07a");
-    g.box(cx - 0.55, 0.42, cx + 0.55, 0.62, 78, 86, "#d4532c");
-    g.box(cx - 0.4, 0.46, cx + 0.35, 0.56, 86, 89, "#ffe14a");
-    g.blob(cx + 0.15, 0.5, 90, 3, "#6fbf4a");
+    // 지붕 핫도그: 지붕 윗면(z 56) 한가운데에 받침을 세우고 그 위에 올려요(아이스크림 트럭 콘과 같은 방식)
+    const cx = W / 2;
+    const cb = D / 2;
+    g.box(cx - 0.55, cb - 0.22, cx + 0.55, cb + 0.22, 56, 60, "#c43b3b"); // 받침
+    g.blob(cx - 0.5, cb, 66, 7, "#f3d7a2"); // 빵 양 끝
+    g.blob(cx + 0.5, cb, 66, 7, "#f3d7a2");
+    g.box(cx - 0.5, cb - 0.15, cx + 0.5, cb + 0.15, 60, 72, "#f3d7a2"); // 빵
+    g.box(cx - 0.62, cb - 0.1, cx + 0.62, cb + 0.1, 66, 73, "#c9622f"); // 소시지
+    g.blob(cx - 0.62, cb, 69.5, 3.4, "#c9622f");
+    g.blob(cx + 0.62, cb, 69.5, 3.4, "#c9622f");
+    for (let i = 0; i < 5; i++) g.blob(cx - 0.4 + i * 0.2, cb + 0.02, 73.5 + (i % 2) * 1.2, 2, "#ffe14a"); // 머스터드
+    g.blob(cx + 0.3, cb, 75, 2.2, "#6fbf4a"); // 피클
   });
 }
 
@@ -1231,20 +1236,42 @@ function drawFurniture(it: Furniture, level = 0): FurnitureArt | null {
           g.blob(W / 2 + 0.12, D / 2 + 0.1, 56, 3.5, "rgba(180,230,255,0.7)");
         }
       });
-    case "bench":
+    case "bench": {
+      // 기본(방향 없음·N): 등받이가 +y(S) 쪽 → 앉으면 N을 봐요. S: 등받이가 -y 쪽. W/E: 긴 변이 y 방향이고 등받이가 보는 쪽 반대편.
+      const fc = it.facing ?? "N";
+      const seat = (g: Painter) => {
+        g.box(0.1, 0.15, W - 0.1, D - 0.1, 0, 6, WOOD_D);
+        g.box(0.08, 0.12, W - 0.08, D - 0.08, 10, 16, WOOD_L);
+      };
+      if (fc === "W" || fc === "E") {
+        const backWest = fc === "E"; // E를 보면 등받이는 서쪽(-x)
+        return isoArt(
+          it,
+          36,
+          (g) => {
+            seat(g);
+            if (backWest) g.box(0.08, 0.12, 0.24, D - 0.12, 16, 32, WOOD);
+          },
+          (g) => {
+            if (!backWest) g.box(W - 0.24, 0.12, W - 0.08, D - 0.12, 16, 32, WOOD);
+          },
+        );
+      }
       return isoArt(
         it,
         36,
         (g) => {
-          g.box(0.1, 0.15, W - 0.1, D - 0.1, 0, 6, WOOD_D);
-          g.box(0.08, 0.12, W - 0.08, D - 0.08, 10, 16, WOOD_L);
-          if (level >= 1) g.top(0.12, 0.2, W - 0.12, 0.28, 16, "rgba(255,230,180,0.4)", null);
+          seat(g);
+          if (level >= 1 && fc !== "S") g.top(0.12, 0.2, W - 0.12, 0.28, 16, "rgba(255,230,180,0.4)", null);
+          if (fc === "S") g.box(0.08, 0.08, W - 0.08, 0.22, 16, 32, WOOD);
         },
         (g) => {
+          if (fc === "S") return;
           g.box(0.08, D - 0.22, W - 0.08, D - 0.08, 16, 32, WOOD);
           if (level >= 1) g.faceL(D - 0.08, 0.2, W - 0.2, 22, 24, "rgba(255,255,255,0.2)", null);
         },
       );
+    }
     case "foodTruck":
       return it.food === "hotdog" ? drawHotdogTruck(it) : drawIcecreamTruck(it);
     case "tree":
