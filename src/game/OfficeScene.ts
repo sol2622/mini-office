@@ -2,7 +2,7 @@
 // 위치·충돌·길찾기·서버 검증은 모두 바닥 좌표(타일 x 32px)로 하고, 그릴 때만 iso.ts로 화면에 투영해요.
 import { Application, CanvasSource, Container, Graphics, Rectangle, Sprite, Text, Texture, type FederatedPointerEvent } from "pixi.js";
 import type { AvatarConfig } from "../shared/avatar";
-import { FACING_DELTA, OPPOSITE, TILE, getMap, planPath, portalAt, seatAt, seatFacingAt, tileBlocked, walkable, type Facing, type Furniture, type MapId } from "../shared/map";
+import { FACING_DELTA, OPPOSITE, TILE, editTarget, getMap, planPath, portalAt, seatAt, seatFacingAt, setMapFurniture, tileBlocked, walkable, type Facing, type Furniture, type MapId } from "../shared/map";
 // portalAt: stepMe에서 포탈 자동 워프에 써요
 import { MOVE_MAX_STEP_PX, MOVE_MIN_INTERVAL_MS, MOVE_SPEED, STATUS_LABEL, type Dir, type Emote, type HeldItem, type Status, type TimerState, type UserState } from "../shared/protocol";
 import { DIR_ROWS, FRAME_H, FRAME_W, WALK_CYCLE, buildAvatarSheet } from "../avatar/draw";
@@ -116,6 +116,8 @@ export interface SceneCallbacks {
   onSeat(kind: "focus" | "chat"): void;
   onInteract(kind: "coffee" | "food" | "shop", detail?: "icecream" | "hotdog"): void;
   onWarp(mapId: MapId): void;
+  /** 편집 모드에서 가구를 골랐을 때(null = 선택 해제). 배치가 바뀌면 바뀐 모습으로 다시 불러요. */
+  onEditSelect?(it: Furniture | null): void;
 }
 
 export class OfficeScene {
@@ -161,6 +163,12 @@ export class OfficeScene {
   private artMade = 0;
   private artFreed = 0;
   private furnitureSprites: Sprite[] = [];
+  /** 가구 스프라이트 → 가구(편집 모드에서 누른 가구 찾기). canvas 가 있으면 투명한 곳은 건너뛰어요. */
+  private spriteOwner = new Map<Sprite, { it: Furniture; canvas?: HTMLCanvasElement }>();
+  // ----- 편집 모드 -----
+  private editMode = false;
+  private selectedId: string | null = null;
+  private selGfx: Graphics | null = null;
   private shadowTex: Texture | null = null;
   private shaftsSprite: Sprite | null = null;
   private glowSprite: Sprite | null = null;
@@ -221,6 +229,10 @@ export class OfficeScene {
     this.app.stage.addChild(bg);
     this.world.sortableChildren = true;
     this.app.stage.addChild(this.shadowLayer, this.world, this.lightLayer, this.ui);
+    this.selGfx = new Graphics();
+    this.selGfx.zIndex = 1e9;
+    this.selGfx.eventMode = "none";
+    this.world.addChild(this.selGfx);
     this.buildArt();
     this.ready = true;
 
@@ -291,6 +303,7 @@ export class OfficeScene {
     invalidateFurnitureCache();
     for (const sp of this.furnitureSprites) sp.destroy();
     this.furnitureSprites = [];
+    this.spriteOwner.clear();
     this.plants = [];
     this.coffeeSprite = null;
     this.portalSprites = [];
@@ -312,6 +325,7 @@ export class OfficeScene {
       return;
     }
     this.mapId = mapId;
+    if (this.selectedId) this.selectFurniture(null);
     this.path = [];
     this.lastPortalKey = "";
     this.lastSeatKey = "";
@@ -392,6 +406,7 @@ export class OfficeScene {
         buildHighFx(this.highFx, this.lightLayer, this.world);
       }
     }
+    this.drawSelection(); // 품질을 바꾸거나 배치가 바뀌어 다시 그려도 선택 표시는 남아요
   }
 
   private teardownArt() {
@@ -409,6 +424,7 @@ export class OfficeScene {
     if (this.bgSprite) this.bgSprite.texture = Texture.EMPTY;
     for (const sp of this.furnitureSprites) sp.destroy();
     this.furnitureSprites = [];
+    this.spriteOwner.clear();
     this.coffeeSprite = null;
     this.portalSprites = [];
     this.foodSprites = [];
@@ -580,7 +596,7 @@ export class OfficeScene {
     // 깊이 정렬: footprint 가운데의 (x + y). 사람은 발 위치의 (x + y)라서
     // 가구보다 앞(화면 아래)에 서면 가구를 가리고, 뒤에 서면 가구에 가려져요.
     const depth = depthOf((it.x + it.w / 2) * TILE, (it.y + it.h / 2) * TILE);
-    const layers: { sprite: Sprite; z: number }[] = [];
+    const layers: { sprite: Sprite; z: number; canvas?: HTMLCanvasElement }[] = [];
     if (override) {
       const sprite = Sprite.from(override.src);
       sprite.x = corner.x - it.h * TILE;
@@ -599,13 +615,14 @@ export class OfficeScene {
       };
       // 앉는 자리: 방석은 앉은 사람 뒤, 등받이는 앞
       const seat = it.kind === "chair" || it.kind === "diningChair" || it.kind === "sofa" || it.kind === "sofaSet" || it.kind === "armchair" || it.kind === "stool";
-      layers.push({ sprite: place(art.canvas, "base"), z: depth + (art.depthBias ?? 0) - (seat ? 1 : 0) });
-      if (art.front) layers.push({ sprite: place(art.front, "front"), z: depth + 1 });
+      layers.push({ sprite: place(art.canvas, "base"), z: depth + (art.depthBias ?? 0) - (seat ? 1 : 0), canvas: art.canvas });
+      if (art.front) layers.push({ sprite: place(art.front, "front"), z: depth + 1, canvas: art.front });
     }
-    for (const { sprite, z } of layers) {
+    for (const { sprite, z, canvas } of layers) {
       sprite.zIndex = z;
       this.world.addChild(sprite);
       this.furnitureSprites.push(sprite);
+      this.spriteOwner.set(sprite, { it, canvas });
     }
     if (it.kind === "plant" && this.qcfg.envAnim && !override) {
       // 식물은 화분 바닥을 기준으로 살랑살랑(상)
@@ -1156,6 +1173,12 @@ export class OfficeScene {
     const me = this.me();
     if (!me) return;
     const pos = e.getLocalPosition(this.app.stage);
+    if (this.editMode) {
+      // 편집 모드: 누른 곳의 가구를 골라요(개발자 도구의 요소 고르기처럼). 빈 바닥을 누르면 선택 해제.
+      const hit = this.pickFurniture(pos);
+      this.selectFurniture(hit ? hit.id : null);
+      return;
+    }
     const c = this.coffee;
     // 커피머신 클릭(카운터 위에 올라간 머신 그림 영역)
     const cs = this.coffeeSprite;
@@ -1225,11 +1248,117 @@ export class OfficeScene {
     this.walkToTile(tx, ty);
   }
 
+  // ---------- 편집 모드 ----------
+  /** 편집 모드 켜기/끄기. 켜져 있으면 맵을 눌러도 걸어가지 않고 가구를 골라요(키보드·조이스틱 이동은 그대로). */
+  setEditMode(on: boolean) {
+    this.editMode = on;
+    if (!on) this.selectFurniture(null);
+    if (this.app.canvas) this.app.canvas.dataset.edit = on ? "on" : "off";
+  }
+  isEditMode() {
+    return this.editMode;
+  }
+  getSelectedId() {
+    return this.selectedId;
+  }
+  /** 가구 고르기(테스트·키보드에서도 써요). 편집할 수 없는 가구면 무시해요. */
+  selectFurniture(id: string | null) {
+    const t = id ? editTarget(this.mapFurniture(), id) : undefined;
+    this.selectedId = t ? t.id : null;
+    this.drawSelection();
+    this.cb.onEditSelect?.(t ? { ...t } : null);
+  }
+
+  /** 다른 사람이 바꾼 배치를 받거나 내가 바꾼 결과가 오면 그 맵 가구를 바꾸고, 지금 보는 맵이면 다시 그려요. */
+  applyLayout(mapId: MapId, furniture: Furniture[]) {
+    if (JSON.stringify(getMap(mapId).furniture) === JSON.stringify(furniture)) return; // 그대로면 다시 그리지 않아요
+    setMapFurniture(mapId, furniture);
+    if (mapId !== this.mapId || !this.ready || this.destroyed) return;
+    this.artEpoch++;
+    this.teardownArt();
+    this.refreshInteractables();
+    this.buildArt();
+    if (this.selectedId) this.selectFurniture(this.selectedId);
+  }
+
+  /** 화면 좌표 아래의 편집할 수 있는 가구(위에 그려진 것부터, 러그는 마지막에). */
+  private pickFurniture(pos: { x: number; y: number }): Furniture | null {
+    const list = this.mapFurniture();
+    const sprites = [...this.spriteOwner.keys()].sort((a, b) => b.zIndex - a.zIndex);
+    let rug: Furniture | null = null;
+    for (const sp of sprites) {
+      const own = this.spriteOwner.get(sp)!;
+      const t = editTarget(list, own.it.id);
+      if (!t || !this.hitOpaque(sp, own.canvas, pos)) continue;
+      if (t.kind === "rug") {
+        rug ??= t;
+        continue;
+      }
+      return t;
+    }
+    if (rug) return rug;
+    // 그림이 아주 작은 가구는 발밑 타일로도 골라요
+    const fl = toFloor(pos.x, pos.y);
+    const tx = Math.floor(fl.x / TILE);
+    const ty = Math.floor(fl.y / TILE);
+    const under = list.filter((o) => tx >= o.x && tx < o.x + o.w && ty >= o.y && ty < o.y + o.h).map((o) => editTarget(list, o.id)).filter((o): o is Furniture => !!o);
+    return under.find((o) => o.kind !== "rug") ?? under[0] ?? null;
+  }
+
+  /** 스프라이트의 그 점이 그림(불투명)인지. 캔버스가 없으면 사각형으로만 봐요. */
+  private hitOpaque(sp: Sprite, canvas: HTMLCanvasElement | undefined, pos: { x: number; y: number }) {
+    const lx = (pos.x - sp.x) / sp.scale.x + sp.pivot.x;
+    const ly = (pos.y - sp.y) / sp.scale.y + sp.pivot.y;
+    const w = canvas ? canvas.width : sp.texture.width;
+    const h = canvas ? canvas.height : sp.texture.height;
+    if (lx < 0 || ly < 0 || lx >= w || ly >= h) return false;
+    if (!canvas) return true;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return true;
+    return ctx.getImageData(Math.floor(lx), Math.floor(ly), 1, 1).data[3] > 24;
+  }
+
+  /** 고른 가구: 그림 둘레에 파란 상자(개발자 도구의 요소 강조처럼) + 바닥 마름모 + 살짝 푸른 빛. */
+  private drawSelection() {
+    const g = this.selGfx;
+    if (!g) return;
+    g.clear();
+    for (const [sp] of this.spriteOwner) if (sp.tint !== 0xffffff) sp.tint = 0xffffff;
+    const it = this.selectedId ? this.mapFurniture().find((o) => o.id === this.selectedId) : undefined;
+    if (!it || !this.editMode) return;
+    const P = (x: number, y: number) => toScreen(x * TILE, y * TILE);
+    const c = [P(it.x, it.y), P(it.x + it.w, it.y), P(it.x + it.w, it.y + it.h), P(it.x, it.y + it.h)];
+    g.poly(c.flatMap((p) => [p.x, p.y])).fill({ color: 0x4f8cff, alpha: 0.28 }).stroke({ width: 3, color: 0x2f6bff, alpha: 1 });
+    let x0 = Infinity;
+    let y0 = Infinity;
+    let x1 = -Infinity;
+    let y1 = -Infinity;
+    for (const [sp, own] of this.spriteOwner) {
+      if (own.it.id !== it.id) continue;
+      sp.tint = 0xdde7ff;
+      const b = sp.getBounds();
+      const lt = this.world.toLocal({ x: b.x, y: b.y });
+      const rb = this.world.toLocal({ x: b.x + b.width, y: b.y + b.height });
+      x0 = Math.min(x0, lt.x);
+      y0 = Math.min(y0, lt.y);
+      x1 = Math.max(x1, rb.x);
+      y1 = Math.max(y1, rb.y);
+    }
+    for (const p of c) {
+      x0 = Math.min(x0, p.x);
+      x1 = Math.max(x1, p.x);
+      y1 = Math.max(y1, p.y);
+      y0 = Math.min(y0, p.y);
+    }
+    g.rect(x0 - 2, y0 - 2, x1 - x0 + 4, y1 - y0 + 4).stroke({ width: 2, color: 0x2f6bff, alpha: 0.9 });
+  }
+
   // ---------- 매 프레임 ----------
   private tick(dt: number) {
     if (dt > 0.1) dt = 0.1;
     const now = performance.now();
     this.clock += dt;
+    if (this.selGfx && this.selectedId) this.selGfx.alpha = 0.7 + 0.3 * Math.sin(this.clock * 5);
     const charAnim = this.qcfg.charAnim && this.motionOk();
     const me = this.me();
     if (me) this.stepMe(me, dt, now);

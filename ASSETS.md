@@ -20,6 +20,7 @@
 | 가상 조이스틱 | `src/components/Joystick.tsx` + `src/styles.css` | CSS로 그림(이미지 없음) |
 | 글꼴 | 시스템 글꼴(Gothic A1 / Noto Sans KR / Apple SD Gothic Neo / 맑은 고딕) | 웹폰트 파일을 포함하지 않음 |
 | 에스프레소 머신 · ㄴ자 카운터 (map-objects-2) | art.ts coffeeMachine / counter | 코드로 그림(드립 트레이·그룹헤드·포터필터·스팀 완드). 가로 카운터는 소품 없이 상판만 |
+| 편집 모드: 편집 버튼·도구 막대·가구 추가 목록, 고른 가구 강조(파란 상자·바닥 마름모·푸른 빛), 옆으로 돌린(E) 포탈·소파 | `src/components/EditPanel.tsx` + `src/styles.css`, `src/game/OfficeScene.ts` drawSelection(Pixi Graphics), `src/game/art.ts` REFLECTABLE | CSS·이모지·코드로 그림(이미지 파일 없음). 옆으로 돌린 포탈·소파는 기존 그림을 좌우 반전 |
 
 ## 그림 바꿔 끼우기
 

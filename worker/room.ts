@@ -12,7 +12,26 @@ import {
 } from "./limits";
 import { parseAvatar, validateName, type AvatarConfig } from "../src/shared/avatar";
 import { nameKey } from "../src/shared/text";
-import { getMap, isMapId, SPAWN_POINTS, WORLD_H, WORLD_W, segmentWalkable, walkable, type MapId } from "../src/shared/map";
+import {
+  FOOT_HALF_H,
+  FOOT_HALF_W,
+  MAP_IDS,
+  SPAWN_POINTS,
+  TILE,
+  WORLD_H,
+  WORLD_W,
+  applyFurnitureEdit,
+  buildMapDef,
+  getMap,
+  isFurnitureList,
+  isMapId,
+  safeSpawn,
+  segmentWalkable,
+  walkable,
+  type Furniture,
+  type MapDef,
+  type MapId,
+} from "../src/shared/map";
 import {
   BOARD_MAX_POSTS,
   BOARD_RATE,
@@ -20,6 +39,7 @@ import {
   CHAT_RATE,
   DM_RATE,
   DIRS,
+  EDIT_RATE,
   EMOTES,
   isHeldKind,
   MOVE_BUDGET_CAP_PX,
@@ -66,6 +86,10 @@ interface Attachment {
   lastTimerAt?: number;
   /** 게시판 글을 쓴 시각들(최근 BOARD_RATE.windowMs 안) */
   postTimes?: number[];
+  /** 편집 속도 제한 토큰과 마지막 계산 시각, 마지막 되돌리기 시각 */
+  editTokens?: number;
+  editAt?: number;
+  lastResetAt?: number;
   rate: RateState;
 }
 
@@ -78,6 +102,8 @@ const SERVER_FOOT_TOLERANCE = 0;
 const EMPTY_AT_KEY = "emptyAt";
 /** 방별 게시판(글 배열). 방이 비어 정리돼도 보관 기간(boardTtlMs) 동안은 남겨요. */
 const BOARD_KEY = "board";
+/** 맵별 편집된 가구 배치(편집한 적 없으면 키가 없고 기본 배치를 써요). 빈 방 정리에도 지우지 않아요. */
+const layoutKey = (m: MapId) => "layout:" + m;
 
 const MAX_MSG_BYTES = 4096;
 const CLOSE_REPLACED = 4004;
@@ -86,6 +112,9 @@ const SID_RE = /^[A-Za-z0-9-]{8,64}$/;
 export class OfficeRoom extends DurableObject<LimitEnv> {
   private chat: ChatMessage[] | null = null;
   private board: BoardPost[] | null = null;
+  /** 편집된 배치(맵별, 없으면 기본). null = 아직 저장소에서 안 읽음 */
+  private layouts: Partial<Record<MapId, Furniture[]>> | null = null;
+  private mapDefs: Partial<Record<MapId, MapDef>> = {};
 
   constructor(ctx: DurableObjectState, env: LimitEnv) {
     super(ctx, env);
@@ -163,10 +192,13 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
       if (emptyAt !== undefined && now >= emptyAt + limits.emptyRoomTtlMs) {
         // 빈 방 정리: 채팅 기록 등 저장소를 지우되, 게시판은 보관 기간 동안 남겨요(위치·접속 정보는 소켓에만 있고 소켓이 없으니 이미 없어요).
         const board = await this.loadBoard(now);
+        const layouts = await this.loadLayouts();
         await this.ctx.storage.deleteAlarm();
         await this.ctx.storage.deleteAll();
         this.chat = null;
         this.board = null;
+        // 편집한 가구 배치는 다음 방문에도 남아야 해서 다시 적어 둬요
+        for (const m of MAP_IDS) if (layouts[m]) await this.ctx.storage.put(layoutKey(m), layouts[m]);
         if (board.length) {
           await this.ctx.storage.put(BOARD_KEY, board);
           this.board = board;
@@ -285,6 +317,81 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
     return this.board;
   }
 
+  /** 편집된 배치(맵별). 저장된 값이 깨졌으면 무시하고 기본 배치를 써요. */
+  private async loadLayouts(): Promise<Partial<Record<MapId, Furniture[]>>> {
+    if (!this.layouts) {
+      const out: Partial<Record<MapId, Furniture[]>> = {};
+      for (const m of MAP_IDS) {
+        const v = await this.ctx.storage.get<unknown>(layoutKey(m));
+        if (isFurnitureList(v)) out[m] = v;
+      }
+      this.layouts = out;
+      this.mapDefs = {};
+    }
+    return this.layouts;
+  }
+
+  /** 이 방의 맵 정의(충돌·자리). 편집된 배치가 있으면 그걸로 만들어요. */
+  private async mapDef(mapId: MapId): Promise<MapDef> {
+    const layouts = await this.loadLayouts();
+    let d = this.mapDefs[mapId];
+    if (!d) {
+      d = layouts[mapId] ? buildMapDef(mapId, layouts[mapId]!) : getMap(mapId);
+      this.mapDefs[mapId] = d;
+    }
+    return d;
+  }
+
+  /** 배치를 바꾸고(저장·캐시) 모두에게 알려요. 바뀐 배치 때문에 막힌 칸에 선 사람은 가까운 빈칸으로 옮겨요. */
+  private async setLayout(mapId: MapId, list: Furniture[] | null, by?: string, changed?: string) {
+    const layouts = await this.loadLayouts();
+    if (list) {
+      layouts[mapId] = list;
+      await this.ctx.storage.put(layoutKey(mapId), list);
+    } else {
+      delete layouts[mapId];
+      await this.ctx.storage.delete(layoutKey(mapId));
+    }
+    delete this.mapDefs[mapId];
+    const def = await this.mapDef(mapId);
+    this.broadcast({ t: "layout", mapId, furniture: def.furniture, custom: !!list, by, changed });
+    for (const { ws, user } of this.joinedSockets()) {
+      if ((user.mapId ?? "office") !== mapId || walkable(user.x, user.y, 1, def)) continue;
+      const [sx, sy] = safeSpawn(def, [[user.x, user.y], def.portalSpawn]);
+      const a = this.att(ws);
+      if (!a.user) continue;
+      a.user.x = sx;
+      a.user.y = sy;
+      a.user.moving = false;
+      a.moveBudget = MOVE_BUDGET_CAP_PX;
+      ws.serializeAttachment(a);
+      this.broadcast({ t: "warped", id: a.user.id, mapId, x: sx, y: sy });
+    }
+  }
+
+  /** 그 맵에 서 있는 사람들의 발이 닿은 타일 */
+  private occupiedTiles(mapId: MapId): [number, number][] {
+    const out: [number, number][] = [];
+    for (const { user } of this.joinedSockets()) {
+      if ((user.mapId ?? "office") !== mapId) continue;
+      for (const [dx, dy] of [[-FOOT_HALF_W, -FOOT_HALF_H], [FOOT_HALF_W - 0.01, -FOOT_HALF_H], [-FOOT_HALF_W, FOOT_HALF_H - 0.01], [FOOT_HALF_W - 0.01, FOOT_HALF_H - 0.01]])
+        out.push([Math.floor((user.x + dx) / TILE), Math.floor((user.y + dy) / TILE)]);
+    }
+    return out;
+  }
+
+  /** 편집 속도 제한(연결별 토큰 버킷) */
+  private takeEditToken(a: Attachment, now: number): boolean {
+    const t = Math.min(EDIT_RATE.capacity, (a.editTokens ?? EDIT_RATE.capacity) + (Math.max(0, now - (a.editAt ?? now)) / 1000) * EDIT_RATE.refillPerSec);
+    a.editAt = now;
+    if (t < 1) {
+      a.editTokens = t;
+      return false;
+    }
+    a.editTokens = t - 1;
+    return true;
+  }
+
   private async loadChat(): Promise<ChatMessage[]> {
     if (!this.chat) this.chat = (await this.ctx.storage.get<ChatMessage[]>("chat")) ?? [];
     return this.chat;
@@ -351,7 +458,8 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
         await this.reschedule(ws);
         return;
       }
-      const [sx, sy] = SPAWN_POINTS[Math.floor(Math.random() * SPAWN_POINTS.length)];
+      const officeDef = await this.mapDef("office");
+      const [sx, sy] = safeSpawn(officeDef, [SPAWN_POINTS[Math.floor(Math.random() * SPAWN_POINTS.length)], ...SPAWN_POINTS]);
       const user: UserState = {
         id: crypto.randomUUID().slice(0, 8),
         name: name.name,
@@ -369,7 +477,8 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
       ws.serializeAttachment(a);
       const chat = await this.loadChat();
       const board = await this.loadBoard();
-      this.send(ws, { t: "welcome", you: user.id, users: [user, ...others.map((o) => o.user)], chat: chat.slice(-50), board });
+      const layouts = await this.loadLayouts();
+      this.send(ws, { t: "welcome", you: user.id, users: [user, ...others.map((o) => o.user)], chat: chat.slice(-50), board, layouts });
       this.broadcast({ t: "joined", user }, ws);
       await this.reschedule(); // 이제 join 타임아웃 대상이 아니에요
       return;
@@ -392,14 +501,15 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
         // 과속·순간이동 방지: 걸을 수 있는 거리는 시간에 비례해 차오르는 예산(상한 MOVE_BUDGET_CAP_PX)만큼만 쓸 수 있어요.
         // 벽·가구 통과 방지: 지난 위치 → 새 위치 선분을 발 상자가 쓸고 지나가도 막힌 타일이 없어야 해요.
         const mapId: MapId = user.mapId && isMapId(user.mapId) ? user.mapId : "office";
+        const def = await this.mapDef(mapId);
         const dist = Math.hypot(nx - user.x, ny - user.y);
         const budget = Math.min(MOVE_BUDGET_CAP_PX, (a.moveBudget ?? MOVE_BUDGET_CAP_PX) + Math.max(0, now - (a.lastMoveAt || now)) * MOVE_BUDGET_REFILL_PX_PER_MS);
         // 한 메시지당 절대 상한(MOVE_MAX_STEP_PX) + 거리 예산 + 구간 전체 충돌 검사(발 상자 크기, 모서리 끼임 방지)
         if (
           dist > MOVE_MAX_STEP_PX ||
           dist > budget ||
-          !walkable(nx, ny, 1, mapId) ||
-          !segmentWalkable(user.x, user.y, nx, ny, 0, SERVER_FOOT_TOLERANCE, mapId)
+          !walkable(nx, ny, 1, def) ||
+          !segmentWalkable(user.x, user.y, nx, ny, 0, SERVER_FOOT_TOLERANCE, def)
         ) {
           a.moveBudget = budget;
           a.lastMoveAt = now;
@@ -600,8 +710,8 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
           this.strike(ws, a, STRIKE.throttled, now);
           return;
         }
-        const dest = getMap(msg.mapId);
-        const [sx, sy] = dest.portalSpawn;
+        const dest = await this.mapDef(msg.mapId);
+        const [sx, sy] = safeSpawn(dest, [dest.portalSpawn]);
         a.lastWarpAt = now;
         user.mapId = msg.mapId;
         user.x = sx;
@@ -612,6 +722,47 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
         a.lastMoveAt = now;
         ws.serializeAttachment(a);
         this.broadcast({ t: "warped", id: user.id, mapId: msg.mapId, x: sx, y: sy });
+        return;
+      }
+      case "furn": {
+        // 편집은 누구나 할 수 있어요(관리자 잠금 없음). 대신 서버가 종류·범위·방향·크기·겹침·개수와 속도를 검사해요.
+        if (!isMapId(msg.mapId) || !msg.edit || typeof msg.edit !== "object") {
+          this.strike(ws, a, STRIKE.malformed, now);
+          return;
+        }
+        if ((user.mapId ?? "office") !== msg.mapId) {
+          this.send(ws, { t: "error", code: "edit_rejected", message: "지금 있는 맵의 가구만 편집할 수 있어요." });
+          return;
+        }
+        if (!this.takeEditToken(a, now)) {
+          ws.serializeAttachment(a);
+          this.send(ws, { t: "error", code: "rate_limited", message: "조금 천천히 편집해 주세요." });
+          this.strike(ws, a, STRIKE.throttled, now);
+          return;
+        }
+        ws.serializeAttachment(a);
+        const def = await this.mapDef(msg.mapId);
+        const res = applyFurnitureEdit(def.furniture, msg.edit, msg.mapId, { occupied: this.occupiedTiles(msg.mapId), newId: () => "e" + crypto.randomUUID().slice(0, 8) });
+        if (!res.ok) {
+          this.send(ws, { t: "error", code: "edit_rejected", message: res.error });
+          return;
+        }
+        await this.setLayout(msg.mapId, res.list, user.id, res.id);
+        return;
+      }
+      case "furn_reset": {
+        if (!isMapId(msg.mapId)) {
+          this.strike(ws, a, STRIKE.malformed, now);
+          return;
+        }
+        if (now - (a.lastResetAt ?? 0) < EDIT_RATE.resetGapMs) {
+          this.send(ws, { t: "error", code: "rate_limited", message: "조금 뒤에 다시 되돌려 주세요." });
+          this.strike(ws, a, STRIKE.throttled, now);
+          return;
+        }
+        a.lastResetAt = now;
+        ws.serializeAttachment(a);
+        await this.setLayout(msg.mapId, null, user.id);
         return;
       }
       case "leave": {

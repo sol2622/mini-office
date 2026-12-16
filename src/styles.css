@@ -1811,3 +1811,110 @@ h1, h2, h3 { margin: 0; }
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea { min-height: 44px; }
   .icon-button { min-width: 44px; }
 }
+
+/* ----- 편집 모드(가구 배치) ----- */
+.edit-toggle {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 6;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid #e3c9ce;
+  border-radius: 14px;
+  background: rgba(255, 250, 249, 0.94);
+  color: #8a5a66;
+  font-size: 14px;
+  font-weight: 700;
+  box-shadow: 0 4px 12px rgba(164, 105, 117, 0.16);
+  touch-action: manipulation;
+}
+.edit-toggle.active { background: #2f6bff; border-color: #2f6bff; color: #fff; }
+.edit-panel {
+  position: absolute;
+  bottom: 8px;
+  right: 8px;
+  z-index: 6;
+  max-width: calc(100% - 16px);
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid #c9d6ff;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 8px 22px rgba(47, 107, 255, 0.16);
+  touch-action: manipulation;
+}
+.edit-info { font-size: 13px; color: #33334a; min-height: 18px; }
+.edit-sub, .edit-hint { color: #6b6f85; }
+.edit-buttons { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.edit-pad { display: grid; grid-template-columns: repeat(2, 44px); gap: 4px; }
+.edit-btn {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid #d5dcf2;
+  border-radius: 12px;
+  background: #f5f7ff;
+  color: #27306b;
+  font-size: 14px;
+  font-weight: 700;
+  touch-action: manipulation;
+}
+.edit-btn:disabled { opacity: 0.45; }
+.edit-btn:not(:disabled):hover { background: #e6ecff; }
+.edit-arrow { font-size: 18px; padding: 0; }
+.edit-danger { color: #b3263e; }
+.edit-done { background: #2f6bff; border-color: #2f6bff; color: #fff; }
+.edit-palette-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  display: grid;
+  place-items: center;
+  background: rgba(30, 34, 60, 0.35);
+  padding: 12px;
+}
+.edit-palette {
+  width: min(96%, 420px);
+  max-height: 100%;
+  overflow: auto;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 14px;
+  box-shadow: var(--shadow);
+  display: grid;
+  gap: 10px;
+}
+.edit-palette h2 { margin: 0; font-size: 17px; }
+.edit-palette p { margin: 0; font-size: 13px; color: var(--muted); }
+.edit-palette-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; }
+.edit-kind {
+  min-height: 56px;
+  display: grid;
+  place-items: center;
+  gap: 2px;
+  padding: 6px 4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fffaf5;
+  font-size: 12px;
+  touch-action: manipulation;
+}
+.edit-kind span:first-child { font-size: 20px; }
+.edit-palette-foot { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; }
+.edit-palette-foot .btn { min-height: 44px; }
+@media (max-width: 600px) {
+  /* 좁은 화면: 지도 위를 덜 가리게 아래쪽 한 덩어리로 */
+  .edit-panel { top: auto; bottom: 8px; left: 8px; right: 8px; max-width: none; }
+  .edit-pad { grid-template-columns: repeat(4, 44px); }
+}
+@media (max-height: 500px) and (min-width: 601px) {
+  /* 가로로 눕힌 폰: 오른쪽 세로 막대 */
+  .edit-panel { top: 56px; bottom: 8px; max-width: 214px; overflow-y: auto; }
+}

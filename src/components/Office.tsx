@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { OfficeScene } from "../game/OfficeScene";
 import { DEFAULT_HEARTBEAT, OfficeConnection, type Heartbeat } from "../game/net";
 import { CHAT_MAX_LEN, HELD_LABEL, STATUS_DESC, STATUS_MIN_INTERVAL_MS, isValidRoomName, STATUSES, STATUS_LABEL, clampPomoMin, type BoardPost, BOARD_MAX_POSTS, type ChatMessage, type ClientMsg, type DmMessage, type HeldKind, type ServerMsg, type Status, type UserState } from "../shared/protocol";
-import { MAP_LABEL } from "../shared/map";
+import { MAP_IDS, MAP_LABEL, TILE, applyFurnitureEdit, defaultFurniture, getMap, type Furniture, type FurnitureKind, type FurnitureOp } from "../shared/map";
+import { EditPanel } from "./EditPanel";
 import { AvatarPreview } from "./AvatarPreview";
 import { BoardPanel } from "./Board";
 import { CoffeePicker } from "./CoffeePicker";
@@ -104,6 +105,11 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   const [toast, setToast] = useState<string | null>(null);
   const [coffeeOpen, setCoffeeOpen] = useState(false);
   const [shopOpen, setShopOpen] = useState(false);
+  // 편집 모드(가구 배치): 누구나 켤 수 있어요. 고른 가구는 씬이 알려 줘요.
+  const [editMode, setEditMode] = useState(false);
+  const [selected, setSelected] = useState<Furniture | null>(null);
+  const selectedRef = useRef<Furniture | null>(null);
+  selectedRef.current = selected;
   const [hotbarSlot, setHotbarSlot] = useState<HotbarSlot>("hands");
   const [ownedCoffee, setOwnedCoffee] = useState<Set<HeldKind>>(() => new Set());
   const [progress, setProgress] = useState<PlayerProgress>(() => loadAccount(profile.name)?.progress ?? defaultProgress());
@@ -301,6 +307,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
       onWarp: (mapId) => {
         connRef.current?.send({ t: "warp", mapId });
       },
+      onEditSelect: (it) => setSelected(it),
     }, qualityRef.current);
     sceneRef.current = scene;
     scene.setSpeedMult(progressRef.current.shoes ? 1 + SHOP_SHOES.speedBonus : 1);
@@ -325,6 +332,8 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
           setDms([]);
           setDmPeer(null);
           setBoard(m.board ?? []);
+          // 이 방에서 편집된 배치(없으면 처음 배치)로 맞춰요
+          for (const id of MAP_IDS) scene.applyLayout(id, m.layouts?.[id] ?? defaultFurniture(id));
           {
             // 재접속 시 손에 든 커피·핫바·맵 복원
             const mine = map[m.you];
@@ -363,6 +372,11 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
           break;
         case "timer":
           scene.setTimer(m.id, m.timer);
+          break;
+        case "layout":
+          scene.applyLayout(m.mapId, m.furniture);
+          // 내가 방금 바꾼(추가한) 가구는 계속 골라 둬요
+          if (m.by === meRef.current && m.changed && scene.isEditMode() && m.mapId === scene.getMapId()) scene.selectFurniture(m.changed);
           break;
         case "status":
           scene.setStatus(m.id, m.status);
@@ -417,6 +431,8 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
         conn: () => connRef.current?.stats,
         quality: () => scene.getQuality(),
         decide: decideDefaultQuality,
+        /** 테스트용: 이 탭이 알고 있는 맵 가구 배치 */
+        layout: (mapId?: "office" | "plaza") => getMap(mapId ?? scene.getMapId()).furniture.map((o) => ({ ...o })),
       };
     }
 
@@ -433,6 +449,77 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   useEffect(() => {
     sceneRef.current?.setQuality(quality);
   }, [quality]);
+
+  // ----- 편집 모드 -----
+  const sendEdit = (edit: FurnitureOp) => {
+    const scene = sceneRef.current;
+    if (!scene) return;
+    connRef.current?.send({ t: "furn", mapId: scene.getMapId(), edit });
+  };
+  const toggleEdit = (on?: boolean) => {
+    const next = on ?? !editMode;
+    setEditMode(next);
+    sceneRef.current?.setEditMode(next);
+    if (!next) setSelected(null);
+    else flash("✥ 편집 모드: 가구를 눌러 골라요");
+  };
+  const moveSelected = (dx: number, dy: number) => {
+    const it = selectedRef.current;
+    if (it) sendEdit({ op: "move", id: it.id, x: it.x + dx, y: it.y + dy });
+  };
+  const rotateSelected = () => {
+    const it = selectedRef.current;
+    if (it) sendEdit({ op: "rotate", id: it.id });
+  };
+  const deleteSelected = () => {
+    const it = selectedRef.current;
+    if (it) sendEdit({ op: "delete", id: it.id });
+  };
+  /** 새 가구는 내 캐릭터 가까운 빈자리에 놓아요(서버가 다시 검사해요). */
+  const addFurniture = (kind: FurnitureKind) => {
+    const scene = sceneRef.current;
+    const meId = meRef.current;
+    if (!scene || !meId) return;
+    const mapId = scene.getMapId();
+    const p = scene.getPosition(meId);
+    const mx = Math.floor((p?.x ?? 8 * TILE) / TILE);
+    const my = Math.floor((p?.y ?? 8 * TILE) / TILE);
+    const list = getMap(mapId).furniture;
+    for (let r = 1; r <= 12; r++)
+      for (let dy = -r; dy <= r; dy++)
+        for (let dx = -r; dx <= r; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+          const x = mx + dx;
+          const y = my + dy;
+          const res = applyFurnitureEdit(list, { op: "add", kind, x, y }, mapId, { occupied: [[mx, my]], newId: () => "tmp" });
+          if (res.ok) {
+            sendEdit({ op: "add", kind, x, y });
+            return;
+          }
+        }
+    flash("근처에 놓을 빈자리가 없어요.");
+  };
+  const resetLayout = () => {
+    const scene = sceneRef.current;
+    if (scene) connRef.current?.send({ t: "furn_reset", mapId: scene.getMapId() });
+  };
+  // 편집 모드 단축키: Delete/Backspace 지우기, R 돌리기, Esc 선택 해제(입력칸에서는 무시)
+  useEffect(() => {
+    if (!editMode) return;
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+      if (!selectedRef.current) return;
+      if (e.key === "Delete" || e.key === "Backspace") {
+        e.preventDefault();
+        deleteSelected();
+      } else if (e.key === "r" || e.key === "R") rotateSelected();
+      else if (e.key === "Escape") sceneRef.current?.selectFurniture(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editMode]);
 
   const updateUsers = (fn: (u: Record<string, UserState>) => Record<string, UserState>) => {
     usersRef.current = fn(usersRef.current);
@@ -815,6 +902,28 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
                     <div className={pinching ? "map-zoom pinching" : "map-zoom"} data-testid="map-zoom" style={{ transform: `translate(${mapView.x}px, ${mapView.y}px) scale(${mapView.z})` }}>
                       <div className="map" ref={host} />
                     </div>
+                    <button
+                      type="button"
+                      className={editMode ? "edit-toggle active" : "edit-toggle"}
+                      data-testid="edit-toggle"
+                      aria-pressed={editMode}
+                      title={editMode ? "편집 모드 끄기" : "편집 모드: 가구 옮기기·돌리기·추가·지우기"}
+                      onClick={() => toggleEdit()}
+                    >
+                      ✥ <span>{editMode ? "편집 중" : "편집"}</span>
+                    </button>
+                    {editMode && (
+                      <EditPanel
+                        mapId={sceneRef.current?.getMapId() ?? "office"}
+                        selected={selected}
+                        onMove={moveSelected}
+                        onRotate={rotateSelected}
+                        onDelete={deleteSelected}
+                        onAdd={addFurniture}
+                        onReset={resetLayout}
+                        onDone={() => toggleEdit(false)}
+                      />
+                    )}
                     <CoffeePicker open={coffeeOpen} onPick={brewCoffee} onClose={() => setCoffeeOpen(false)} />
                     <ShopPanel open={shopOpen} coins={progress.coins} hasShoes={progress.shoes} onBuyShoes={buyShoes} onClose={() => setShopOpen(false)} />
                     {toast && (
