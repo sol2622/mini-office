@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 지도 배치 검사: 의자 방향·소속, 가구 겹침, 화분 간격, 러그 안 의자, 스폰/도달 가능 여부. 사용: node scripts/check-map.mjs
-import { MAPS, FACING_DELTA, TILE, WALL_LIGHTS, KIND_SPECS, applyFurnitureEdit, buildMapDef, checkPlacement, defaultFurniture, editTarget, findPath, foodTruckInterior, layoutPatchFromList, readStoredLayout, resolveLayout, safeSpawn, walkable } from "../src/shared/map.ts";
+import { MAPS, FACING_DELTA, TILE, WALL_LIGHTS, KIND_SPECS, applyFurnitureEdit, buildMapDef, checkPlacement, defaultFurniture, editTarget, findPath, foodTruckInterior, isStaffAisle, layoutPatchFromList, nearStation, readStoredLayout, resolveLayout, safeSpawn, walkable } from "../src/shared/map.ts";
 
 let fails = 0;
 const bad = (m) => {
@@ -144,6 +144,21 @@ for (const [mapId, map] of Object.entries(MAPS)) {
     for (const [dx, dy] of Object.values(FACING_DELTA)) q.push([x + dx, y + dy]);
   }
   for (const k of map.seats.keys()) if (!seen.has(k)) bad(mapId + " 도달 불가 자리 " + k);
+  if (mapId === "office") {
+    if (blocked(1, 4)) bad("office 카페 직원 통로 (1,4) 가 막혀 있음");
+    else if (!seen.has("1,4")) bad("office 카페 직원 통로 (1,4) 에 갈 수 없음");
+    const counter = F.find((o) => o.id === "cafe-counter");
+    if (!counter || !isStaffAisle(counter, 1, 4)) bad("office (1,4) 가 직원 통로가 아님");
+    if (!nearStation("cafe", 1.5 * TILE, 4.5 * TILE, F)) bad("office 직원 통로가 카페 근무 거리가 아님");
+    if (blocked(2, 3)) bad("office 커피머신 앞칸 (2,3) 이 막혀 있음");
+  }
+  if (mapId === "plaza") {
+    for (const id of ["icecream", "hotdog"]) {
+      const t = F.find((o) => o.food === id);
+      if (!t) bad(mapId + " " + id + " 트럭 없음");
+      else if (!nearStation(id, (t.x + 0.5) * TILE, (t.y + t.h + 0.5) * TILE, F)) bad(mapId + " " + id + " 앞이 근무 거리가 아님");
+    }
+  }
   for (const it of F.filter((o) => o.interactive)) {
     let ok = false;
     for (let y = it.y - 1; y <= it.y + it.h; y++) for (let x = it.x - 1; x <= it.x + it.w; x++) if (seen.has(x + "," + y)) ok = true;

@@ -1153,16 +1153,24 @@ function drawFurniture(it: Furniture, level = 0): FurnitureArt | null {
         }
         if (level >= 2) g.blob(0.9, 0.55, 22, 3.2, "#ff7f50"); // 귤
       });
-    case "counter":
+    case "counter": {
+      // 카페 세로 카운터의 둘째 칸은 직원 통로. 그림을 비워서 바닥이 보이게 해요.
+      const gap = it.id === "cafe-counter" && W >= D && W >= 4;
+      const spans: [number, number][] = gap ? [[0, 1], [2, W]] : [[0, W]];
       return isoArt(it, 54, (g) => {
-        g.box(0, 0, W, D, 0, 38, "#f1d9c0");
-        for (let i = 0; i < W; i++) {
-          g.faceL(D, i + 0.08, i + 0.92, 4, 34, "#f9e9d6");
-          g.faceL(D, i + 0.78, i + 0.84, 18, 26, "#c9a07a", null);
+        for (const [a0, a1] of spans) {
+          g.box(a0, 0, a1, D, 0, 38, "#f1d9c0");
+          for (let i = Math.ceil(a0); i < a1; i++) {
+            g.faceL(D, i + 0.08, i + 0.92, 4, 34, "#f9e9d6");
+            g.faceL(D, i + 0.78, i + 0.84, 18, 26, "#c9a07a", null);
+          }
+          const left = a0 === 0 ? -0.02 : a0;
+          const right = a1 === W ? W + 0.02 : a1;
+          g.box(left, -0.02, right, D + 0.02, 38, 42, "#fff3e6"); // 상판
+          if (level >= 1) g.top(left, D - 0.05, right, D + 0.02, 42, "rgba(255, 255, 255, 0.7)", null);
+          if (level >= 2) for (let i = Math.ceil(a0); i < a1; i++) g.faceL(D, i + 0.1, i + 0.9, 30, 33, "rgba(255, 255, 255, 0.4)", null);
         }
-        g.box(-0.02, -0.02, W + 0.02, D + 0.02, 38, 42, "#fff3e6"); // 상판
-        if (level >= 1) g.top(0, D - 0.05, W, D + 0.02, 42, "rgba(255, 255, 255, 0.7)", null); // 상판 윤기
-        if (level >= 2) for (let i = 0; i < W; i++) g.faceL(D, i + 0.1, i + 0.9, 30, 33, "rgba(255, 255, 255, 0.4)", null);
+        if (gap) g.top(1.08, 0.16, 1.92, Math.max(0.22, D - 0.12), 2, "#f7c2d4", null); // 통로 매트
         // 상판 소품(커피머신은 따로): 계산대, 케이크 돔, 컵 쟁반
         if (W < 4) return; // 짧은 가로 카운터(ㄴ자의 뒤쪽 벽 쪽)는 에스프레소 머신만 올라가요
         g.box(0.3, 0.4, 0.7, 0.66, 42, 45, "#3a3a46");
@@ -1177,6 +1185,7 @@ function drawFurniture(it: Furniture, level = 0): FurnitureArt | null {
         g.box(3.5, 0.4, 3.65, 0.55, 43.5, 50, "#ffb3cb");
         g.box(3.75, 0.4, 3.9, 0.55, 43.5, 50, "#ffffff");
       });
+    }
     case "coffeeMachine":
       // 작은 에스프레소 머신: 드립 트레이 · 몸통(연분홍) · 크림 윗덮개 · 그룹헤드 + 포터필터 · 스팀 완드 · 압력계
       return isoArt(

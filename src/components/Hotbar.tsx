@@ -1,6 +1,6 @@
-import { HELD_LABEL, type HeldKind } from "../shared/protocol";
+import { HELD_LABEL, type CoffeeKind } from "../shared/protocol";
 
-export type HotbarSlot = "hands" | HeldKind;
+export type HotbarSlot = "hands" | CoffeeKind;
 
 /** 현재 쓰는 슬롯(1–3). 키 4–9는 빈 칸으로 예약해 두었어요. */
 const SLOTS: HotbarSlot[] = ["hands", "americano", "iced"];
@@ -23,7 +23,7 @@ export function Hotbar({
   onSelect,
 }: {
   selected: HotbarSlot;
-  owned: ReadonlySet<HeldKind>;
+  owned: ReadonlySet<CoffeeKind>;
   onSelect: (slot: HotbarSlot) => void;
 }) {
   return (
