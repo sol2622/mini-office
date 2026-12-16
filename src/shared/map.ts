@@ -274,12 +274,12 @@ const PLAZA_FURNITURE: Furniture[] = [
   // 가운데 분수
   f("fountain", "fountain", 7, 6, 2, 2),
   // 벤치(분수 주변)
-  f("bench-n", "bench", 7, 5, 2, 1, { seat: "chat" }),
+  f("bench-n", "bench", 7, 5, 2, 1, { seat: "chat", facing: "S" }), // 분수(아래쪽)를 봐요
   f("bench-s", "bench", 7, 9, 2, 1, { seat: "chat" }),
   f("bench-w", "bench", 5, 7, 1, 1, { seat: "chat" }),
-  f("bench-e", "bench", 10, 7, 1, 1, { seat: "chat" }),
+  f("bench-e", "bench", 10, 7, 1, 1, { seat: "chat", facing: "W" }), // 분수(왼쪽)를 봐요
   // 푸드트럭
-  f("truck-icecream", "foodTruck", 2, 3, 3, 2, { interactive: "food", food: "icecream" }),
+  f("truck-icecream", "foodTruck", 2, 3, 3, 2, { interactive: "food", food: "icecream", facing: "E" }), // 판매창·차양이 분수(오른쪽) 쪽
   f("truck-hotdog", "foodTruck", 12, 3, 3, 2, { interactive: "food", food: "hotdog" }),
   // 상점
   f("shop", "shop", 12, 9, 3, 2, { interactive: "shop" }),
@@ -720,7 +720,6 @@ export function applyFurnitureEdit(list: Furniture[], edit: FurnitureOp, mapId: 
   return { ok: true, list: out, id: target.id };
 }
 
-/** 저장해 둔 배치를 믿기 전에 모양만 확인해요(깨졌으면 기본 배치로). */
 export function isFurnitureList(v: unknown): v is Furniture[] {
   return Array.isArray(v) && v.length <= EDIT_LIMITS.maxItems + 20 && v.every((o) => o && typeof o === "object" && typeof o.id === "string" && typeof o.kind === "string" && Number.isInteger(o.x) && Number.isInteger(o.y) && Number.isInteger(o.w) && Number.isInteger(o.h));
 }

@@ -239,6 +239,16 @@ for (const [mapId, map] of Object.entries(MAPS)) {
   const blockedDef = buildMapDef("office", [...L, { id: "x", kind: "plant", x: 7, y: 5, w: 1, h: 1, solid: true }]);
   const sp = safeSpawn(blockedDef, [[7 * TILE + 16, 5 * TILE + 16]]);
   if (Math.floor(sp[0] / TILE) === 7 && Math.floor(sp[1] / TILE) === 5) bad("막힌 스폰을 피하지 않음");
+  // 광장: 분수 둘레 벤치는 분수를 보고, 아이스크림 트럭 판매창은 분수 쪽(E)을 봐요
+  {
+    const P = defaultFurniture("plaza");
+    const g = (id) => P.find((o) => o.id === id);
+    const want = { "bench-n": "S", "bench-e": "W" };
+    for (const [id, fc] of Object.entries(want)) if (g(id)?.facing !== fc) bad("plaza:" + id + " 방향은 " + fc + " 여야 함(현재 " + g(id)?.facing + ")");
+    if (g("truck-icecream")?.facing !== "E") bad("plaza:truck-icecream 은 분수 쪽(E)을 봐야 함");
+    if (g("bench-s")?.facing !== undefined || g("bench-w")?.facing !== undefined) bad("plaza: 서·남 벤치는 그대로(방향 없음)여야 함");
+    n += 4;
+  }
   console.log("편집 검사 " + n + "건");
 }
 if (fails) {
