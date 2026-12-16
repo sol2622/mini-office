@@ -247,20 +247,26 @@ for (const [mapId, map] of Object.entries(MAPS)) {
     for (const [id, fc] of Object.entries(want)) if (g(id)?.facing !== fc) bad("plaza:" + id + " 방향은 " + fc + " 여야 함(현재 " + g(id)?.facing + ")");
     if (g("truck-icecream")?.facing !== "E") bad("plaza:truck-icecream 은 분수 쪽(E)을 봐야 함");
     if (g("bench-s")?.facing !== undefined || g("bench-w")?.facing !== undefined) bad("plaza: 서·남 벤치는 그대로(방향 없음)여야 함");
-    // 푸드트럭: 남쪽 가운데 칸만 안으로 열리고, 벽은 막혀 있으며, 문 앞에서 그 칸으로 걸어 들어갈 수 있어요
-    for (const id of ["truck-icecream", "truck-hotdog"]) {
-      const t = g(id);
-      const doorX = t.x + Math.floor((t.w - 1) / 2);
-      const doorY = t.y + t.h - 1;
-      if (!foodTruckInterior(t, doorX, doorY) || MAPS.plaza.blocked[doorY][doorX]) bad(id + " 문 안이 막혀 있음");
-      if (!walkable(doorX * TILE + TILE / 2, doorY * TILE + TILE / 2, 0, "plaza")) bad(id + " 문 안에 설 수 없음");
-      if (!findPath(doorX, doorY + 1, doorX, doorY, "plaza")) bad(id + " 문 앞에서 안으로 길이 없음");
-      for (let y = t.y; y < t.y + t.h; y++) for (let x = t.x; x < t.x + t.w; x++) {
-        if (x === doorX && y === doorY) continue;
-        if (!MAPS.plaza.blocked[y][x]) bad(id + " 벽 칸이 열려 있음 " + x + "," + y);
+    // 푸드트럭: 뒤쪽 문으로만 들어가고, 앞(판매창) 칸은 막혀 있어요
+    {
+      const dog = g("truck-hotdog");
+      const dogDoor = [dog.x + 1, dog.y]; // 뒤 = 북
+      if (!foodTruckInterior(dog, dogDoor[0], dogDoor[1]) || MAPS.plaza.blocked[dogDoor[1]][dogDoor[0]]) bad("핫도그 뒤문이 막혀 있음");
+      if (!walkable(dogDoor[0] * TILE + TILE / 2, dogDoor[1] * TILE + TILE / 2, 0, "plaza")) bad("핫도그 뒤에 설 수 없음");
+      if (!findPath(dogDoor[0], dogDoor[1] - 1, dogDoor[0], dogDoor[1], "plaza")) bad("핫도그 뒤에서 안으로 길이 없음");
+      if (!MAPS.plaza.blocked[dog.y + dog.h - 1][dog.x + 1]) bad("핫도그 앞(남쪽) 칸이 열려 있음");
+      const ice = g("truck-icecream");
+      for (let y = ice.y; y < ice.y + ice.h; y++) {
+        if (!foodTruckInterior(ice, ice.x, y) || MAPS.plaza.blocked[y][ice.x]) bad("아이스크림 뒤(서)가 막혀 있음 " + y);
+        if (!findPath(ice.x - 1, y, ice.x, y, "plaza")) bad("아이스크림 뒤에서 안으로 길이 없음 " + y);
       }
+      if (!MAPS.plaza.blocked[ice.y + 1][ice.x + 1]) bad("아이스크림 남쪽 문이 아직 열려 있음");
+      if (!MAPS.plaza.blocked[ice.y][ice.x + ice.w - 1] || !MAPS.plaza.blocked[ice.y + 1][ice.x + ice.w - 1]) bad("아이스크림 앞(동) 칸이 열려 있음");
+      const iceStand = [ice.x + 1, ice.y];
+      if (!foodTruckInterior(ice, iceStand[0], iceStand[1]) || MAPS.plaza.blocked[iceStand[1]][iceStand[0]]) bad("아이스크림 판매창 안쪽이 막혀 있음");
+      if (!findPath(ice.x - 1, ice.y, iceStand[0], iceStand[1], "plaza")) bad("아이스크림 뒤에서 판매창 안쪽까지 길이 없음");
     }
-    n += 10;
+    n += 14;
   }
   console.log("편집 검사 " + n + "건");
 }
