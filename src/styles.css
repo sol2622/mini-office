@@ -537,6 +537,14 @@ h1, h2, h3 { margin: 0; }
   display: grid;
   gap: 10px;
 }
+.shop-panel {
+  width: min(92%, 380px);
+  max-height: min(74vh, 620px);
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+  overflow: hidden;
+}
+.shop-list { display: grid; gap: 8px; overflow: auto; min-height: 0; padding-right: 2px; }
+.shop-item.on { border-color: #e07a8a; background: #fff5f7; }
 .coffee-picker { text-align: center; }
 .coffee-picker h2,
 .shop-panel h2 { margin: 0; font-size: 18px; }

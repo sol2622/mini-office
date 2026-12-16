@@ -47,6 +47,7 @@ import {
   EDIT_RATE,
   EMOTES,
   isHeldKind,
+  isRideId,
   isStation,
   MENU_PRICE,
   MENU_WAGE,
@@ -88,6 +89,7 @@ interface Attachment {
   chatTimes: number[];
   lastEmoteAt: number;
   lastHoldAt?: number;
+  lastRideAt?: number;
   lastWarpAt?: number;
   /** 주문·근무 버튼 연타 */
   lastOrderAt?: number;
@@ -726,6 +728,22 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
         user.held = item;
         ws.serializeAttachment(a);
         this.broadcast({ t: "hold", id: user.id, item });
+        return;
+      }
+      case "ride": {
+        const ride = msg.ride === null ? null : isRideId(msg.ride) ? msg.ride : undefined;
+        if (ride === undefined) {
+          this.strike(ws, a, STRIKE.malformed, now);
+          return;
+        }
+        if (now - (a.lastRideAt ?? 0) < 200) {
+          this.strike(ws, a, STRIKE.throttled, now);
+          return;
+        }
+        a.lastRideAt = now;
+        user.ride = ride;
+        ws.serializeAttachment(a);
+        this.broadcast({ t: "ride", id: user.id, ride });
         return;
       }
       case "warp": {

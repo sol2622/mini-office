@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // 지도 배치 검사: 의자 방향·소속, 가구 겹침, 화분 간격, 러그 안 의자, 스폰/도달 가능 여부. 사용: node scripts/check-map.mjs
 import { MAPS, FACING_DELTA, TILE, WALL_LIGHTS, KIND_SPECS, applyFurnitureEdit, buildMapDef, checkPlacement, defaultFurniture, editTarget, findPath, foodTruckInterior, isStaffAisle, layoutPatchFromList, nearStation, readStoredLayout, resolveLayout, safeSpawn, walkable } from "../src/shared/map.ts";
+import { RIDES, SHOP_SHOES, SHOE_MULT, travelMult } from "../src/shared/rides.ts";
 
 let fails = 0;
 const bad = (m) => {
@@ -342,6 +343,27 @@ for (const [mapId, map] of Object.entries(MAPS)) {
     }
     n += 8;
   }
+}
+{
+  const shoe = SHOE_MULT;
+  if (Math.abs(shoe - 1.2) > 1e-9 || SHOP_SHOES.price !== 5) bad("신발은 5원, 속도 1.2배");
+  const expect = [
+    ["board", 15, 1.1],
+    ["inline", 25, 1.2],
+    ["bicycle", 35, 1.3],
+    ["ebike", 45, 1.4],
+    ["motorcycle", 55, 1.5],
+  ];
+  for (const [id, price, extra] of expect) {
+    const ride = RIDES[id];
+    if (ride.price !== price) bad(id + " 가격 " + ride.price);
+    if (Math.abs(ride.mult - shoe * extra) > 1e-9) bad(id + " 속도 " + ride.mult);
+  }
+  if (RIDES.cybertruck.price !== 105 || Math.abs(RIDES.cybertruck.mult - 2) > 1e-9) bad("사이버트럭은 105원, 기본 속도 2배");
+  if (Math.abs(travelMult(false, null) - 1) > 1e-9) bad("맨발 속도");
+  if (Math.abs(travelMult(true, null) - shoe) > 1e-9) bad("신발 속도");
+  if (Math.abs(travelMult(true, "board") - RIDES.board.mult) > 1e-9) bad("탈것은 신발 속도와 겹치지 않음");
+  if (Math.abs(travelMult(false, "cybertruck") - 2) > 1e-9) bad("사이버트럭은 신발 없이 2배");
 }
 if (fails) {
   console.log("실패 " + fails + "건");

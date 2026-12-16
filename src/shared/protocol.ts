@@ -48,8 +48,15 @@ export const MENU_PRICE = 2;
 export const MENU_WAGE = 1;
 /** 커피를 마시면 이 시간 동안만 이동 속도가 올라요. 푸드트럭 음식에는 적용하지 않아요. */
 export const COFFEE_BUFF_MS = 5 * 60 * 1000;
-/** 커피를 마셨을 때 이동 속도 증가(5%). 운동화 배율에 곱해요. */
+/** 커피를 마셨을 때 이동 속도 증가(5%). 신발·탈것 배율에 곱해요. */
 export const COFFEE_SPEED = 0.05;
+
+/** 타고 있는 이동 수단. 없으면 걷거나 신발만 신어요. 구매 목록은 브라우저에만 있어요. */
+export const RIDE_IDS = ["board", "inline", "bicycle", "ebike", "motorcycle", "cybertruck"] as const;
+export type RideId = (typeof RIDE_IDS)[number];
+export function isRideId(v: unknown): v is RideId {
+  return v === "board" || v === "inline" || v === "bicycle" || v === "ebike" || v === "motorcycle" || v === "cybertruck";
+}
 
 export function isStation(v: unknown): v is StationId {
   return v === "cafe" || v === "icecream" || v === "hotdog";
@@ -80,12 +87,13 @@ export const MOVE_SPEED = 120;
 /**
  * 서버의 이동 거리 예산(px). 걸어서 갈 수 있는 거리는 MOVE_SPEED x MOVE_SLACK 으로 차오르는 예산 안에서만 받아 줘요.
  * 메시지가 몰려 도착해도(프레임 지연·네트워크 지터) 평균 속도는 지켜지고, 예산 상한(MOVE_BUDGET_CAP_PX)만큼만 한꺼번에 쓸 수 있어요.
+ * 신발이 1.2배일 때 여유는 1.3이었어요. 사이버트럭은 기본의 2배이고 커피를 마시면 2.1배라, 그 속도가 되돌려지지 않게 여유를 2.4로 올렸어요.
  */
-export const MOVE_SLACK = 1.3;
-export const MOVE_BUDGET_CAP_PX = 60;
+export const MOVE_SLACK = 2.4;
+export const MOVE_BUDGET_CAP_PX = 120;
 export const MOVE_BUDGET_REFILL_PX_PER_MS = (MOVE_SPEED * MOVE_SLACK) / 1000;
-/** 한 번의 move 메시지로 옮길 수 있는 최대 거리(바닥 px). 정상 클라이언트는 100ms마다 보내서 약 12px. */
-export const MOVE_MAX_STEP_PX = 24;
+/** 한 번의 move 메시지로 옮길 수 있는 최대 거리(바닥 px). 100ms 동안 2.1배(약 25px)가 들어가게 32. */
+export const MOVE_MAX_STEP_PX = 32;
 /** status 메시지 최소 간격(서버가 강제, 클라이언트는 이 간격을 지켜 보내요) */
 export const STATUS_MIN_INTERVAL_MS = 500;
 export const CHAT_RATE = { count: 5, windowMs: 5000 };
@@ -139,6 +147,8 @@ export interface UserState {
   timer?: TimerState;
   /** 손에 든 물건(없으면 맨손) */
   held?: HeldItem;
+  /** 타고 있는 탈것. 접속 중에만 기억하고 저장소에는 적지 않아요. */
+  ride?: RideId | null;
 }
 
 export interface BoardPost {
@@ -180,6 +190,8 @@ export type ClientMsg =
   | { t: "emote"; emote: Emote }
   /** 손에 든 물건 바꾸기(맨손이면 null) */
   | { t: "hold"; item: HeldItem }
+  /** 타고 있는 탈것. null이면 내려요. 구매 여부는 브라우저가 갖고, 서버는 보여주는 용으로만 옮겨요. */
+  | { t: "ride"; ride: RideId | null }
   /** 포탈로 맵 이동 */
   | { t: "warp"; mapId: MapId }
   /** 개인 뽀모도로: 시작할 때(단계가 바뀔 때)만 한 번 보내요. ms = 이 단계의 남은 시간. 끝났거나 멈추면 phase "off". */
@@ -210,6 +222,7 @@ export type ServerMsg =
   | { t: "status"; id: string; status: Status }
   | { t: "emote"; id: string; emote: Emote }
   | { t: "hold"; id: string; item: HeldItem }
+  | { t: "ride"; id: string; ride: RideId | null }
   | { t: "warped"; id: string; mapId: MapId; x: number; y: number }
   | { t: "timer"; id: string; timer: TimerState | null }
   | { t: "board_post"; post: BoardPost }
