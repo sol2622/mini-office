@@ -110,17 +110,23 @@ const f = (id: string, kind: FurnitureKind, x: number, y: number, w = 1, h = 1, 
 });
 
 /**
- * 푸드트럭 안으로 들어가는 칸.
- * 발자국 전체를 막으면 벽이라 한 칸도 들어가지 못하므로, 카메라 쪽(남쪽) 가운데 칸만 문으로 열어요.
- * 나머지 칸은 벽이라 그대로 막혀 있고, 편집 모드의 고체 판정(겹침)은 발자국 전체를 그대로 써요.
- * 아이스크림 트럭 판매창은 동쪽(분수 쪽) 그대로이고, 들어가는 문은 남쪽이에요.
+ * 푸드트럭 안으로 들어가는 칸. 판매창·차양이 있는 앞의 반대편(뒤)만 문이에요.
+ * 앞면 아래는 카운터라 막혀 있고, 편집 모드의 고체 판정(겹침)은 발자국 전체를 그대로 써요.
+ * - 방향 없음·S(핫도그): 앞=남(+y), 뒤=북. 북쪽 가운데 칸.
+ * - E(아이스크림, 판매창이 분수 쪽): 앞=동(+x), 뒤=서.
+ *   서쪽 칸 전체로 들어가고, 판매창 바로 안(북쪽 가운데)에도 설 수 있어요.
+ *   남쪽 가운데·동쪽 칸은 막혀 있습니다.
  */
 export function foodTruckInterior(it: Furniture, tx: number, ty: number): boolean {
   if (it.kind !== "foodTruck") return false;
   const lx = tx - it.x;
   const ly = ty - it.y;
   if (lx < 0 || ly < 0 || lx >= it.w || ly >= it.h) return false;
-  return ly === it.h - 1 && lx === Math.floor((it.w - 1) / 2);
+  const facing = it.facing ?? "S";
+  if (facing === "E") return lx === 0 || (lx === 1 && ly === 0);
+  if (facing === "W") return lx === it.w - 1 || (lx === it.w - 2 && ly === 0);
+  if (facing === "N") return ly === it.h - 1 && lx === Math.floor((it.w - 1) / 2);
+  return ly === 0 && lx === Math.floor((it.w - 1) / 2);
 }
 
 function buildBlocked(furniture: Furniture[], softBorder: boolean): boolean[][] {
