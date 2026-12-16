@@ -1,6 +1,8 @@
 import { stripInvisible } from "./text";
 import type { AvatarConfig } from "./avatar";
-import type { Furniture, FurnitureOp, MapId } from "./map";
+import type { Furniture, FurnitureOp, MapId, StationId } from "./map";
+
+export type { StationId };
 
 export type Status = "focus" | "away" | "chat";
 export const STATUSES: readonly Status[] = ["focus", "away", "chat"];
@@ -15,16 +17,48 @@ export type Emote = "wave" | "heart" | "clap" | "coffee";
 export const EMOTES: readonly Emote[] = ["wave", "heart", "clap", "coffee"];
 export const EMOTE_LABEL: Record<Emote, string> = { wave: "손 흔들기", heart: "하트", clap: "박수", coffee: "커피" };
 
-/** 손에 든 물건(핫바). null = 맨손 */
-export type HeldItem = "americano" | "iced" | null;
-export const HELD_KINDS = ["americano", "iced"] as const;
+/** 손에 든 물건. null = 맨손. 핫바 칸은 커피 두 잔만이고, 푸드트럭 음식은 손에만 들려요. */
+export type HeldItem = "americano" | "iced" | "icecream" | "hotdog" | null;
+export const HELD_KINDS = ["americano", "iced", "icecream", "hotdog"] as const;
 export type HeldKind = (typeof HELD_KINDS)[number];
+/** 핫바에 들어가는 커피 */
+export type CoffeeKind = "americano" | "iced";
 export const HELD_LABEL: Record<HeldKind, string> = {
   americano: "아메리카노",
   iced: "아이스 아메리카노",
+  icecream: "아이스크림",
+  hotdog: "핫도그",
 };
 export function isHeldKind(v: unknown): v is HeldKind {
+  return v === "americano" || v === "iced" || v === "icecream" || v === "hotdog";
+}
+export function isCoffeeKind(v: unknown): v is CoffeeKind {
   return v === "americano" || v === "iced";
+}
+
+/**
+ * 판매 가격(원). 카페 커피는 2원.
+ * 푸드트럭 가격은 아직 확정되지 않아서 카페와 같게 2원으로 둡니다.
+ */
+export const MENU_PRICE = 2;
+/**
+ * 직원이 한 잔(또는 한 개)을 전달할 때마다 받는 돈.
+ * 푸드트럭 수당도 아직 확정되지 않아서 카페와 같게 1원으로 둡니다.
+ */
+export const MENU_WAGE = 1;
+/** 커피를 마시면 이 시간 동안만 이동 속도가 올라요. 푸드트럭 음식에는 적용하지 않아요. */
+export const COFFEE_BUFF_MS = 5 * 60 * 1000;
+/** 커피를 마셨을 때 이동 속도 증가(5%). 운동화 배율에 곱해요. */
+export const COFFEE_SPEED = 0.05;
+
+export function isStation(v: unknown): v is StationId {
+  return v === "cafe" || v === "icecream" || v === "hotdog";
+}
+
+/** 그 판매대에서 파는 물건인지 */
+export function stationSells(station: StationId, item: HeldKind): boolean {
+  if (station === "cafe") return isCoffeeKind(item);
+  return item === station;
 }
 
 export type Dir = "down" | "up" | "left" | "right";
@@ -156,6 +190,10 @@ export type ClientMsg =
   | { t: "furn"; mapId: MapId; edit: FurnitureOp }
   /** 편집 모드: 이 맵을 처음 배치로 되돌리기 */
   | { t: "furn_reset"; mapId: MapId }
+  /** 판매대 근무. on=false 면 어디서든 그만둘 수 있어요. */
+  | { t: "duty"; station: StationId; on: boolean }
+  /** 직원이 있을 때 그 직원에게 주문 */
+  | { t: "order"; station: StationId; item: HeldKind }
   | { t: "leave" };
 
 // 서버 → 클라이언트
@@ -176,7 +214,13 @@ export type ServerMsg =
   | { t: "timer"; id: string; timer: TimerState | null }
   | { t: "board_post"; post: BoardPost }
   | { t: "left"; id: string }
-  | { t: "error"; code: "full" | "bad_join" | "name_taken" | "rate_limited" | "bad_message" | "join_timeout" | "edit_rejected"; message: string };
+  /** 판매대 근무자. userId가 null이면 그 자리는 비어요. 접속 중 기억만 하고 저장소에는 안 적어요. */
+  | { t: "duty"; station: StationId; userId: string | null; name?: string }
+  /** 직원에게 주문한 손님에게만: 이 가격을 내고 물건을 받아요 */
+  | { t: "served"; station: StationId; item: HeldKind; price: number; staffId?: string }
+  /** 전달한 직원에게만: 수당 */
+  | { t: "wage"; station: StationId; amount: number; item: HeldKind }
+  | { t: "error"; code: "full" | "bad_join" | "name_taken" | "rate_limited" | "bad_message" | "join_timeout" | "edit_rejected" | "order_rejected"; message: string };
 
 /**
  * 게시판 글 정리: 보이지 않는 문자·제어문자(줄바꿈 제외) 제거, 줄바꿈 통일, NFC 정규화, 줄 끝 공백 제거,

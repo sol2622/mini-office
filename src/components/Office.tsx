@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { OfficeScene } from "../game/OfficeScene";
 import { DEFAULT_HEARTBEAT, OfficeConnection, type Heartbeat } from "../game/net";
-import { CHAT_MAX_LEN, HELD_LABEL, STATUS_DESC, STATUS_MIN_INTERVAL_MS, isValidRoomName, STATUSES, STATUS_LABEL, clampPomoMin, type BoardPost, BOARD_MAX_POSTS, type ChatMessage, type ClientMsg, type DmMessage, type HeldKind, type ServerMsg, type Status, type UserState } from "../shared/protocol";
-import { MAP_IDS, MAP_LABEL, TILE, applyFurnitureEdit, defaultFurniture, getMap, type Furniture, type FurnitureKind, type FurnitureOp } from "../shared/map";
+import { CHAT_MAX_LEN, COFFEE_BUFF_MS, COFFEE_SPEED, HELD_LABEL, MENU_PRICE, MENU_WAGE, STATUS_DESC, STATUS_MIN_INTERVAL_MS, isCoffeeKind, isHeldKind, isValidRoomName, STATUSES, STATUS_LABEL, clampPomoMin, type BoardPost, BOARD_MAX_POSTS, type ChatMessage, type ClientMsg, type CoffeeKind, type DmMessage, type HeldItem, type HeldKind, type ServerMsg, type Status, type UserState } from "../shared/protocol";
+import { MAP_IDS, MAP_LABEL, TILE, applyFurnitureEdit, defaultFurniture, getMap, type Furniture, type FurnitureKind, type FurnitureOp, type StationId } from "../shared/map";
 import { EditPanel } from "./EditPanel";
 import { AvatarPreview } from "./AvatarPreview";
 import { BoardPanel } from "./Board";
 import { CoffeePicker } from "./CoffeePicker";
+import { FoodPicker } from "./FoodPicker";
 import { HOTBAR_SLOTS, Hotbar, type HotbarSlot } from "./Hotbar";
 import { Joystick, isTouchDevice } from "./Joystick";
 import { QualityMenu } from "./QualityMenu";
@@ -85,6 +86,34 @@ function roomFromUrl() {
   return isValidRoomName(r) ? r : "main";
 }
 
+function buffStorageKey(name: string) {
+  return `mini-office:coffee-buff:${name}`;
+}
+
+function readCoffeeBuff(name: string): number {
+  try {
+    const n = Number(sessionStorage.getItem(buffStorageKey(name)));
+    return Number.isFinite(n) && n > Date.now() ? n : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function itemIcon(item: HeldKind): string {
+  if (item === "iced") return "🥤";
+  if (item === "icecream") return "🍦";
+  if (item === "hotdog") return "🌭";
+  return "☕";
+}
+
+function fmtBuff(ms: number): string {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  const m = Math.floor(s / 60);
+  return `${m}:${String(s % 60).padStart(2, "0")}`;
+}
+
+type Shift = { id: string; name: string };
+
 export function Office({ profile, onEdit, onLogout, onRename }: { profile: GuestProfile; onEdit: () => void; onLogout: () => void; onRename: (taken: string) => void }) {
   const host = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<OfficeScene | null>(null);
@@ -104,6 +133,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   const [conn, setConn] = useState<"connecting" | "open" | "closed">("connecting");
   const [toast, setToast] = useState<string | null>(null);
   const [coffeeOpen, setCoffeeOpen] = useState(false);
+  const [foodOpen, setFoodOpen] = useState<"icecream" | "hotdog" | null>(null);
   const [shopOpen, setShopOpen] = useState(false);
   // 편집 모드(가구 배치): 누구나 켤 수 있어요. 고른 가구는 씬이 알려 줘요.
   const [editMode, setEditMode] = useState(false);
@@ -111,7 +141,16 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   const selectedRef = useRef<Furniture | null>(null);
   selectedRef.current = selected;
   const [hotbarSlot, setHotbarSlot] = useState<HotbarSlot>("hands");
-  const [ownedCoffee, setOwnedCoffee] = useState<Set<HeldKind>>(() => new Set());
+  const [ownedCoffee, setOwnedCoffee] = useState<Set<CoffeeKind>>(() => new Set());
+  const [carrying, setCarrying] = useState<HeldItem>(null);
+  const carryingRef = useRef<HeldItem>(null);
+  const [shifts, setShifts] = useState<Partial<Record<StationId, Shift>>>({});
+  const shiftsRef = useRef(shifts);
+  shiftsRef.current = shifts;
+  const orderPending = useRef(false);
+  const [coffeeBuffUntil, setCoffeeBuffUntil] = useState(() => readCoffeeBuff(profile.name));
+  const coffeeBuffUntilRef = useRef(coffeeBuffUntil);
+  coffeeBuffUntilRef.current = coffeeBuffUntil;
   const [progress, setProgress] = useState<PlayerProgress>(() => loadAccount(profile.name)?.progress ?? defaultProgress());
   const progressRef = useRef(progress);
   progressRef.current = progress;
@@ -270,8 +309,26 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   };
 
   useEffect(() => {
-    sceneRef.current?.setSpeedMult(progress.shoes ? 1 + SHOP_SHOES.speedBonus : 1);
-  }, [progress.shoes]);
+    const shoes = progress.shoes ? 1 + SHOP_SHOES.speedBonus : 1;
+    const coffee = coffeeBuffUntil > Date.now() ? 1 + COFFEE_SPEED : 1;
+    sceneRef.current?.setSpeedMult(shoes * coffee);
+  }, [progress.shoes, coffeeBuffUntil]);
+
+  useEffect(() => {
+    if (!coffeeBuffUntil) return;
+    const left = coffeeBuffUntil - Date.now();
+    if (left <= 0) {
+      setCoffeeBuffUntil(0);
+      try {
+        sessionStorage.removeItem(buffStorageKey(profile.name));
+      } catch {
+        /* 저장소가 없어도 버프는 꺼져요 */
+      }
+      return;
+    }
+    const id = window.setTimeout(() => setCoffeeBuffUntil(0), left);
+    return () => window.clearTimeout(id);
+  }, [coffeeBuffUntil, profile.name]);
 
   // 업무 의자(집중)에 앉아 있으면 1분당 1원
   useEffect(() => {
@@ -302,7 +359,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
       onInteract: (kind, detail) => {
         if (kind === "coffee") setCoffeeOpen(true);
         else if (kind === "shop") setShopOpen(true);
-        else if (kind === "food") flash(detail === "icecream" ? "🍦 아이스크림 트럭이에요!" : "🌭 핫도그 트럭이에요!");
+        else if (kind === "food") setFoodOpen(detail === "hotdog" ? "hotdog" : "icecream");
       },
       onWarp: (mapId) => {
         connRef.current?.send({ t: "warp", mapId });
@@ -314,7 +371,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
       },
     }, qualityRef.current);
     sceneRef.current = scene;
-    scene.setSpeedMult(progressRef.current.shoes ? 1 + SHOP_SHOES.speedBonus : 1);
+    scene.setSpeedMult((progressRef.current.shoes ? 1 + SHOP_SHOES.speedBonus : 1) * (coffeeBuffUntilRef.current > Date.now() ? 1 + COFFEE_SPEED : 1));
     const ready = scene.init(host.current!);
 
     const onMsg = (m: ServerMsg) => {
@@ -338,13 +395,19 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
           setBoard(m.board ?? []);
           // 이 방에서 편집된 배치(없으면 처음 배치)로 맞춰요
           for (const id of MAP_IDS) scene.applyLayout(id, m.layouts?.[id] ?? defaultFurniture(id));
+          shiftsRef.current = {};
+          setShifts({});
+          orderPending.current = false;
           {
-            // 재접속 시 손에 든 커피·핫바·맵 복원
+            // 재접속 시 손에 든 물건·핫바·맵 복원. 근무는 이어지는 duty 메시지로 다시 채워요.
             const mine = map[m.you];
-            const owned = new Set<HeldKind>();
-            if (mine?.held === "americano" || mine?.held === "iced") owned.add(mine.held);
+            const held = isHeldKind(mine?.held) ? mine.held : null;
+            carryingRef.current = held;
+            setCarrying(held);
+            const owned = new Set<CoffeeKind>();
+            if (isCoffeeKind(held)) owned.add(held);
             setOwnedCoffee(owned);
-            setHotbarSlot(mine?.held === "americano" || mine?.held === "iced" ? mine.held : "hands");
+            setHotbarSlot(isCoffeeKind(held) ? held : "hands");
             if (mine?.mapId) scene.setMap(mine.mapId, mine.x, mine.y);
           }
           pomoRef.current?.resend(); // 재접속이면 서버가 모르는 내 타이머를 다시 알려요
@@ -391,8 +454,58 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
           break;
         case "hold":
           scene.setHeld(m.id, m.item);
+          if (m.id === meRef.current) {
+            carryingRef.current = m.item;
+            setCarrying(m.item);
+          }
           updateUsers((u) => (u[m.id] ? { ...u, [m.id]: { ...u[m.id], held: m.item } } : u));
           break;
+        case "duty": {
+          const prev = shiftsRef.current[m.station];
+          const next = { ...shiftsRef.current };
+          if (m.userId && m.name) next[m.station] = { id: m.userId, name: m.name };
+          else delete next[m.station];
+          shiftsRef.current = next;
+          setShifts(next);
+          if (m.userId === meRef.current) flash("근무를 시작했어요. 원할 때 그만둘 수 있어요.");
+          else if (prev?.id === meRef.current && !m.userId) flash("근무를 그만뒀어요.");
+          break;
+        }
+        case "served": {
+          orderPending.current = false;
+          const cur = progressRef.current;
+          if (cur.coins < MENU_PRICE) {
+            flash(`돈이 부족해요 (필요 ${MENU_PRICE}원)`);
+            break;
+          }
+          const paid = { ...cur, coins: cur.coins - MENU_PRICE };
+          progressRef.current = paid;
+          setProgress(paid);
+          saveProgress(profile.name, paid);
+          const item = m.item;
+          carryingRef.current = item;
+          setCarrying(item);
+          if (isCoffeeKind(item)) {
+            setHotbarSlot(item);
+            setOwnedCoffee((prev) => new Set(prev).add(item));
+            connRef.current?.send({ t: "emote", emote: "coffee" });
+          } else setHotbarSlot("hands");
+          scene.setHeld(meRef.current ?? "", item);
+          connRef.current?.send({ t: "hold", item });
+          flash(`${itemIcon(item)} 직원에게 ${HELD_LABEL[item]} 받았어요 · ${MENU_PRICE}원`);
+          break;
+        }
+        case "wage": {
+          const amount = Math.max(0, Math.min(MENU_WAGE, Math.floor(m.amount)));
+          if (amount > 0) {
+            const paid = { ...progressRef.current, coins: progressRef.current.coins + amount };
+            progressRef.current = paid;
+            setProgress(paid);
+            saveProgress(profile.name, paid);
+          }
+          flash(`${itemIcon(m.item)} ${HELD_LABEL[m.item]} 전달 +${amount}원`);
+          break;
+        }
         case "warped":
           scene.applyWarp(m.id, m.mapId, m.x, m.y);
           updateUsers((u) => (u[m.id] ? { ...u, [m.id]: { ...u[m.id], mapId: m.mapId, x: m.x, y: m.y, moving: false } } : u));
@@ -407,6 +520,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
           });
           break;
         case "error":
+          if (m.code === "order_rejected" || m.code === "rate_limited") orderPending.current = false;
           if (m.code === "name_taken") {
             setFatal(m.message);
             setNameTaken(true);
@@ -640,12 +754,28 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
     setDmText("");
   };
 
-  const applyHold = (slot: HotbarSlot) => {
-    const item = slot === "hands" ? null : slot;
-    setHotbarSlot(slot);
+  const payCoins = (amount: number): boolean => {
+    const cur = progressRef.current;
+    if (cur.coins < amount) return false;
+    const next = { ...cur, coins: cur.coins - amount };
+    progressRef.current = next;
+    setProgress(next);
+    saveProgress(profile.name, next);
+    return true;
+  };
+
+  const applyCarry = (item: HeldItem) => {
+    carryingRef.current = item;
+    setCarrying(item);
+    if (isCoffeeKind(item)) {
+      setHotbarSlot(item);
+      setOwnedCoffee((prev) => new Set(prev).add(item));
+    } else setHotbarSlot("hands");
     sceneRef.current?.setHeld(meRef.current ?? "", item);
     connRef.current?.send({ t: "hold", item });
   };
+
+  const applyHold = (slot: HotbarSlot) => applyCarry(slot === "hands" ? null : slot);
 
   const selectHotbar = (slot: HotbarSlot) => {
     if (slot !== "hands" && !ownedCoffee.has(slot)) {
@@ -655,12 +785,70 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
     applyHold(slot);
   };
 
-  const brewCoffee = (kind: HeldKind) => {
+  const otherStaff = (station: StationId): Shift | null => {
+    const s = shiftsRef.current[station];
+    if (!s || s.id === meRef.current) return null;
+    return s;
+  };
+
+  const buyAt = (station: StationId, item: HeldKind) => {
+    if (progressRef.current.coins < MENU_PRICE) {
+      flash(`돈이 부족해요 (필요 ${MENU_PRICE}원)`);
+      return;
+    }
+    if (otherStaff(station)) {
+      if (sceneRef.current?.nearbyStation() !== station) {
+        flash("직원에게 받으려면 가까이 가 주세요");
+        return;
+      }
+      if (orderPending.current) return;
+      orderPending.current = true;
+      window.setTimeout(() => {
+        orderPending.current = false;
+      }, 4000);
+      connRef.current?.send({ t: "order", station, item });
+      setCoffeeOpen(false);
+      setFoodOpen(null);
+      return;
+    }
+    if (!payCoins(MENU_PRICE)) {
+      flash(`돈이 부족해요 (필요 ${MENU_PRICE}원)`);
+      return;
+    }
+    applyCarry(item);
+    if (isCoffeeKind(item)) connRef.current?.send({ t: "emote", emote: "coffee" });
     setCoffeeOpen(false);
-    setOwnedCoffee((prev) => new Set(prev).add(kind));
-    connRef.current?.send({ t: "emote", emote: "coffee" });
-    applyHold(kind);
-    flash(`${kind === "iced" ? "🥤" : "☕"} ${HELD_LABEL[kind]} 내렸어요! 핫바에서 바꿔 들 수 있어요`);
+    setFoodOpen(null);
+    flash(`${itemIcon(item)} ${HELD_LABEL[item]} ${isCoffeeKind(item) ? "내렸어요" : "샀어요"} · ${MENU_PRICE}원`);
+  };
+
+  const brewCoffee = (kind: CoffeeKind) => buyAt("cafe", kind);
+
+  const consumeHeld = () => {
+    const item = carryingRef.current;
+    if (isCoffeeKind(item)) {
+      setOwnedCoffee((prev) => {
+        const n = new Set(prev);
+        n.delete(item);
+        return n;
+      });
+      applyCarry(null);
+      const until = Date.now() + COFFEE_BUFF_MS;
+      coffeeBuffUntilRef.current = until;
+      setCoffeeBuffUntil(until);
+      try {
+        sessionStorage.setItem(buffStorageKey(profile.name), String(until));
+      } catch {
+        /* 이번 접속 동안만 유지 */
+      }
+      connRef.current?.send({ t: "emote", emote: "coffee" });
+      flash("☕ 마셨어요. 5분 동안 이동 속도 +5%");
+      return;
+    }
+    if (item === "icecream" || item === "hotdog") {
+      applyCarry(null);
+      flash(item === "icecream" ? "🍦 아이스크림을 먹었어요" : "🌭 핫도그를 먹었어요");
+    }
   };
 
   const buyShoes = () => {
@@ -673,9 +861,9 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
       return;
     }
     const next = { coins: progress.coins - SHOP_SHOES.price, shoes: true };
+    progressRef.current = next;
     setProgress(next);
     saveProgress(profile.name, next);
-    sceneRef.current?.setSpeedMult(1 + SHOP_SHOES.speedBonus);
     setShopOpen(false);
     flash(`👟 ${SHOP_SHOES.name} 구매! 이동 속도 +20%`);
   };
@@ -828,8 +1016,9 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
             <span className="online-dot" />
             <span>{conn === "open" ? "연결됨" : conn === "connecting" ? "연결 중…" : "다시 연결 중…"}</span>
           </div>
-          <span className="coins" data-testid="coins" title="업무 의자에서 1분당 1원">
+          <span className="coins" data-testid="coins" title="업무 의자에서 1분당 1원. 커피를 마시면 5분 동안 이동 속도 +5%">
             💰 {progress.coins}원{progress.shoes ? " · 👟" : ""}
+            {coffeeBuffUntil > Date.now() ? ` · ☕ ${fmtBuff(coffeeBuffUntil - Date.now())}` : ""}
           </span>
           <QualityMenu quality={quality} source={qSource} reasons={qReasons} onPick={pickQuality} onAuto={autoQuality} />
           <button className="icon-button" type="button" onClick={() => setView("settings")} title="설정" aria-label="설정">
@@ -931,7 +1120,19 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
                     >
                       ✥ <span>{editMode ? "편집 중" : "편집"}</span>
                     </button>
-                    <CoffeePicker open={coffeeOpen} onPick={brewCoffee} onClose={() => setCoffeeOpen(false)} />
+                    <CoffeePicker
+                      open={coffeeOpen}
+                      staffName={shifts.cafe && shifts.cafe.id !== me ? shifts.cafe.name : null}
+                      onPick={brewCoffee}
+                      onClose={() => setCoffeeOpen(false)}
+                    />
+                    <FoodPicker
+                      open={foodOpen !== null}
+                      kind={foodOpen}
+                      staffName={foodOpen && shifts[foodOpen] && shifts[foodOpen].id !== me ? shifts[foodOpen].name : null}
+                      onBuy={(kind) => buyAt(kind, kind)}
+                      onClose={() => setFoodOpen(null)}
+                    />
                     <ShopPanel open={shopOpen} coins={progress.coins} hasShoes={progress.shoes} onBuyShoes={buyShoes} onClose={() => setShopOpen(false)} />
                     {toast && (
                       <div className="toast" role="status">
@@ -1226,8 +1427,37 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
               <button type="button" className="dock-action" onClick={() => connRef.current?.send({ t: "emote", emote: "clap" })}>
                 <span>👏</span>응원
               </button>
-              <button type="button" className="dock-action" onClick={() => setCoffeeOpen(true)}>
-                <span>☕</span>커피
+              {(() => {
+                const mine = me ? (Object.entries(shifts) as [StationId, Shift][]).find(([, s]) => s.id === me)?.[0] : undefined;
+                const near = mine ? null : sceneRef.current?.nearbyStation() ?? null;
+                if (!mine && !near) return null;
+                const station = mine ?? near;
+                return (
+                  <button
+                    type="button"
+                    className="dock-action"
+                    data-testid="duty-toggle"
+                    onClick={() => {
+                      if (!station) return;
+                      connRef.current?.send({ t: "duty", station, on: !mine });
+                    }}
+                  >
+                    <span>{mine ? "🚪" : "🧑‍🍳"}</span>
+                    {mine ? "그만두기" : "일하기"}
+                  </button>
+                );
+              })()}
+              <button
+                type="button"
+                className="dock-action"
+                data-testid={isCoffeeKind(carrying) ? "drink-coffee" : carrying === "icecream" || carrying === "hotdog" ? "eat-food" : "dock-coffee"}
+                onClick={() => {
+                  if (isCoffeeKind(carrying) || carrying === "icecream" || carrying === "hotdog") consumeHeld();
+                  else setCoffeeOpen(true);
+                }}
+              >
+                <span>{carrying === "icecream" || carrying === "hotdog" ? "🍽️" : "☕"}</span>
+                {isCoffeeKind(carrying) ? "마시기" : carrying === "icecream" || carrying === "hotdog" ? "먹기" : "커피"}
               </button>
               <button
                 type="button"

@@ -2,7 +2,7 @@
 // 위치·충돌·길찾기·서버 검증은 모두 바닥 좌표(타일 x 32px)로 하고, 그릴 때만 iso.ts로 화면에 투영해요.
 import { Application, CanvasSource, Container, Graphics, Rectangle, Sprite, Text, Texture, type FederatedPointerEvent } from "pixi.js";
 import type { AvatarConfig } from "../shared/avatar";
-import { FACING_DELTA, OPPOSITE, TILE, applyFurnitureEdit, editTarget, getMap, interiorFoodTruck, planPath, portalAt, seatAt, seatFacingAt, setMapFurniture, tileBlocked, walkable, type Facing, type Furniture, type MapId } from "../shared/map";
+import { FACING_DELTA, OPPOSITE, TILE, applyFurnitureEdit, editTarget, getMap, interiorFoodTruck, nearStation, planPath, portalAt, seatAt, seatFacingAt, setMapFurniture, tileBlocked, walkable, type Facing, type Furniture, type MapId, type StationId } from "../shared/map";
 // portalAt: stepMe에서 포탈 자동 워프에 써요
 import { MOVE_MAX_STEP_PX, MOVE_MIN_INTERVAL_MS, MOVE_SPEED, STATUS_LABEL, type Dir, type Emote, type HeldItem, type Status, type TimerState, type UserState } from "../shared/protocol";
 import { DIR_ROWS, FRAME_H, FRAME_W, SIT_FRAME, WALK_CYCLE, buildAvatarSheet } from "../avatar/draw";
@@ -347,6 +347,21 @@ export class OfficeScene {
 
   setSpeedMult(mult: number) {
     this.speedMult = Math.max(0.5, Math.min(2, mult));
+  }
+
+  /** 지금 이동 배율(신발·커피). 테스트에서 확인해요. */
+  getSpeedMult() {
+    return this.speedMult;
+  }
+
+  /** 지금 서 있는 곳에서 일할 수 있는 판매대. 편집 중에는 없어요. */
+  nearbyStation(): StationId | null {
+    const me = this.me();
+    if (!me || this.editMode) return null;
+    const list = this.mapFurniture();
+    const stations: StationId[] = this.mapId === "plaza" ? ["icecream", "hotdog"] : ["cafe"];
+    for (const s of stations) if (nearStation(s, me.x, me.y, list)) return s;
+    return null;
   }
 
   /** 맵 전환: 아트 다시 그리고 위치 맞춤 */
@@ -813,9 +828,16 @@ export class OfficeScene {
 
   private makeCupNode(item: NonNullable<HeldItem>): Container {
     const root = new Container();
-    const iced = item === "iced";
     const g = new Graphics();
-    if (iced) {
+    if (item === "icecream") {
+      g.roundRect(-5, -8, 10, 8, 2).fill({ color: 0xf3d2a2 });
+      g.circle(0, -12, 6).fill({ color: 0xffb7d5 });
+      g.circle(-3, -16, 3.5).fill({ color: 0xfff6fb });
+    } else if (item === "hotdog") {
+      g.roundRect(-11, -12, 22, 8, 4).fill({ color: 0xf3d2a2 });
+      g.roundRect(-9, -11, 18, 5, 2).fill({ color: 0xc45a3a });
+      g.roundRect(-8, -10.5, 16, 1.4, 0.6).fill({ color: 0xf2e37a });
+    } else if (item === "iced") {
       // 아이스 아메리카노: 투명 컵 + 진한 커피 + 얼음 + 빨대 (얼음 덩어리처럼 안 보이게)
       g.roundRect(-7, -20, 14, 18, 2).fill({ color: 0xdce8f5, alpha: 0.55 });
       g.roundRect(-6, -12, 12, 9, 1.5).fill({ color: 0x3a2418 }); // 커피

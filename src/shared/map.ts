@@ -129,6 +129,48 @@ export function foodTruckInterior(it: Furniture, tx: number, ty: number): boolea
   return ly === 0 && lx === Math.floor((it.w - 1) / 2);
 }
 
+/** 카페·푸드트럭 판매대. 근무와 주문이 이 이름을 써요. */
+export type StationId = "cafe" | "icecream" | "hotdog";
+
+/**
+ * 카페 세로 카운터의 가운데 칸. 직원이 서는 통로라서 걸어 들어갈 수 있어요.
+ * 가구 id는 바꾸지 않아요. 저장된 배치가 새 id를 지운 가구로 오해하지 않게.
+ * 긴 변이 4칸 이상일 때 둘째 칸(0부터 1)만 통로예요.
+ */
+export function isStaffAisle(it: Furniture, tx: number, ty: number): boolean {
+  if (it.id !== "cafe-counter") return false;
+  const lx = tx - it.x;
+  const ly = ty - it.y;
+  if (lx < 0 || ly < 0 || lx >= it.w || ly >= it.h) return false;
+  if (it.h > it.w && it.h >= 4) return ly === 1;
+  if (it.w > it.h && it.w >= 4) return lx === 1;
+  return false;
+}
+
+/**
+ * 그 판매대에서 일하거나 주문할 수 있는 거리인지.
+ * 카페는 커피머신 앞(3타일)이거나 직원 통로 위.
+ * 푸드트럭은 차 중심에서 3.2타일(손님 도착 거리와 같게).
+ */
+export function nearStation(station: StationId, x: number, y: number, furniture: Furniture[]): boolean {
+  if (station === "cafe") {
+    const machine = furniture.find((it) => it.kind === "coffeeMachine");
+    if (machine) {
+      const cx = (machine.x + machine.w / 2) * TILE;
+      const cy = (machine.y + machine.h / 2) * TILE;
+      if (Math.hypot(x - cx, y - cy) <= TILE * 3) return true;
+    }
+    const tx = Math.floor(x / TILE);
+    const ty = Math.floor(y / TILE);
+    return furniture.some((it) => isStaffAisle(it, tx, ty));
+  }
+  const truck = furniture.find((it) => it.kind === "foodTruck" && it.food === station);
+  if (!truck) return false;
+  const cx = (truck.x + truck.w / 2) * TILE;
+  const cy = (truck.y + truck.h / 2) * TILE;
+  return Math.hypot(x - cx, y - cy) <= TILE * 3.2;
+}
+
 function buildBlocked(furniture: Furniture[], softBorder: boolean): boolean[][] {
   const g: boolean[][] = [];
   for (let y = 0; y < ROWS; y++) {
@@ -142,7 +184,7 @@ function buildBlocked(furniture: Furniture[], softBorder: boolean): boolean[][] 
   for (const it of furniture) {
     if (!it.solid) continue;
     for (let y = it.y; y < it.y + it.h; y++) for (let x = it.x; x < it.x + it.w; x++) {
-      if (y >= 0 && y < ROWS && x >= 0 && x < COLS && !foodTruckInterior(it, x, y)) g[y][x] = true;
+      if (y >= 0 && y < ROWS && x >= 0 && x < COLS && !foodTruckInterior(it, x, y) && !isStaffAisle(it, x, y)) g[y][x] = true;
     }
   }
   return g;
@@ -224,6 +266,7 @@ const meet = f("meet", "meetingTable", 7, 7, 3, 2);
 const round1 = f("round1", "roundTable", 5, 10, 2, 2);
 const round2 = f("round2", "roundTable", 12, 6, 2, 2);
 // 카페 카운터는 ㄴ자: 왼쪽 벽을 따라 세로 4칸(손님은 오른쪽 E) + 뒤쪽 벽을 따라 가로 3칸(손님은 앞쪽 S). 모서리 칸은 가로 쪽이 가져요.
+// 세로 카운터의 가운데 칸(기본 (1,4))은 직원 통로예요. id는 cafe-counter 그대로라 저장 배치·스툴 id가 유지돼요.
 const cafeCounter = f("cafe-counter", "counter", 1, 3, 1, 4, { facing: "E" });
 const cafeCounterBack = f("cafe-counter-back", "counter", 1, 2, 3, 1, { facing: "S" });
 const loungeTable = f("lounge-table", "coffeeTable", 12, 13, 2, 1);
