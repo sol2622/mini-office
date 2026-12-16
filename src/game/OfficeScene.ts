@@ -2,7 +2,7 @@
 // 위치·충돌·길찾기·서버 검증은 모두 바닥 좌표(타일 x 32px)로 하고, 그릴 때만 iso.ts로 화면에 투영해요.
 import { Application, CanvasSource, Container, Graphics, Rectangle, Sprite, Text, Texture, type FederatedPointerEvent } from "pixi.js";
 import type { AvatarConfig } from "../shared/avatar";
-import { FACING_DELTA, OPPOSITE, TILE, editTarget, getMap, planPath, portalAt, seatAt, seatFacingAt, setMapFurniture, tileBlocked, walkable, type Facing, type Furniture, type MapId } from "../shared/map";
+import { FACING_DELTA, OPPOSITE, TILE, editTarget, getMap, interiorFoodTruck, planPath, portalAt, seatAt, seatFacingAt, setMapFurniture, tileBlocked, walkable, type Facing, type Furniture, type MapId } from "../shared/map";
 // portalAt: stepMe에서 포탈 자동 워프에 써요
 import { MOVE_MAX_STEP_PX, MOVE_MIN_INTERVAL_MS, MOVE_SPEED, STATUS_LABEL, type Dir, type Emote, type HeldItem, type Status, type TimerState, type UserState } from "../shared/protocol";
 import { DIR_ROWS, FRAME_H, FRAME_W, WALK_CYCLE, buildAvatarSheet } from "../avatar/draw";
@@ -616,7 +616,7 @@ export class OfficeScene {
       // 앉는 자리: 방석은 앉은 사람 뒤, 등받이는 앞
       const seat = it.kind === "chair" || it.kind === "diningChair" || it.kind === "sofa" || it.kind === "sofaSet" || it.kind === "armchair" || it.kind === "stool";
       layers.push({ sprite: place(art.canvas, "base"), z: depth + (art.depthBias ?? 0) - (seat ? 1 : 0), canvas: art.canvas });
-      if (art.front) layers.push({ sprite: place(art.front, "front"), z: depth + 1, canvas: art.front });
+      if (art.front) layers.push({ sprite: place(art.front, "front"), z: depth + (art.frontBias ?? 1), canvas: art.front });
     }
     for (const { sprite, z, canvas } of layers) {
       sprite.zIndex = z;
@@ -1204,6 +1204,14 @@ export class OfficeScene {
       }
       return;
     }
+    // 화면 → 바닥 좌표. 푸드트럭 그림 전체가 클릭을 삼키지 않게, 문 안 칸을 누르면 그 안으로 걸어 들어가요.
+    const fl = toFloor(pos.x, pos.y);
+    const tx = Math.floor(fl.x / TILE);
+    const ty = Math.floor(fl.y / TILE);
+    if (interiorFoodTruck(tx, ty, this.mapId)) {
+      this.walkToTile(tx, ty);
+      return;
+    }
     for (const f of this.foodSprites) {
       if (!this.hitSprite(f.sprite, pos)) continue;
       const cx = (f.it.x + f.it.w / 2) * TILE;
@@ -1220,11 +1228,6 @@ export class OfficeScene {
       else this.walkToTile(s.it.x, s.it.y + s.it.h);
       return;
     }
-    // 화면 → 바닥 좌표로 되돌려서 클릭한 마름모 타일을 찾아요
-    const fl = toFloor(pos.x, pos.y);
-    const tx = Math.floor(fl.x / TILE);
-    const ty = Math.floor(fl.y / TILE);
-
     // 의자·소파·암체어: 좌석 타일(또는 인접 칸)을 누르면 그 자리로 걸어가 앉아요
     const seatHere = this.mapFurniture().find(
       (it) => it.seat && tx >= it.x && tx < it.x + it.w && ty >= it.y && ty < it.y + it.h,
@@ -1409,7 +1412,13 @@ export class OfficeScene {
         a.shadow.scale.set((sitting ? 0.42 : 0.62) * k, (sitting ? 0.42 : 0.62) * k);
         a.shadow.alpha = sitting ? 0.6 : 0.95;
       }
-      a.sprite.zIndex = depthOf(a.x, a.y);
+      // 푸드트럭 안에서는 바닥(뒤 층)과 문틀·지붕(앞 층) 사이에 둬서, 문 안으로 보이게 해요.
+      const truck = interiorFoodTruck(Math.floor(a.x / TILE), Math.floor(a.y / TILE), a.mapId);
+      if (truck) {
+        const cz = depthOf((truck.x + truck.w / 2) * TILE, (truck.y + truck.h / 2) * TILE);
+        const natural = depthOf(a.x, a.y);
+        a.sprite.zIndex = Math.min(Math.max(natural, cz - TILE + 1), cz - 1);
+      } else a.sprite.zIndex = depthOf(a.x, a.y);
       a.overlay.x = Math.round(sp.x);
       a.overlay.y = Math.round(sp.y);
       if (a.heldNode) this.layoutHeld(a);

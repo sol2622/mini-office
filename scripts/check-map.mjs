@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 지도 배치 검사: 의자 방향·소속, 가구 겹침, 화분 간격, 러그 안 의자, 스폰/도달 가능 여부. 사용: node scripts/check-map.mjs
-import { MAPS, FACING_DELTA, TILE, WALL_LIGHTS, KIND_SPECS, applyFurnitureEdit, buildMapDef, checkPlacement, defaultFurniture, editTarget, safeSpawn } from "../src/shared/map.ts";
+import { MAPS, FACING_DELTA, TILE, WALL_LIGHTS, KIND_SPECS, applyFurnitureEdit, buildMapDef, checkPlacement, defaultFurniture, editTarget, findPath, foodTruckInterior, safeSpawn, walkable } from "../src/shared/map.ts";
 
 let fails = 0;
 const bad = (m) => {
@@ -247,7 +247,20 @@ for (const [mapId, map] of Object.entries(MAPS)) {
     for (const [id, fc] of Object.entries(want)) if (g(id)?.facing !== fc) bad("plaza:" + id + " 방향은 " + fc + " 여야 함(현재 " + g(id)?.facing + ")");
     if (g("truck-icecream")?.facing !== "E") bad("plaza:truck-icecream 은 분수 쪽(E)을 봐야 함");
     if (g("bench-s")?.facing !== undefined || g("bench-w")?.facing !== undefined) bad("plaza: 서·남 벤치는 그대로(방향 없음)여야 함");
-    n += 4;
+    // 푸드트럭: 남쪽 가운데 칸만 안으로 열리고, 벽은 막혀 있으며, 문 앞에서 그 칸으로 걸어 들어갈 수 있어요
+    for (const id of ["truck-icecream", "truck-hotdog"]) {
+      const t = g(id);
+      const doorX = t.x + Math.floor((t.w - 1) / 2);
+      const doorY = t.y + t.h - 1;
+      if (!foodTruckInterior(t, doorX, doorY) || MAPS.plaza.blocked[doorY][doorX]) bad(id + " 문 안이 막혀 있음");
+      if (!walkable(doorX * TILE + TILE / 2, doorY * TILE + TILE / 2, 0, "plaza")) bad(id + " 문 안에 설 수 없음");
+      if (!findPath(doorX, doorY + 1, doorX, doorY, "plaza")) bad(id + " 문 앞에서 안으로 길이 없음");
+      for (let y = t.y; y < t.y + t.h; y++) for (let x = t.x; x < t.x + t.w; x++) {
+        if (x === doorX && y === doorY) continue;
+        if (!MAPS.plaza.blocked[y][x]) bad(id + " 벽 칸이 열려 있음 " + x + "," + y);
+      }
+    }
+    n += 10;
   }
   console.log("편집 검사 " + n + "건");
 }

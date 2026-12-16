@@ -109,6 +109,20 @@ const f = (id: string, kind: FurnitureKind, x: number, y: number, w = 1, h = 1, 
   ...extra,
 });
 
+/**
+ * 푸드트럭 안으로 들어가는 칸.
+ * 발자국 전체를 막으면 벽이라 한 칸도 들어가지 못하므로, 카메라 쪽(남쪽) 가운데 칸만 문으로 열어요.
+ * 나머지 칸은 벽이라 그대로 막혀 있고, 편집 모드의 고체 판정(겹침)은 발자국 전체를 그대로 써요.
+ * 아이스크림 트럭 판매창은 동쪽(분수 쪽) 그대로이고, 들어가는 문은 남쪽이에요.
+ */
+export function foodTruckInterior(it: Furniture, tx: number, ty: number): boolean {
+  if (it.kind !== "foodTruck") return false;
+  const lx = tx - it.x;
+  const ly = ty - it.y;
+  if (lx < 0 || ly < 0 || lx >= it.w || ly >= it.h) return false;
+  return ly === it.h - 1 && lx === Math.floor((it.w - 1) / 2);
+}
+
 function buildBlocked(furniture: Furniture[], softBorder: boolean): boolean[][] {
   const g: boolean[][] = [];
   for (let y = 0; y < ROWS; y++) {
@@ -122,7 +136,7 @@ function buildBlocked(furniture: Furniture[], softBorder: boolean): boolean[][] 
   for (const it of furniture) {
     if (!it.solid) continue;
     for (let y = it.y; y < it.y + it.h; y++) for (let x = it.x; x < it.x + it.w; x++) {
-      if (y >= 0 && y < ROWS && x >= 0 && x < COLS) g[y][x] = true;
+      if (y >= 0 && y < ROWS && x >= 0 && x < COLS && !foodTruckInterior(it, x, y)) g[y][x] = true;
     }
   }
   return g;
@@ -363,6 +377,11 @@ export const SPAWN_POINTS = MAPS.office.spawns;
 export function tileBlocked(tx: number, ty: number, mapId: MapRef = "office"): boolean {
   if (tx < 0 || ty < 0 || tx >= COLS || ty >= ROWS) return true;
   return getMap(mapId).blocked[ty][tx];
+}
+
+/** 그 칸이 어떤 푸드트럭 안이면 그 트럭. 없으면 undefined. */
+export function interiorFoodTruck(tx: number, ty: number, mapId: MapRef = "office"): Furniture | undefined {
+  return getMap(mapId).furniture.find((it) => foodTruckInterior(it, tx, ty));
 }
 
 /** 발 위치(px) 기준으로 지나갈 수 있는지. 발 폭만큼 네 점을 검사해요. */
