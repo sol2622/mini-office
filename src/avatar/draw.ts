@@ -1,5 +1,5 @@
 // 미니미를 파츠(피부/헤어/눈/상의/하의/신발/액세서리)별로 겹쳐 그려서 스프라이트 시트를 만들어요.
-// 시트 레이아웃: 프레임 24x32px, 가로 3프레임(서기, 왼발, 오른발) x 세로 4방향(down, left, right, up).
+// 시트 레이아웃: 프레임 24x32px, 가로 4프레임(서기, 왼발, 오른발, 앉기) x 세로 4방향(down, left, right, up).
 // 아이소메트릭 방향: down=SW(앞모습, 화면 왼쪽 아래), right=SE(앞모습, 오른쪽 아래),
 //                    up=NE(뒷모습, 오른쪽 위), left=NW(뒷모습, 왼쪽 위).
 // SW 앞모습과 NE 뒷모습을 그리고, SE·NW는 좌우 반전해서 만들어요.
@@ -10,6 +10,8 @@ import type { Dir } from "../shared/protocol";
 export const FRAME_W = 24;
 export const FRAME_H = 32;
 export const FRAMES = 3;
+/** 걷기 칸 다음의 앉은 자세. 서기·걷기 프레임은 그대로예요. */
+export const SIT_FRAME = 3;
 export const DIR_ROWS: Dir[] = ["down", "left", "right", "up"];
 /** 걷기 사이클: 서기 → 왼발 → 서기 → 오른발 */
 export const WALK_CYCLE = [0, 1, 0, 2];
@@ -186,6 +188,169 @@ function drawFront(p: Px, a: AvatarConfig, frame: number, back: boolean) {
   }
 }
 
+/** 같은 파츠로 그린 앉은 자세. 머리는 서 있을 때와 같고, 다리는 접혀 있어요. */
+function drawSit(p: Px, a: AvatarConfig, back: boolean) {
+  const lk = back ? 0 : -2;
+  const skin = SKIN_TONES[a.skin];
+  const hb = 0;
+  const legColor = a.bottom === "pants" && a.top !== "dress" ? a.bottomColor : skin;
+  const shoe = (x: number, y: number) => {
+    if (a.shoes === "boots") p(x, y - 2, 4, 4, a.shoeColor);
+    else {
+      p(x, y, 4, 2, a.shoeColor);
+      p(x, y + 1, 4, 1, shade(a.shoeColor, -0.25));
+    }
+  };
+
+  // 정강이·신발은 무릎 뒤에
+  if (!back) {
+    p(7, 26, 3, 4, legColor);
+    p(14, 26, 3, 4, legColor);
+    shoe(6, 29);
+    shoe(13, 29);
+  } else {
+    shoe(3, 28);
+    shoe(17, 28);
+  }
+
+  const longSleeve = a.top === "hoodie" || a.top === "suit";
+  const arm = (x: number) => {
+    p(x, 18, 2, 4, skin);
+    p(x, 18, 2, longSleeve ? 4 : 2, shade(a.topColor, -0.1));
+  };
+  arm(5);
+  arm(17);
+
+  p(7, 16, 10, 7, a.topColor);
+  p(7, 22, 10, 1, shade(a.topColor, -0.12));
+  if (!back) {
+    if (a.top === "tshirt") p(10, 16, 4, 1, skin);
+    if (a.top === "hoodie") {
+      p(7, 16, 10, 1, shade(a.topColor, -0.2));
+      p(10, 17, 1, 3, "#ffffff");
+      p(13, 17, 1, 3, "#ffffff");
+      p(9, 20, 6, 2, shade(a.topColor, -0.15));
+    }
+    if (a.top === "suit") {
+      p(10, 16, 4, 5, "#ffffff");
+      p(11, 17, 2, 5, "#d84a5a");
+      p(9, 22, 1, 1, shade(a.topColor, 0.4));
+      p(14, 22, 1, 1, shade(a.topColor, 0.4));
+    }
+    if (a.top === "dress") p(10, 16, 4, 1, "#ffffff");
+  } else if (a.top === "hoodie") {
+    p(8, 16, 8, 3, shade(a.topColor, -0.18));
+  }
+
+  // 허벅지·치마는 몸 앞에 펼쳐져요
+  if (!back) {
+    if (a.top === "dress") {
+      p(5, 21, 14, 5, a.topColor);
+      p(5, 25, 14, 1, shade(a.topColor, -0.15));
+    } else if (a.bottom === "skirt") {
+      p(5, 21, 14, 5, a.bottomColor);
+      p(5, 25, 14, 1, shade(a.bottomColor, -0.2));
+    } else {
+      p(6, 21, 12, 5, legColor);
+      if (a.bottom === "shorts") p(6, 21, 12, 2, a.bottomColor);
+      p(6, 22, 12, 1, shade(legColor, -0.18));
+    }
+    p(6, 23, 2, 2, skin);
+    p(16, 23, 2, 2, skin);
+  } else if (a.top === "dress") {
+    p(6, 22, 12, 4, a.topColor);
+  } else if (a.bottom === "skirt") {
+    p(6, 22, 12, 4, a.bottomColor);
+  } else {
+    p(6, 22, 12, 4, legColor);
+    if (a.bottom === "shorts") p(6, 22, 12, 2, a.bottomColor);
+  }
+
+  p(5, 2 + hb, 14, 14, skin);
+  p(4, 3 + hb, 16, 12, skin);
+  if (!back) {
+    const e = (x: number) => {
+      if (a.eyes === "dot") p(x, 9 + hb, 2, 2, DARK);
+      if (a.eyes === "smile") {
+        p(x - 1, 10 + hb, 1, 1, DARK);
+        p(x, 9 + hb, 2, 1, DARK);
+        p(x + 2, 10 + hb, 1, 1, DARK);
+      }
+      if (a.eyes === "sparkle") {
+        p(x, 8 + hb, 2, 3, DARK);
+        p(x, 8 + hb, 1, 1, "#ffffff");
+      }
+      if (a.eyes === "sleepy") p(x - 1, 10 + hb, 3, 1, DARK);
+    };
+    e(8 + lk);
+    e(14 + lk);
+    p(5, 12 + hb, 2, 1, "#ff9aa8");
+    p(14, 12 + hb, 2, 1, "#ff9aa8");
+    p(11 + lk, 13 + hb, 2, 1, "#c0605a");
+  }
+
+  const hc = a.hairColor;
+  const hd = shade(hc, -0.2);
+  if (back) {
+    p(5, 1 + hb, 14, 14, hc);
+    p(4, 2 + hb, 16, 12, hc);
+    if (a.hair === "long") p(4, 12 + hb, 16, 8, hc);
+    if (a.hair === "bob") p(3, 5 + hb, 18, 10, hc);
+    p(5, 13 + hb, 14, 1, hd);
+    if (a.hair !== "long" && a.hair !== "bob") {
+      p(18, 7 + hb, 2, 6, skin);
+      p(19, 9 + hb, 1, 2, shade(skin, -0.12));
+    }
+    if (a.accessory === "glasses") p(17, 9 + hb, 3, 1, DARK);
+  } else {
+    p(5, 1 + hb, 14, 2, hc);
+    p(4, 2 + hb, 16, 4, hc);
+    p(4, 6 + hb, 4, 1, hc);
+    p(10, 6 + hb, 5, 1, hc);
+    p(17, 6 + hb, 3, 1, hc);
+    p(5, 5 + hb, 14, 1, hd);
+    if (a.hair === "short" || a.hair === "spiky" || a.hair === "bun") {
+      p(4, 6 + hb, 2, 4, hc);
+      p(18, 6 + hb, 2, 4, hc);
+    }
+    if (a.hair === "bob") {
+      p(3, 5 + hb, 3, 10, hc);
+      p(18, 5 + hb, 3, 10, hc);
+    }
+    if (a.hair === "long") {
+      p(3, 5 + hb, 3, 14, hc);
+      p(18, 5 + hb, 3, 14, hc);
+      p(3, 17 + hb, 3, 2, hd);
+      p(18, 17 + hb, 3, 2, hd);
+    }
+  }
+  if (a.hair === "spiky") for (const x of [5, 8, 11, 14, 17]) p(x, 0 + hb, 2, 2, hc);
+  if (a.hair === "bun") {
+    p(9, 0 + hb, 6, 2, hc);
+    p(10, 0 + hb, 4, 1, hd);
+  }
+
+  if (a.accessory === "glasses" && !back) {
+    for (const x of [7 + lk, 13 + lk]) {
+      p(x, 8 + hb, 4, 1, DARK);
+      p(x, 11 + hb, 4, 1, DARK);
+      p(x, 8 + hb, 1, 4, DARK);
+      p(x + 3, 8 + hb, 1, 4, DARK);
+    }
+    p(11 + lk, 9 + hb, 2, 1, DARK);
+  }
+  if (a.accessory === "hat") {
+    p(4, 0 + hb, 16, 5, ACCENT);
+    p(5, 2 + hb, 14, 1, shade(ACCENT, 0.3));
+    if (!back) p(3, 5 + hb, 18, 1, shade(ACCENT, -0.25));
+  }
+  if (a.accessory === "headphones") {
+    p(5, 0 + hb, 14, 2, "#3a3a4a");
+    p(2, 8 + hb, 3, 5, ACCENT);
+    p(19, 8 + hb, 3, 5, ACCENT);
+  }
+}
+
 function outline(ctx: CanvasRenderingContext2D, w: number, h: number) {
   const img = ctx.getImageData(0, 0, w, h);
   const d = img.data;
@@ -219,26 +384,28 @@ export function buildAvatarSheet(a: AvatarConfig): HTMLCanvasElement {
   const hit = cache.get(key);
   if (hit) return hit;
   const c = document.createElement("canvas");
-  c.width = FRAME_W * FRAMES;
+  c.width = FRAME_W * (SIT_FRAME + 1);
   c.height = FRAME_H * DIR_ROWS.length;
   const ctx = c.getContext("2d", { willReadFrequently: true })!;
+  const paint = (ox: number, oy: number): Px => (x, y, w, h, col) => {
+    // 프레임 밖으로 넘치지 않게 자르기
+    const x0 = Math.max(0, x);
+    const y0 = Math.max(0, y);
+    const x1 = Math.min(FRAME_W, x + w);
+    const y1 = Math.min(FRAME_H, y + h);
+    if (x1 <= x0 || y1 <= y0) return;
+    ctx.fillStyle = col;
+    ctx.fillRect(ox + x0, oy + y0, x1 - x0, y1 - y0);
+  };
   for (let f = 0; f < FRAMES; f++) {
     for (const [row, dir] of DIR_ROWS.entries()) {
       if (dir === "right" || dir === "left") continue; // 반전으로 만들어요
-      const ox = f * FRAME_W;
-      const oy = row * FRAME_H;
-      const p: Px = (x, y, w, h, col) => {
-        // 프레임 밖으로 넘치지 않게 자르기
-        const x0 = Math.max(0, x);
-        const y0 = Math.max(0, y);
-        const x1 = Math.min(FRAME_W, x + w);
-        const y1 = Math.min(FRAME_H, y + h);
-        if (x1 <= x0 || y1 <= y0) return;
-        ctx.fillStyle = col;
-        ctx.fillRect(ox + x0, oy + y0, x1 - x0, y1 - y0);
-      };
-      drawFront(p, a, f, dir === "up");
+      drawFront(paint(f * FRAME_W, row * FRAME_H), a, f, dir === "up");
     }
+  }
+  for (const [row, dir] of DIR_ROWS.entries()) {
+    if (dir === "right" || dir === "left") continue;
+    drawSit(paint(SIT_FRAME * FRAME_W, row * FRAME_H), a, dir === "up");
   }
   outline(ctx, c.width, c.height);
   // SE(right) = SW(down) 좌우 반전, NW(left) = NE(up) 좌우 반전
@@ -248,7 +415,7 @@ export function buildAvatarSheet(a: AvatarConfig): HTMLCanvasElement {
   ] as const) {
     const src = DIR_ROWS.indexOf(from);
     const dst = DIR_ROWS.indexOf(to);
-    for (let f = 0; f < FRAMES; f++) {
+    for (let f = 0; f <= SIT_FRAME; f++) {
       ctx.save();
       ctx.translate((f + 1) * FRAME_W, dst * FRAME_H);
       ctx.scale(-1, 1);
