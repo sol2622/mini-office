@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 지도 배치 검사: 의자 방향·소속, 가구 겹침, 화분 간격, 러그 안 의자, 스폰/도달 가능 여부. 사용: node scripts/check-map.mjs
-import { MAPS, FACING_DELTA, TILE, WALL_LIGHTS, KIND_SPECS, applyFurnitureEdit, buildMapDef, checkPlacement, defaultFurniture, editTarget, findPath, foodTruckInterior, safeSpawn, walkable } from "../src/shared/map.ts";
+import { MAPS, FACING_DELTA, TILE, WALL_LIGHTS, KIND_SPECS, applyFurnitureEdit, buildMapDef, checkPlacement, defaultFurniture, editTarget, findPath, foodTruckInterior, layoutPatchFromList, readStoredLayout, resolveLayout, safeSpawn, walkable } from "../src/shared/map.ts";
 
 let fails = 0;
 const bad = (m) => {
@@ -277,6 +277,56 @@ for (const [mapId, map] of Object.entries(MAPS)) {
     n += 14;
   }
   console.log("편집 검사 " + n + "건");
+
+  // 저장한 배치는 차이만 기억해요. 손대지 않은 기본 가구의 나중 수정(벤치·트럭 방향)은 따라오고, 옮기거나 지운 것은 남아요.
+  {
+    const oldPlaza = defaultFurniture("plaza").map((o) => {
+      const c = { ...o };
+      if (c.id === "bench-n" || c.id === "bench-e" || c.id === "truck-icecream") delete c.facing;
+      return c;
+    });
+    const frozen = readStoredLayout(oldPlaza, "plaza");
+    if (frozen.rewrite !== "legacy" || frozen.patch) bad("방향만 옛 값인 광장 저장은 사용자 편집이 아니어야 함");
+    const moved = oldPlaza.map((o) => (o.id === "plant-p1" ? { ...o, x: 3 } : o));
+    const kept = layoutPatchFromList(moved, "plaza");
+    if (!kept || kept.edits.length !== 1 || kept.edits[0].id !== "plant-p1" || kept.edits[0].x !== 3) bad("옮긴 화분만 편집으로 남아야 함");
+    if (kept && (kept.deleted.length || kept.edits.some((e) => e.facing || e.w))) bad("손대지 않은 방향·크기가 편집에 섞임");
+    const resolved = resolveLayout("plaza", kept);
+    const plant = resolved.find((o) => o.id === "plant-p1");
+    const bench = resolved.find((o) => o.id === "bench-n");
+    const ice = resolved.find((o) => o.id === "truck-icecream");
+    if (!plant || plant.x !== 3 || plant.y !== 8) bad("저장한 화분 위치가 기본값으로 돌아감");
+    if (bench?.facing !== "S" || ice?.facing !== "E") bad("손대지 않은 벤치·트럭이 옛 방향을 유지함");
+    const gone = defaultFurniture("office").filter((o) => o.id !== "plant-r");
+    const removed = layoutPatchFromList(gone, "office");
+    if (!removed || !removed.deleted.includes("plant-r")) bad("지운 화분이 삭제 목록에 없음");
+    const afterDelete = resolveLayout("office", removed);
+    if (afterDelete.some((o) => o.id === "plant-r")) bad("지운 화분이 다시 나타남");
+    if (!afterDelete.some((o) => o.id === "window1")) bad("저장 때문에 벽 장식이 빠짐");
+    const opts2 = { occupied: [], newId: () => "e-test" };
+    const spun = applyFurnitureEdit(defaultFurniture("office"), { op: "rotate", id: "portal-plaza" }, "office", opts2);
+    if (!spun.ok) bad("포탈 돌리기 실패");
+    else {
+      const patch = layoutPatchFromList(spun.list, "office");
+      const back = resolveLayout("office", patch);
+      const portal = back.find((o) => o.id === "portal-plaza");
+      if (!portal || portal.w !== 1 || portal.h !== 2 || portal.facing !== "E") bad("돌린 포탈이 저장 뒤에 풀림");
+      const again = layoutPatchFromList(back, "office");
+      if (JSON.stringify(again) !== JSON.stringify(patch)) bad("배치 차이가 왕복하면 달라짐");
+    }
+    const shifted = applyFurnitureEdit(defaultFurniture("office"), { op: "move", id: "plant-r", x: 14, y: 6 }, "office", opts2);
+    if (!shifted.ok) bad("화분 옮기기 실패");
+    else {
+      const patch = layoutPatchFromList(shifted.list, "office");
+      const back = resolveLayout("office", patch);
+      const plantR = back.find((o) => o.id === "plant-r");
+      if (!plantR || plantR.x !== 14 || plantR.y !== 6) bad("옮긴 화분이 왕복 뒤에 풀림");
+      if (back.find((o) => o.id === "portal-plaza")?.x !== 7) bad("손대지 않은 포탈 위치가 바뀜");
+      const sofaN = (list) => list.filter((o) => o.kind === "sofa").length;
+      if (sofaN(back) !== sofaN(defaultFurniture("office"))) bad("손대지 않은 소파 자리가 저장 뒤에 달라짐");
+    }
+    n += 8;
+  }
 }
 if (fails) {
   console.log("실패 " + fails + "건");
