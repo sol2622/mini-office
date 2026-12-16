@@ -1453,9 +1453,6 @@ export class OfficeScene {
       });
     }
     this.tickEnv(dt);
-    if (this.motionOk()) {
-      for (const p of this.portalSprites) p.sprite.alpha = 0.78 + 0.22 * Math.sin(this.clock * 3.4);
-    }
     this.steam = this.steam.filter((s) => {
       s.t += dt;
       if (s.t < 0) {
