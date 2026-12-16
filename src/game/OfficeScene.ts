@@ -1082,6 +1082,38 @@ export class OfficeScene {
     return a ? { x: a.x, y: a.y, dir: a.dir, moving: a.moving } : null;
   }
 
+  /**
+   * 자리 가구로 걸어가요. 누른 칸이 그 자리 안이면 그 칸(2칸 벤치의 가운데 포함)을 먼저 고르고,
+   * 아니면 가까운 칸으로 가요. 그 칸에 도착해 멈추면 앉은 자세와 상태가 확정돼요.
+   */
+  private approachSeat(it: Furniture, tx: number, ty: number) {
+    const tiles: [number, number][] = [];
+    for (let y = it.y; y < it.y + it.h; y++) for (let x = it.x; x < it.x + it.w; x++) tiles.push([x, y]);
+    const me = this.me();
+    const inside = tx >= it.x && tx < it.x + it.w && ty >= it.y && ty < it.y + it.h;
+    tiles.sort((a, b) => {
+      const score = ([x, y]: [number, number]) => {
+        const prefer = inside && x === tx && y === ty ? -1_000_000 : 0;
+        const dist = me ? Math.hypot((x + 0.5) * TILE - me.x, (y + 0.5) * TILE - me.y) : 0;
+        return prefer + dist;
+      };
+      return score(a) - score(b);
+    });
+    for (const [x, y] of tiles) if (this.walkToTile(x, y)) return;
+  }
+
+  /** 맨 위에 그려진 가구 그림. 불투명한 곳이 자리(의자·벤치·소파)면 그 가구, 다른 가구면 null. */
+  private seatSpriteAt(pos: { x: number; y: number }): Furniture | null {
+    const sprites = [...this.spriteOwner.keys()].sort((a, b) => b.zIndex - a.zIndex);
+    for (const sp of sprites) {
+      const own = this.spriteOwner.get(sp)!;
+      if (own.it.kind === "rug") continue;
+      if (!this.hitOpaque(sp, own.canvas, pos)) continue;
+      return own.it.seat ? own.it : null;
+    }
+    return null;
+  }
+
   /** 테스트/접근성용: 특정 타일로 걸어가기 */
   walkToTile(tx: number, ty: number): boolean {
     const me = this.me();
@@ -1229,12 +1261,17 @@ export class OfficeScene {
       else this.walkToTile(s.it.x, s.it.y + s.it.h);
       return;
     }
-    // 의자·소파·암체어: 좌석 타일(또는 인접 칸)을 누르면 그 자리로 걸어가 앉아요
+    // 의자·벤치·소파: 그림(등받이)이나 자리 칸을 누르면 그 칸으로 걸어가요. 도착해서 멈추면 앉기가 확정돼요.
+    const drawnSeat = this.seatSpriteAt(pos);
+    if (drawnSeat) {
+      this.approachSeat(drawnSeat, tx, ty);
+      return;
+    }
     const seatHere = this.mapFurniture().find(
       (it) => it.seat && tx >= it.x && tx < it.x + it.w && ty >= it.y && ty < it.y + it.h,
     );
     if (seatHere) {
-      this.walkToTile(seatHere.x + Math.floor(seatHere.w / 2), seatHere.y + Math.floor(seatHere.h / 2));
+      this.approachSeat(seatHere, tx, ty);
       return;
     }
     const nearSeat = this.mapFurniture().find((it) => {
@@ -1244,7 +1281,7 @@ export class OfficeScene {
       return Math.abs(sx - tx) + Math.abs(sy - ty) <= 1;
     });
     if (nearSeat) {
-      this.walkToTile(nearSeat.x + Math.floor(nearSeat.w / 2), nearSeat.y + Math.floor(nearSeat.h / 2));
+      this.approachSeat(nearSeat, tx, ty);
       return;
     }
 
