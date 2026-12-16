@@ -760,3 +760,176 @@ export function applyFurnitureEdit(list: Furniture[], edit: FurnitureOp, mapId: 
 export function isFurnitureList(v: unknown): v is Furniture[] {
   return Array.isArray(v) && v.length <= EDIT_LIMITS.maxItems + 20 && v.every((o) => o && typeof o === "object" && typeof o.id === "string" && typeof o.kind === "string" && Number.isInteger(o.x) && Number.isInteger(o.y) && Number.isInteger(o.w) && Number.isInteger(o.h));
 }
+
+/**
+ * 방에 저장하는 편집 차이.
+ * 통째로 저장하면 다음 배포의 기본 배치(벤치 방향, 새로 넣은 가구)가 방마다 얼어붙어요.
+ * 그래서 사용자가 옮기거나 돌리거나 지운 것만 기억하고, 나머지는 지금 코드의 기본 배치를 써요.
+ */
+export type LayoutEdit = { id: string; x: number; y: number; w?: number; h?: number; facing?: Facing };
+export type LayoutPatch = { v: 2; deleted: string[]; edits: LayoutEdit[]; added: Furniture[] };
+
+const FACINGS: readonly Facing[] = ["N", "E", "S", "W"];
+
+function facingEditable(kind: FurnitureKind): boolean {
+  const spec = KIND_SPECS[kind];
+  return !!spec && spec.facings.length >= 2;
+}
+
+/** 돌리거나 가로·세로를 바꿀 수 있는 가구만 크기를 사용자 편집으로 기억해요. */
+function sizeEditable(kind: FurnitureKind): boolean {
+  const spec = KIND_SPECS[kind];
+  if (!spec) return false;
+  return !!spec.swap || spec.facings.length >= 2;
+}
+
+function isFacing(v: unknown): v is Facing {
+  return typeof v === "string" && (FACINGS as readonly string[]).includes(v);
+}
+
+/** 기본 가구와 비교해, 사용자가 실제로 바꾼 칸·방향·크기만 추려요. 방향만 코드에서 고친 벤치·트럭은 편집이 아니에요. */
+function layoutEditFrom(saved: Furniture, base: Furniture): LayoutEdit | null {
+  if (!isEditableKind(base.kind) || saved.kind !== base.kind) return null;
+  const edit: LayoutEdit = { id: base.id, x: saved.x, y: saved.y };
+  let changed = saved.x !== base.x || saved.y !== base.y;
+  if (facingEditable(base.kind) && saved.facing && saved.facing !== base.facing) {
+    edit.facing = saved.facing;
+    changed = true;
+  }
+  if (sizeEditable(base.kind) && saved.w === base.h && saved.h === base.w && saved.w !== saved.h) {
+    edit.w = saved.w;
+    edit.h = saved.h;
+    changed = true;
+  }
+  return changed ? edit : null;
+}
+
+function emptyPatch(patch: LayoutPatch): boolean {
+  return patch.deleted.length === 0 && patch.edits.length === 0 && patch.added.length === 0;
+}
+
+/**
+ * 지금 화면에 있는 가구 목록을, 기본 배치와의 차이로 바꿔요.
+ * 차이가 없으면 null (저장을 지우고 기본 배치를 따라가게).
+ */
+export function layoutPatchFromList(list: Furniture[], mapId: MapId): LayoutPatch | null {
+  const defaults = defaultFurniture(mapId);
+  const savedById = new Map(list.map((o) => [o.id, o]));
+  const defIds = new Set(defaults.map((o) => o.id));
+  const deleted: string[] = [];
+  const edits: LayoutEdit[] = [];
+  for (const base of defaults) {
+    if (base.kind === "sofa" || !isEditableKind(base.kind)) continue;
+    const saved = savedById.get(base.id);
+    if (!saved) {
+      deleted.push(base.id);
+      continue;
+    }
+    const edit = layoutEditFrom(saved, base);
+    if (edit) edits.push(edit);
+  }
+  const added = list.filter((o) => !defIds.has(o.id) && o.kind !== "sofa" && isEditableKind(o.kind)).map((o) => ({ ...o }));
+  const patch: LayoutPatch = { v: 2, deleted, edits, added };
+  return emptyPatch(patch) ? null : patch;
+}
+
+function asPatch(v: unknown): LayoutPatch | null {
+  if (!v || typeof v !== "object" || (v as { v?: unknown }).v !== 2) return null;
+  const raw = v as { deleted?: unknown; edits?: unknown; added?: unknown };
+  if (!Array.isArray(raw.deleted) || !Array.isArray(raw.edits) || !Array.isArray(raw.added)) return null;
+  if (raw.deleted.length > EDIT_LIMITS.maxItems || raw.edits.length > EDIT_LIMITS.maxItems) return null;
+  const deleted: string[] = [];
+  for (const id of raw.deleted) {
+    if (typeof id !== "string" || !id || id.length > EDIT_LIMITS.idMax) return null;
+    deleted.push(id);
+  }
+  const edits: LayoutEdit[] = [];
+  for (const e of raw.edits) {
+    if (!e || typeof e !== "object") return null;
+    const o = e as Partial<LayoutEdit>;
+    if (typeof o.id !== "string" || !o.id || o.id.length > EDIT_LIMITS.idMax) return null;
+    if (!Number.isInteger(o.x) || !Number.isInteger(o.y)) return null;
+    const edit: LayoutEdit = { id: o.id, x: o.x as number, y: o.y as number };
+    if (o.w != null || o.h != null) {
+      if (!Number.isInteger(o.w) || !Number.isInteger(o.h)) return null;
+      edit.w = o.w as number;
+      edit.h = o.h as number;
+    }
+    if (o.facing != null) {
+      if (!isFacing(o.facing)) return null;
+      edit.facing = o.facing;
+    }
+    edits.push(edit);
+  }
+  if (!isFurnitureList(raw.added)) return null;
+  const patch: LayoutPatch = { v: 2, deleted, edits, added: raw.added.map((o) => ({ ...o })) };
+  return emptyPatch(patch) ? null : patch;
+}
+
+/**
+ * 저장소 값을 편집 차이로 읽어요.
+ * - 예전 형식(가구 배열 전체)이면 legacy. 차이가 없으면 patch 는 null 이라 키를 지워요.
+ * - v2 이면 keep. 깨진 값은 무시하고 저장은 그대로 둬요.
+ */
+export function readStoredLayout(stored: unknown, mapId: MapId): { patch: LayoutPatch | null; rewrite: "legacy" | "keep" } {
+  if (Array.isArray(stored)) {
+    // 배열이 가구 목록이 아니면 그대로 두고 기본 배치를 써요. 저장을 지우지 않아요.
+    if (!isFurnitureList(stored)) return { patch: null, rewrite: "keep" };
+    return { patch: layoutPatchFromList(stored, mapId), rewrite: "legacy" };
+  }
+  if (stored == null) return { patch: null, rewrite: "keep" };
+  return { patch: asPatch(stored), rewrite: "keep" };
+}
+
+/**
+ * 기본 배치 위에 저장된 차이를 덮어요.
+ * 손대지 않은 가구는 지금 기본값(방향·새 가구)을 따르고, 옮기거나 돌리거나 지운 것만 저장을 따라요.
+ */
+export function resolveLayout(mapId: MapId, patch: LayoutPatch | null): Furniture[] {
+  if (!patch) return defaultFurniture(mapId);
+  const defaults = defaultFurniture(mapId);
+  const deleted = new Set(patch.deleted);
+  const editById = new Map(patch.edits.map((e) => [e.id, e]));
+  const out: Furniture[] = [];
+  for (const base of defaults) {
+    if (base.kind === "sofa" || !isEditableKind(base.kind)) continue;
+    if (deleted.has(base.id)) continue;
+    const edit = editById.get(base.id);
+    if (!edit) {
+      out.push({ ...base });
+      continue;
+    }
+    const next: Furniture = { ...base, x: edit.x, y: edit.y };
+    if (edit.facing && facingEditable(base.kind)) next.facing = edit.facing;
+    if (edit.w != null && edit.h != null && sizeEditable(base.kind)) {
+      next.w = edit.w;
+      next.h = edit.h;
+    }
+    out.push(next);
+  }
+  const defIds = new Set(defaults.map((o) => o.id));
+  const seen = new Set(out.map((o) => o.id));
+  for (const extra of patch.added) {
+    if (defIds.has(extra.id) || seen.has(extra.id) || extra.kind === "sofa" || !isEditableKind(extra.kind)) continue;
+    out.push({ ...extra });
+    seen.add(extra.id);
+  }
+  // 마지막 포탈은 저장이 깨져도 남겨 두어요.
+  const need = otherMap(mapId);
+  if (!out.some((o) => o.kind === "portal" && o.portalTo === need)) {
+    for (const base of defaults) if (base.kind === "portal" && base.portalTo === need) out.push({ ...base });
+  }
+  for (const base of defaults) if (!isEditableKind(base.kind) && base.kind !== "sofa") out.push({ ...base });
+  const seatEdited = new Set<string>([...editById.keys(), ...patch.added.map((o) => o.id)]);
+  const withSeats: Furniture[] = out.filter((o) => o.kind !== "sofa");
+  for (const set of withSeats) {
+    if (set.kind !== "sofaSet") continue;
+    if (seatEdited.has(set.id)) withSeats.push(...makeSofaSeats(set));
+    else {
+      for (const base of defaults) {
+        if (base.kind === "sofa" && base.x >= set.x && base.x < set.x + set.w && base.y >= set.y && base.y < set.y + set.h) withSeats.push({ ...base });
+      }
+    }
+  }
+  return withSeats;
+}

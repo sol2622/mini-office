@@ -23,12 +23,15 @@ import {
   applyFurnitureEdit,
   buildMapDef,
   getMap,
-  isFurnitureList,
   isMapId,
+  layoutPatchFromList,
+  readStoredLayout,
+  resolveLayout,
   safeSpawn,
   segmentWalkable,
   walkable,
   type Furniture,
+  type LayoutPatch,
   type MapDef,
   type MapId,
 } from "../src/shared/map";
@@ -113,7 +116,7 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
   private chat: ChatMessage[] | null = null;
   private board: BoardPost[] | null = null;
   /** 편집된 배치(맵별, 없으면 기본). null = 아직 저장소에서 안 읽음 */
-  private layouts: Partial<Record<MapId, Furniture[]>> | null = null;
+  private layouts: Partial<Record<MapId, LayoutPatch>> | null = null;
   private mapDefs: Partial<Record<MapId, MapDef>> = {};
 
   constructor(ctx: DurableObjectState, env: LimitEnv) {
@@ -317,13 +320,19 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
     return this.board;
   }
 
-  /** 편집된 배치(맵별). 저장된 값이 깨졌으면 무시하고 기본 배치를 써요. */
-  private async loadLayouts(): Promise<Partial<Record<MapId, Furniture[]>>> {
+  /** 편집 차이(맵별). 예전 전체 목록은 읽을 때 차이로 바꾸고, 손대지 않은 가구는 기본 배치를 따라요. */
+  private async loadLayouts(): Promise<Partial<Record<MapId, LayoutPatch>>> {
     if (!this.layouts) {
-      const out: Partial<Record<MapId, Furniture[]>> = {};
+      const out: Partial<Record<MapId, LayoutPatch>> = {};
       for (const m of MAP_IDS) {
         const v = await this.ctx.storage.get<unknown>(layoutKey(m));
-        if (isFurnitureList(v)) out[m] = v;
+        const read = readStoredLayout(v, m);
+        // 가구 배열로 저장돼 있던 방은, 사용자가 바꾼 것만 남기고 다시 적어요. 다른 저장 값은 지우지 않아요.
+        if (read.rewrite === "legacy") {
+          if (read.patch) await this.ctx.storage.put(layoutKey(m), read.patch);
+          else await this.ctx.storage.delete(layoutKey(m));
+        }
+        if (read.patch) out[m] = read.patch;
       }
       this.layouts = out;
       this.mapDefs = {};
@@ -331,12 +340,12 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
     return this.layouts;
   }
 
-  /** 이 방의 맵 정의(충돌·자리). 편집된 배치가 있으면 그걸로 만들어요. */
+  /** 이 방의 맵 정의(충돌·자리). 편집 차이가 있으면 기본 배치 위에 덮어서 만들어요. */
   private async mapDef(mapId: MapId): Promise<MapDef> {
     const layouts = await this.loadLayouts();
     let d = this.mapDefs[mapId];
     if (!d) {
-      d = layouts[mapId] ? buildMapDef(mapId, layouts[mapId]!) : getMap(mapId);
+      d = layouts[mapId] ? buildMapDef(mapId, resolveLayout(mapId, layouts[mapId]!)) : getMap(mapId);
       this.mapDefs[mapId] = d;
     }
     return d;
@@ -345,16 +354,17 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
   /** 배치를 바꾸고(저장·캐시) 모두에게 알려요. 바뀐 배치 때문에 막힌 칸에 선 사람은 가까운 빈칸으로 옮겨요. */
   private async setLayout(mapId: MapId, list: Furniture[] | null, by?: string, changed?: string) {
     const layouts = await this.loadLayouts();
-    if (list) {
-      layouts[mapId] = list;
-      await this.ctx.storage.put(layoutKey(mapId), list);
+    const patch = list ? layoutPatchFromList(list, mapId) : null;
+    if (patch) {
+      layouts[mapId] = patch;
+      await this.ctx.storage.put(layoutKey(mapId), patch);
     } else {
       delete layouts[mapId];
       await this.ctx.storage.delete(layoutKey(mapId));
     }
     delete this.mapDefs[mapId];
     const def = await this.mapDef(mapId);
-    this.broadcast({ t: "layout", mapId, furniture: def.furniture, custom: !!list, by, changed });
+    this.broadcast({ t: "layout", mapId, furniture: def.furniture, custom: !!patch, by, changed });
     for (const { ws, user } of this.joinedSockets()) {
       if ((user.mapId ?? "office") !== mapId || walkable(user.x, user.y, 1, def)) continue;
       const [sx, sy] = safeSpawn(def, [[user.x, user.y], def.portalSpawn]);
@@ -477,7 +487,9 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
       ws.serializeAttachment(a);
       const chat = await this.loadChat();
       const board = await this.loadBoard();
-      const layouts = await this.loadLayouts();
+      const stored = await this.loadLayouts();
+      const layouts: Partial<Record<MapId, Furniture[]>> = {};
+      for (const m of MAP_IDS) if (stored[m]) layouts[m] = (await this.mapDef(m)).furniture;
       this.send(ws, { t: "welcome", you: user.id, users: [user, ...others.map((o) => o.user)], chat: chat.slice(-50), board, layouts });
       this.broadcast({ t: "joined", user }, ws);
       await this.reschedule(); // 이제 join 타임아웃 대상이 아니에요
