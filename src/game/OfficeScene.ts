@@ -111,6 +111,18 @@ const BUBBLE_PAD_X = 9;
 const BUBBLE_PAD_Y = 6;
 const BUBBLE_TAIL = 7;
 
+/** 멀리서 누른 물건. 그 근처까지 걸어가 멈추면 사용이 확정돼요. */
+type PendingUse = {
+  mapId: MapId;
+  cx: number;
+  cy: number;
+  reach: number;
+  face?: Dir;
+  kind: "coffee" | "shop" | "food" | "warp";
+  food?: "icecream" | "hotdog";
+  warpTo?: MapId;
+};
+
 export interface SceneCallbacks {
   onMove(x: number, y: number, dir: Dir, moving: boolean): void;
   onSeat(kind: "focus" | "chat"): void;
@@ -143,6 +155,8 @@ export class OfficeScene {
   private foodSprites: { sprite: Sprite; food: "icecream" | "hotdog"; it: Furniture }[] = [];
   private shopSprites: { sprite: Sprite; it: Furniture }[] = [];
   private lastPortalKey = "";
+  /** 클릭·터치로 걸어가는 중인 물건. 키보드·조이스틱으로 벗어나면 취소돼요. */
+  private pendingUse: PendingUse | null = null;
   /** 이동 속도 배율(신발 등). 기본 1 */
   private speedMult = 1;
   private cb: SceneCallbacks;
@@ -327,6 +341,7 @@ export class OfficeScene {
     this.mapId = mapId;
     if (this.selectedId) this.selectFurniture(null);
     this.path = [];
+    this.pendingUse = null;
     this.lastPortalKey = "";
     this.lastSeatKey = "";
     this.artEpoch++;
@@ -512,7 +527,10 @@ export class OfficeScene {
   /** 가상 조이스틱: 화면 방향 8방향(각 -1/0/1). 기존 이동 경로(stepMe)를 그대로 써서 서버 검증도 같아요. */
   setJoystick(sx: number, sy: number) {
     this.joy = { sx: Math.sign(sx), sy: Math.sign(sy) };
-    if (sx || sy) this.path = []; // 클릭 이동 중이어도 조이스틱이 먼저
+    if (sx || sy) {
+      this.path = []; // 클릭 이동 중이어도 조이스틱이 먼저
+      this.pendingUse = null;
+    }
   }
 
   destroy() {
@@ -1102,6 +1120,45 @@ export class OfficeScene {
     for (const [x, y] of tiles) if (this.walkToTile(x, y)) return;
   }
 
+  /**
+   * 물건 쪽으로 걸어가요. 이미 근처면 바로 쓰고, 멀면 도착해서 멈췄을 때 사용이 확정돼요.
+   * 커피·포탈·푸드트럭·상점의 가까운 거리 기준은 클릭할 때와 같아요.
+   */
+  private beginUse(tx: number, ty: number, use: Omit<PendingUse, "mapId">) {
+    const me = this.me();
+    if (!me) return;
+    const full: PendingUse = { ...use, mapId: this.mapId };
+    if (Math.hypot(me.x - use.cx, me.y - use.cy) < use.reach) {
+      this.pendingUse = null;
+      this.finishUse(me, full);
+      return;
+    }
+    if (!this.walkToTile(tx, ty)) return;
+    this.pendingUse = full;
+  }
+
+  private finishUse(me: Avatar, use: PendingUse) {
+    if (use.face) me.dir = use.face;
+    if (use.kind === "warp") {
+      if (use.warpTo) this.cb.onWarp(use.warpTo);
+      return;
+    }
+    if (use.kind === "food") this.cb.onInteract("food", use.food);
+    else this.cb.onInteract(use.kind);
+  }
+
+  /** 걸어가던 물건 근처에 멈추면 사용을 확정해요. 길이 남아 있으면 아직 도착 전이에요. */
+  private confirmPendingUse(me: Avatar, moving: boolean, x0: number, y0: number) {
+    const use = this.pendingUse;
+    if (!use) return;
+    const stopped = !moving && this.path.length === 0;
+    const stuck = moving && this.path.length > 0 && me.x === x0 && me.y === y0;
+    if (!stopped && !stuck) return;
+    this.pendingUse = null;
+    if (use.mapId !== this.mapId) return;
+    if (Math.hypot(me.x - use.cx, me.y - use.cy) < use.reach) this.finishUse(me, use);
+  }
+
   /** 맨 위에 그려진 가구 그림. 불투명한 곳이 자리(의자·벤치·소파)면 그 가구, 다른 가구면 null. */
   private seatSpriteAt(pos: { x: number; y: number }): Furniture | null {
     const sprites = [...this.spriteOwner.keys()].sort((a, b) => b.zIndex - a.zIndex);
@@ -1118,6 +1175,7 @@ export class OfficeScene {
   walkToTile(tx: number, ty: number): boolean {
     const me = this.me();
     if (!me) return false;
+    this.pendingUse = null;
     const p = planPath(me.x, me.y, tx, ty, this.mapId);
     if (!p) return false;
     this.path = p;
@@ -1139,6 +1197,7 @@ export class OfficeScene {
     me.x = x;
     me.y = y;
     this.path = [];
+    this.pendingUse = null;
     this.lastSent = { x: Math.round(x), y: Math.round(y), dir: me.dir, moving: me.moving, at: performance.now() };
   }
 
@@ -1153,6 +1212,7 @@ export class OfficeScene {
       e.preventDefault();
       this.keys.add(k);
       this.path = [];
+      this.pendingUse = null;
     }
   };
   private onKeyUp = (e: KeyboardEvent) => this.keys.delete(e.key.toLowerCase());
@@ -1213,27 +1273,30 @@ export class OfficeScene {
       return;
     }
     const c = this.coffee;
-    // 커피머신 클릭(카운터 위에 올라간 머신 그림 영역)
+    // 커피머신 클릭(카운터 위에 올라간 머신 그림 영역). 멀면 앞칸까지 걸어가 도착하면 뽑기 창이 열려요.
     const cs = this.coffeeSprite;
     if (c && cs && this.hitSprite(cs, pos)) {
-      const near = Math.hypot(me.x - (c.x * TILE + TILE / 2), me.y - (c.y * TILE + TILE / 2)) < TILE * 2.6;
-      if (near) {
-        me.dir = FACING_DIR[OPPOSITE[c.facing ?? "S"]];
-        this.cb.onInteract("coffee");
-      } else {
-        const fd = FACING_DELTA[c.facing ?? "S"];
-        this.walkToTile(c.x + fd[0], c.y + fd[1]);
-      }
+      const fd = FACING_DELTA[c.facing ?? "S"];
+      this.beginUse(c.x + fd[0], c.y + fd[1], {
+        cx: c.x * TILE + TILE / 2,
+        cy: c.y * TILE + TILE / 2,
+        reach: TILE * 2.6,
+        face: FACING_DIR[OPPOSITE[c.facing ?? "S"]],
+        kind: "coffee",
+      });
       return;
     }
     for (const p of this.portalSprites) {
       if (!this.hitSprite(p.sprite, pos)) continue;
       const portal = this.mapFurniture().find((f) => f.interactive === "portal" && f.portalTo === p.to);
       if (portal) {
-        const cx = (portal.x + portal.w / 2) * TILE;
-        const cy = (portal.y + portal.h / 2) * TILE;
-        if (Math.hypot(me.x - cx, me.y - cy) < TILE * 2.8) this.cb.onWarp(p.to);
-        else this.walkToTile(portal.x, Math.max(0, portal.y - 1));
+        this.beginUse(portal.x, Math.max(0, portal.y - 1), {
+          cx: (portal.x + portal.w / 2) * TILE,
+          cy: (portal.y + portal.h / 2) * TILE,
+          reach: TILE * 2.8,
+          kind: "warp",
+          warpTo: p.to,
+        });
       }
       return;
     }
@@ -1247,18 +1310,23 @@ export class OfficeScene {
     }
     for (const f of this.foodSprites) {
       if (!this.hitSprite(f.sprite, pos)) continue;
-      const cx = (f.it.x + f.it.w / 2) * TILE;
-      const cy = (f.it.y + f.it.h / 2) * TILE;
-      if (Math.hypot(me.x - cx, me.y - cy) < TILE * 3) this.cb.onInteract("food", f.food);
-      else this.walkToTile(f.it.x, f.it.y + f.it.h);
+      this.beginUse(f.it.x, f.it.y + f.it.h, {
+        cx: (f.it.x + f.it.w / 2) * TILE,
+        cy: (f.it.y + f.it.h / 2) * TILE,
+        reach: TILE * 3,
+        kind: "food",
+        food: f.food,
+      });
       return;
     }
     for (const s of this.shopSprites) {
       if (!this.hitSprite(s.sprite, pos)) continue;
-      const cx = (s.it.x + s.it.w / 2) * TILE;
-      const cy = (s.it.y + s.it.h / 2) * TILE;
-      if (Math.hypot(me.x - cx, me.y - cy) < TILE * 3.2) this.cb.onInteract("shop");
-      else this.walkToTile(s.it.x, s.it.y + s.it.h);
+      this.beginUse(s.it.x, s.it.y + s.it.h, {
+        cx: (s.it.x + s.it.w / 2) * TILE,
+        cy: (s.it.y + s.it.h / 2) * TILE,
+        reach: TILE * 3.2,
+        kind: "shop",
+      });
       return;
     }
     // 의자·벤치·소파: 그림(등받이)이나 자리 칸을 누르면 그 칸으로 걸어가요. 도착해서 멈추면 앉기가 확정돼요.
@@ -1559,9 +1627,12 @@ export class OfficeScene {
   }
 
   private stepMe(me: Avatar, dt: number, now: number) {
+    const x0 = me.x;
+    const y0 = me.y;
     let vx = 0;
     let vy = 0;
     const k = this.keys;
+    if (k.size > 0 || this.joy.sx !== 0 || this.joy.sy !== 0) this.pendingUse = null;
     // 키는 화면 방향 그대로: →는 화면 오른쪽, ↑는 화면 위쪽으로 가요.
     // 화면 방향(sx, sy)을 바닥 좌표로 바꾸면 → = (+1, -1), ↑ = (-1, -1) 이에요.
     let sx = 0;
@@ -1615,6 +1686,7 @@ export class OfficeScene {
       me.dir = isoDir(vx, vy, me.dir);
     }
     me.moving = moving;
+    this.confirmPendingUse(me, moving, x0, y0);
 
     // 자리 앉기 → 상태 자동 변경 (멈췄을 때 의자/소파 타일 위면 앉은 걸로 봐요)
     if (!moving) {
