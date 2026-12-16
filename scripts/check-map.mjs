@@ -33,6 +33,14 @@ for (const [mapId, map] of Object.entries(MAPS)) {
     // 같은 칸에 다른 고체 가구 없음
     if (at(c.x, c.y, (o) => o !== c && o.solid).length) bad(where(c) + " 고체 가구와 겹침");
   }
+  // 자리 가구의 모든 칸(2칸 벤치의 둘째 칸 포함)이 같은 자리·방향이어야 해요
+  for (const s of F.filter((o) => o.seat)) {
+    const face = s.facing ?? "N";
+    for (let y = s.y; y < s.y + s.h; y++) for (let x = s.x; x < s.x + s.w; x++) {
+      if (map.seats.get(x + "," + y) !== s.seat) bad(where(s) + " 자리 칸 " + x + "," + y + " 이 좌석이 아님");
+      if (map.seatFacings.get(x + "," + y) !== face) bad(where(s) + " 자리 방향 " + x + "," + y);
+    }
+  }
   // 2) 책상/테이블마다 의자 수: 책상은 모니터(너비) 수만큼
   for (const d of F.filter((o) => o.kind === "desk")) {
     const n = F.filter((c) => c.kind === "chair" && inside(d, c.x + FACING_DELTA[c.facing][0], c.y + FACING_DELTA[c.facing][1])).length;

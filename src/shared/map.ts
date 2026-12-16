@@ -148,12 +148,24 @@ function buildBlocked(furniture: Furniture[], softBorder: boolean): boolean[][] 
   return g;
 }
 
+/** 자리 가구가 차지하는 칸마다 같은 자리·방향을 넣어요. 2칸 벤치의 가운데(둘째 칸)도 앉는 자리예요. */
+function eachSeatTile(furniture: Furniture[], fn: (it: Furniture, x: number, y: number) => void) {
+  for (const it of furniture) {
+    if (!it.seat) continue;
+    for (let y = it.y; y < it.y + it.h; y++) for (let x = it.x; x < it.x + it.w; x++) fn(it, x, y);
+  }
+}
+
 function seatsOf(furniture: Furniture[]): Map<string, "focus" | "chat"> {
-  return new Map(furniture.filter((it) => it.seat).map((it) => [`${it.x},${it.y}`, it.seat!]));
+  const seats = new Map<string, "focus" | "chat">();
+  eachSeatTile(furniture, (it, x, y) => seats.set(`${x},${y}`, it.seat!));
+  return seats;
 }
 
 function seatFacingsOf(furniture: Furniture[]): Map<string, Facing> {
-  return new Map(furniture.filter((it) => it.seat).map((it) => [it.x + "," + it.y, it.facing ?? "N"]));
+  const facings = new Map<string, Facing>();
+  eachSeatTile(furniture, (it, x, y) => facings.set(x + "," + y, it.facing ?? "N"));
+  return facings;
 }
 
 function pxSpawns(tiles: [number, number][]): [number, number][] {
