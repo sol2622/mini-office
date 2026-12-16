@@ -5,7 +5,7 @@ import type { AvatarConfig } from "../shared/avatar";
 import { FACING_DELTA, OPPOSITE, TILE, editTarget, getMap, interiorFoodTruck, planPath, portalAt, seatAt, seatFacingAt, setMapFurniture, tileBlocked, walkable, type Facing, type Furniture, type MapId } from "../shared/map";
 // portalAt: stepMe에서 포탈 자동 워프에 써요
 import { MOVE_MAX_STEP_PX, MOVE_MIN_INTERVAL_MS, MOVE_SPEED, STATUS_LABEL, type Dir, type Emote, type HeldItem, type Status, type TimerState, type UserState } from "../shared/protocol";
-import { DIR_ROWS, FRAME_H, FRAME_W, WALK_CYCLE, buildAvatarSheet } from "../avatar/draw";
+import { DIR_ROWS, FRAME_H, FRAME_W, SIT_FRAME, WALK_CYCLE, buildAvatarSheet } from "../avatar/draw";
 import { FRAME_H_HQ, FRAME_W_HQ, buildAvatarSheetHq } from "../avatar/drawHq";
 import { FURNITURE_ART } from "../assets/manifest";
 import { ART_RES, cachedFurnitureArt, drawBackground, invalidateFurnitureCache, trimFurnitureCache } from "./art";
@@ -856,8 +856,9 @@ export class OfficeScene {
     const sheet = ownTex(hq ? buildAvatarSheetHq(cfg) : buildAvatarSheet(cfg));
     if (hq) sheet.source.scaleMode = "linear";
     this.sheetsMade++;
+    const cols = hq ? 3 : SIT_FRAME + 1;
     const frames = DIR_ROWS.map((_, row) =>
-      [0, 1, 2].map((f) => new Texture({ source: sheet.source, frame: new Rectangle(f * fw, row * fh, fw, fh) })),
+      Array.from({ length: cols }, (_, f) => new Texture({ source: sheet.source, frame: new Rectangle(f * fw, row * fh, fw, fh) })),
     );
     return { sheet, frames };
   }
@@ -1379,7 +1380,6 @@ export class OfficeScene {
       }
       const walking = a.isMe ? a.moving : a.moving || Math.hypot(a.tx - a.x, a.ty - a.y) > 1.5;
       a.animT = walking ? a.animT + dt : 0;
-      const frame = walking ? WALK_CYCLE[Math.floor(a.animT * 8) % WALK_CYCLE.length] : 0;
       const sitting = !walking && !!seatAt(a.x, a.y, a.mapId);
       if (sitting) {
         // 앉아 있으면 의자가 보는 쪽(책상·테이블)을 봐요
@@ -1387,6 +1387,8 @@ export class OfficeScene {
         if (sf) a.dir = FACING_DIR[sf];
       }
       const row = DIR_ROWS.indexOf(a.dir);
+      const idle = sitting && a.frames[row] && a.frames[row].length > SIT_FRAME ? SIT_FRAME : 0;
+      const frame = walking ? WALK_CYCLE[Math.floor(a.animT * 8) % WALK_CYCLE.length] : idle;
       a.sprite.texture = a.frames[row][frame];
       const sp = toScreen(a.x, a.y, sitting ? SIT_LIFT : 0);
       // 중·상: 서 있을 때 숨쉬기, 걸을 때 위아래 통통 + 좌우 기울기
