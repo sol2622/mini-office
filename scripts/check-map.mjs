@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 지도 배치 검사: 의자 방향·소속, 가구 겹침, 화분 간격, 러그 안 의자, 스폰/도달 가능 여부. 사용: node scripts/check-map.mjs
-import { MAPS, FACING_DELTA, TILE, WALL_LIGHTS } from "../src/shared/map.ts";
+import { MAPS, FACING_DELTA, TILE, WALL_LIGHTS, KIND_SPECS, applyFurnitureEdit, buildMapDef, checkPlacement, defaultFurniture, editTarget, safeSpawn } from "../src/shared/map.ts";
 
 let fails = 0;
 const bad = (m) => {
@@ -154,6 +154,92 @@ for (const [mapId, map] of Object.entries(MAPS)) {
     if (blocked(Math.floor(px / TILE), Math.floor(py / TILE)) || inside(p, Math.floor(px / TILE), Math.floor(py / TILE))) bad(mapId + " portalSpawn 이 막혔거나 포탈 위");
   }
   console.log(mapId + ": 가구 " + F.length + "개, 의자 " + F.filter((o) => o.kind === "chair").length + " + 식탁 의자 " + F.filter((o) => o.kind === "diningChair").length + ", 걸을 수 있는 칸 " + seen.size);
+}
+// 8) 편집 모드: 처음 배치가 서버 검증을 통과하고, 추가·옮기기·돌리기·지우기·포탈 편집이 규칙대로 동작해요
+{
+  let n = 0;
+  const expectOk = (name, res) => {
+    n++;
+    if (!res.ok) bad("편집 " + name + " 실패: " + res.error);
+    return res.ok ? res : null;
+  };
+  const expectErr = (name, res) => {
+    n++;
+    if (res.ok) bad("편집 " + name + " 은 거절돼야 함");
+  };
+  for (const mapId of ["office", "plaza"]) {
+    const list = defaultFurniture(mapId);
+    for (const it of list) {
+      if (!KIND_SPECS[it.kind]) continue;
+      const err = checkPlacement(list, it, mapId, new Set([it.id]));
+      if (err) bad(mapId + ":" + it.id + " 처음 배치가 편집 검증에 걸림: " + err);
+    }
+    const def = buildMapDef(mapId, list);
+    if (JSON.stringify(def.blocked) !== JSON.stringify(MAPS[mapId].blocked)) bad(mapId + " buildMapDef 충돌표가 기본과 다름");
+  }
+  let id = 0;
+  const opts = { newId: () => "t" + id++ };
+  const L = defaultFurniture("office");
+  const get = (list, i) => list.find((o) => o.id === i);
+  // 옮기기
+  const mv = expectOk("옮기기", applyFurnitureEdit(L, { op: "move", id: "plant-r", x: 15, y: 6 }, "office", opts));
+  if (mv && (get(mv.list, "plant-r").y !== 6 || get(L, "plant-r").y !== 5)) bad("옮기기 결과가 이상함(원본이 바뀌었거나 위치가 그대로)");
+  expectErr("방 밖으로 옮기기", applyFurnitureEdit(L, { op: "move", id: "plant-r", x: 16, y: 5 }, "office", opts));
+  expectErr("벽 줄로 옮기기", applyFurnitureEdit(L, { op: "move", id: "plant-r", x: 15, y: 1 }, "office", opts));
+  expectErr("책상과 겹치기", applyFurnitureEdit(L, { op: "move", id: "plant-r", x: 14, y: 2 }, "office", opts));
+  expectErr("사람이 선 칸에 고체 놓기", applyFurnitureEdit(L, { op: "move", id: "plant-r", x: 15, y: 6 }, "office", { ...opts, occupied: [[15, 6]] }));
+  expectErr("벽 장식(창문) 옮기기", applyFurnitureEdit(L, { op: "move", id: "window1", x: 6, y: 2 }, "office", opts));
+  expectErr("정수가 아닌 위치", applyFurnitureEdit(L, { op: "move", id: "plant-r", x: 15.5, y: 6 }, "office", opts));
+  // 돌리기
+  const rc = expectOk("의자 돌리기", applyFurnitureEdit(L, { op: "rotate", id: "desk0-s0" }, "office", opts));
+  if (rc && get(rc.list, "desk0-s0").facing !== "E") bad("의자 돌리기: N 다음은 E 여야 함(현재 " + get(rc.list, "desk0-s0").facing + ")");
+  expectErr("둥근 테이블 돌리기", applyFurnitureEdit(L, { op: "rotate", id: "round1" }, "office", opts));
+  const rt = expectOk("회의 테이블 돌리기", applyFurnitureEdit(L, { op: "rotate", id: "meet" }, "office", opts));
+  if (rt && (get(rt.list, "meet").w !== 2 || get(rt.list, "meet").h !== 3)) bad("회의 테이블 돌리기: 3x2 → 2x3 이어야 함");
+  // 소파 덩어리: 옮기면 자리도 같이, 돌리면 자리 방향도 같이
+  const sm = expectOk("소파 옮기기", applyFurnitureEdit(L, { op: "move", id: "sofa2", x: 11, y: 10 }, "office", opts));
+  if (sm) {
+    const seats = sm.list.filter((o) => o.kind === "sofa");
+    if (seats.length !== 4 || seats.some((o) => o.y !== 10)) bad("소파 옮기기: 자리 4개가 같이 옮겨져야 함");
+  }
+  const sr = expectOk("소파 돌리기", applyFurnitureEdit(L, { op: "rotate", id: "sofa-set" }, "office", opts));
+  if (sr) {
+    const set = get(sr.list, "sofa-set");
+    const seats = sr.list.filter((o) => o.kind === "sofa");
+    if (set.facing !== "E" || set.w !== 1 || set.h !== 4 || seats.length !== 4 || seats.some((o) => o.facing !== "E" || o.x !== set.x)) bad("소파 돌리기: E 방향 1x4 + 자리 4개(E)여야 함");
+  }
+  if (editTarget(L, "sofa1")?.id !== "sofa-set") bad("소파 자리를 고르면 소파 덩어리가 골라져야 함");
+  // 지우기
+  const dl = expectOk("화분 지우기", applyFurnitureEdit(L, { op: "delete", id: "plant-r" }, "office", opts));
+  if (dl && (dl.list.length !== L.length - 1 || get(dl.list, "plant-r"))) bad("지우기 결과가 이상함");
+  const ds = expectOk("소파 지우기", applyFurnitureEdit(L, { op: "delete", id: "sofa-set" }, "office", opts));
+  if (ds && ds.list.some((o) => o.kind === "sofa" || o.kind === "sofaSet")) bad("소파를 지우면 자리도 같이 지워져야 함");
+  // 추가
+  expectErr("모르는 종류 추가", applyFurnitureEdit(L, { op: "add", kind: "window", x: 8, y: 11 }, "office", opts));
+  expectErr("겹치게 추가", applyFurnitureEdit(L, { op: "add", kind: "plant", x: 5, y: 2 }, "office", opts));
+  const ad = expectOk("화분 추가", applyFurnitureEdit(L, { op: "add", kind: "plant", x: 9, y: 11 }, "office", opts));
+  if (ad) {
+    const it = get(ad.list, ad.id);
+    if (!it || it.kind !== "plant" || it.w !== 1 || !it.solid) bad("추가한 화분이 이상함");
+  }
+  const af = expectOk("소파 추가", applyFurnitureEdit(L, { op: "add", kind: "sofaSet", x: 2, y: 14 }, "office", opts));
+  if (af && af.list.filter((o) => o.kind === "sofa").length !== 7) bad("소파를 추가하면 자리 3개가 생겨야 함");
+  // 포탈: 옮기기·돌리기·추가, 마지막 포탈은 못 지움
+  const pm = expectOk("포탈 옮기기", applyFurnitureEdit(L, { op: "move", id: "portal-plaza", x: 8, y: 12 }, "office", opts));
+  if (pm && get(pm.list, "portal-plaza").portalTo !== "plaza") bad("포탈을 옮겨도 목적지는 그대로여야 함");
+  const pr = expectOk("포탈 돌리기", applyFurnitureEdit(L, { op: "rotate", id: "portal-plaza" }, "office", opts));
+  if (pr && (get(pr.list, "portal-plaza").w !== 1 || get(pr.list, "portal-plaza").h !== 2)) bad("포탈 돌리기: 2x1 → 1x2");
+  expectErr("마지막 포탈 지우기", applyFurnitureEdit(L, { op: "delete", id: "portal-plaza" }, "office", opts));
+  const pa = expectOk("포탈 추가", applyFurnitureEdit(L, { op: "add", kind: "portal", x: 12, y: 9 }, "office", opts));
+  if (pa) {
+    if (get(pa.list, pa.id).portalTo !== "plaza") bad("오피스에 추가한 포탈은 광장으로 가야 함");
+    expectOk("포탈 하나 더 있으면 지우기", applyFurnitureEdit(pa.list, { op: "delete", id: "portal-plaza" }, "office", opts));
+  }
+  // 막힌 스폰은 가까운 빈칸으로
+  const blockedDef = buildMapDef("office", [...L, { id: "x", kind: "plant", x: 7, y: 5, w: 1, h: 1, solid: true }]);
+  const sp = safeSpawn(blockedDef, [[7 * TILE + 16, 5 * TILE + 16]]);
+  if (Math.floor(sp[0] / TILE) === 7 && Math.floor(sp[1] / TILE) === 5) bad("막힌 스폰을 피하지 않음");
+  console.log("편집 검사 " + n + "건");
 }
 if (fails) {
   console.log("실패 " + fails + "건");

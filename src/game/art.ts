@@ -665,7 +665,7 @@ const WOOD_L = "#efc08a";
 /** 가구 한 개의 아이소 그림. 바닥 footprint(w x h 타일)를 마름모로 투영하고 위로 top px 여유를 둬요. */
 /** 앞면이 +x(E)를 보게 좌우 반전해서 그릴 때 원래 가구(월드 크기)를 기억해요. */
 let reflectOf: Furniture | null = null;
-const REFLECTABLE: Furniture["kind"][] = ["counter", "coffeeMachine", "bookshelf", "displayCase", "cafeSign", "desk"];
+const REFLECTABLE: Furniture["kind"][] = ["counter", "coffeeMachine", "bookshelf", "displayCase", "cafeSign", "desk", "portal", "sofaSet"];
 
 function isoArt(it: Furniture, top: number, back: (g: Painter) => void, front?: (g: Painter) => void, depthBias = 0): FurnitureArt {
   // 반전 중이면 it 는 가로·세로를 바꾼 "그리는 쪽" 가구예요. 캔버스 크기와 앵커는 실제(월드) 가구 기준이에요.

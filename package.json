@@ -11,6 +11,7 @@
     "typecheck:worker": "tsc -p tsconfig.worker.json --noEmit",
     "typecheck": "npm run typecheck:app && npm run typecheck:worker && npm run typecheck:tests",
     "test:e2e": "node scripts/e2e.mjs",
+    "test:edit": "node scripts/e2e-edit.mjs",
     "deploy": "npm run typecheck && npm run build && wrangler deploy",
     "typecheck:tests": "tsc -p tsconfig.tests.json",
     "test:visual": "playwright test",

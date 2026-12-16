@@ -349,7 +349,8 @@ export const MAPS: Record<MapId, MapDef> = {
   },
 };
 
-export function getMap(id: MapId = "office"): MapDef {
+export function getMap(id: MapRef = "office"): MapDef {
+  if (typeof id === "object") return id;
   return MAPS[id] ?? MAPS.office;
 }
 
@@ -359,7 +360,7 @@ export const BLOCKED = MAPS.office.blocked;
 export const SEATS = MAPS.office.seats;
 export const SPAWN_POINTS = MAPS.office.spawns;
 
-export function tileBlocked(tx: number, ty: number, mapId: MapId = "office"): boolean {
+export function tileBlocked(tx: number, ty: number, mapId: MapRef = "office"): boolean {
   if (tx < 0 || ty < 0 || tx >= COLS || ty >= ROWS) return true;
   return getMap(mapId).blocked[ty][tx];
 }
@@ -368,7 +369,7 @@ export function tileBlocked(tx: number, ty: number, mapId: MapId = "office"): bo
 export const FOOT_HALF_W = 7;
 export const FOOT_HALF_H = 4;
 
-function footClear(px: number, py: number, hw: number, hh: number, mapId: MapId): boolean {
+function footClear(px: number, py: number, hw: number, hh: number, mapId: MapRef): boolean {
   const eps = 1e-6;
   const x0 = Math.floor((px - hw) / TILE);
   const x1 = Math.floor((px + hw - eps) / TILE);
@@ -378,23 +379,23 @@ function footClear(px: number, py: number, hw: number, hh: number, mapId: MapId)
   return true;
 }
 
-export function walkable(px: number, py: number, shrink = 0, mapId: MapId = "office"): boolean {
+export function walkable(px: number, py: number, shrink = 0, mapId: MapRef = "office"): boolean {
   return footClear(px, py, FOOT_HALF_W - shrink, FOOT_HALF_H - shrink, mapId);
 }
 
 /** 자리에 앉은 사람이 보는 방향(자리가 아니면 undefined) */
-export function seatFacingAt(px: number, py: number, mapId: MapId = "office"): Facing | undefined {
+export function seatFacingAt(px: number, py: number, mapId: MapRef = "office"): Facing | undefined {
   return getMap(mapId).seatFacings.get(Math.floor(px / TILE) + "," + Math.floor(py / TILE));
 }
 
-export function seatAt(px: number, py: number, mapId: MapId = "office"): "focus" | "chat" | undefined {
+export function seatAt(px: number, py: number, mapId: MapRef = "office"): "focus" | "chat" | undefined {
   return getMap(mapId).seats.get(`${Math.floor(px / TILE)},${Math.floor(py / TILE)}`);
 }
 
 /**
  * 두 점 사이를 발 상자(FOOT_HALF_W x FOOT_HALF_H)가 쓸고 지나갈 때 막힌 타일이 없는지.
  */
-export function segmentWalkable(x0: number, y0: number, x1: number, y1: number, shrink = 0, tol = 0, mapId: MapId = "office"): boolean {
+export function segmentWalkable(x0: number, y0: number, x1: number, y1: number, shrink = 0, tol = 0, mapId: MapRef = "office"): boolean {
   const d = Math.hypot(x1 - x0, y1 - y0);
   const steps = Math.max(1, Math.ceil(d / 2));
   for (let i = 0; i <= steps; i++) {
@@ -416,7 +417,7 @@ const NEIGHBORS: [number, number, number][] = [
   [-1, -1, SQRT2],
 ];
 
-export function findPath(sx: number, sy: number, gx: number, gy: number, mapId: MapId = "office"): [number, number][] | null {
+export function findPath(sx: number, sy: number, gx: number, gy: number, mapId: MapRef = "office"): [number, number][] | null {
   if (tileBlocked(gx, gy, mapId)) return null;
   const key = (x: number, y: number) => y * COLS + x;
   const h = (x: number, y: number) => {
@@ -460,7 +461,7 @@ export function findPath(sx: number, sy: number, gx: number, gy: number, mapId: 
   return null;
 }
 
-export function planPath(px: number, py: number, gx: number, gy: number, mapId: MapId = "office"): [number, number][] | null {
+export function planPath(px: number, py: number, gx: number, gy: number, mapId: MapRef = "office"): [number, number][] | null {
   const tiles = findPath(Math.floor(px / TILE), Math.floor(py / TILE), gx, gy, mapId);
   if (!tiles) return null;
   const pts = tiles.map(([x, y]) => [x * TILE + TILE / 2, y * TILE + TILE / 2] as [number, number]);
@@ -479,8 +480,247 @@ export function planPath(px: number, py: number, gx: number, gy: number, mapId: 
 }
 
 /** 타일 위에 있는 포탈(있으면) */
-export function portalAt(tx: number, ty: number, mapId: MapId): Furniture | undefined {
+export function portalAt(tx: number, ty: number, mapId: MapRef): Furniture | undefined {
   return getMap(mapId).furniture.find(
     (it) => it.interactive === "portal" && tx >= it.x && tx < it.x + it.w && ty >= it.y && ty < it.y + it.h,
   );
+}
+
+// ----- 편집 모드(가구 배치): 서버 검증과 클라이언트 미리 검사가 같이 써요 -----
+
+/** 맵 id 또는(서버가 방마다 만든) 맵 정의. 충돌·길찾기 함수가 둘 다 받아요. */
+export type MapRef = MapId | MapDef;
+
+/** 처음(아무도 편집하지 않았을 때) 배치. 편집해도 바뀌지 않는 복사본이에요. */
+const DEFAULT_FURNITURE: Record<MapId, Furniture[]> = {
+  office: OFFICE_FURNITURE.map((o) => ({ ...o })),
+  plaza: PLAZA_FURNITURE.map((o) => ({ ...o })),
+};
+export function defaultFurniture(mapId: MapId): Furniture[] {
+  return DEFAULT_FURNITURE[mapId].map((o) => ({ ...o }));
+}
+
+/** 가구 목록으로 맵 정의를 새로 만들어요(서버: 방마다 따로, 모듈 상태를 바꾸지 않아요). */
+export function buildMapDef(mapId: MapId, furniture: Furniture[]): MapDef {
+  const base = MAPS[mapId];
+  return {
+    id: mapId,
+    furniture,
+    blocked: buildBlocked(furniture, mapId === "plaza"),
+    seats: seatsOf(furniture),
+    seatFacings: seatFacingsOf(furniture),
+    spawns: base.spawns,
+    portalSpawn: base.portalSpawn,
+  };
+}
+
+/**
+ * 클라이언트 전용: 이 탭의 맵 가구를 바꿔요. 배열·충돌표·자리표를 제자리에서 바꿔서
+ * FURNITURE·BLOCKED·SEATS 를 들고 있는 그림 코드도 같이 새 배치를 봐요. (서버는 buildMapDef 를 써요)
+ */
+export function setMapFurniture(mapId: MapId, list: Furniture[]): void {
+  const m = MAPS[mapId];
+  m.furniture.length = 0;
+  for (const o of list) m.furniture.push({ ...o });
+  const b = buildBlocked(m.furniture, mapId === "plaza");
+  for (let y = 0; y < ROWS; y++) m.blocked[y] = b[y];
+  m.seats.clear();
+  for (const [k, v] of seatsOf(m.furniture)) m.seats.set(k, v);
+  m.seatFacings.clear();
+  for (const [k, v] of seatFacingsOf(m.furniture)) m.seatFacings.set(k, v);
+}
+
+/** 서 있을 수 있는 칸(막히지 않았고 의자도 아닌 칸) 중 원하는 자리 → 가까운 빈칸 순으로 골라요. */
+export function safeSpawn(def: MapDef, preferred: [number, number][]): [number, number] {
+  const free = (px: number, py: number) => walkable(px, py, 1, def) && !def.seats.has(Math.floor(px / TILE) + "," + Math.floor(py / TILE));
+  for (const p of preferred) if (free(p[0], p[1])) return p;
+  const [ox, oy] = preferred[0] ?? [WORLD_W / 2, WORLD_H / 2];
+  let best: [number, number] | null = null;
+  let bd = Infinity;
+  for (let ty = 0; ty < ROWS; ty++)
+    for (let tx = 0; tx < COLS; tx++) {
+      const px = tx * TILE + TILE / 2;
+      const py = ty * TILE + TILE / 2;
+      if (!free(px, py)) continue;
+      const d = Math.hypot(px - ox, py - oy);
+      if (d < bd) {
+        bd = d;
+        best = [px, py];
+      }
+    }
+  return best ?? preferred[0] ?? [WORLD_W / 2, WORLD_H / 2];
+}
+
+export interface KindSpec {
+  label: string;
+  icon: string;
+  /** 새로 놓을 때 크기(facing 기본값 기준) */
+  w: number;
+  h: number;
+  /** 고를 수 있는 방향(비어 있으면 방향 없음). 첫 번째가 기본값이에요. */
+  facings: Facing[];
+  /** 방향이 없는 가구: 돌리면 가로·세로를 바꿔요 */
+  swap?: boolean;
+  seat?: "focus" | "chat";
+  interactive?: InteractKind;
+  /** 추가 목록에 보여요(푸드트럭·상점은 옮기기·지우기만) */
+  addable: boolean;
+}
+const ALL4: Facing[] = ["S", "W", "N", "E"];
+const SE: Facing[] = ["S", "E"];
+/** 편집할 수 있는 가구 종류. 여기에 없는 것(창문·시계·네온 같은 벽 장식, 소파 자리)은 고를 수 없어요. */
+export const KIND_SPECS: Partial<Record<FurnitureKind, KindSpec>> = {
+  desk: { label: "책상", icon: "🖥️", w: 2, h: 1, facings: SE, addable: true },
+  chair: { label: "사무용 의자", icon: "💺", w: 1, h: 1, facings: ["N", "E", "S", "W"], seat: "focus", addable: true },
+  diningChair: { label: "식탁 의자", icon: "🪑", w: 1, h: 1, facings: ALL4, seat: "chat", addable: true },
+  stool: { label: "바 스툴", icon: "🍄", w: 1, h: 1, facings: ALL4, seat: "chat", addable: true },
+  armchair: { label: "안락의자", icon: "🛋️", w: 1, h: 1, facings: ALL4, seat: "chat", addable: true },
+  sofaSet: { label: "소파", icon: "🛋️", w: 3, h: 1, facings: SE, addable: true },
+  coffeeTable: { label: "낮은 테이블", icon: "🟫", w: 2, h: 1, facings: [], swap: true, addable: true },
+  roundTable: { label: "둥근 테이블", icon: "⭕", w: 2, h: 2, facings: [], addable: true },
+  meetingTable: { label: "회의 테이블", icon: "🟧", w: 3, h: 2, facings: [], swap: true, addable: true },
+  counter: { label: "카운터", icon: "🧱", w: 3, h: 1, facings: SE, addable: true },
+  coffeeMachine: { label: "커피머신", icon: "☕", w: 1, h: 1, facings: SE, interactive: "coffee", addable: true },
+  bookshelf: { label: "책장", icon: "📚", w: 2, h: 1, facings: SE, addable: true },
+  displayCase: { label: "진열장", icon: "🍰", w: 2, h: 1, facings: SE, addable: true },
+  cafeSign: { label: "입간판", icon: "🪧", w: 1, h: 1, facings: SE, addable: true },
+  plant: { label: "화분", icon: "🪴", w: 1, h: 1, facings: [], addable: true },
+  floorLamp: { label: "스탠드", icon: "💡", w: 1, h: 1, facings: [], addable: true },
+  ottoman: { label: "오토만", icon: "🟣", w: 1, h: 1, facings: [], addable: true },
+  rug: { label: "러그", icon: "🟪", w: 3, h: 2, facings: [], swap: true, addable: true },
+  portal: { label: "포탈", icon: "🌀", w: 2, h: 1, facings: SE, interactive: "portal", addable: true },
+  bench: { label: "벤치", icon: "🪵", w: 2, h: 1, facings: [], seat: "chat", addable: true },
+  tree: { label: "나무", icon: "🌳", w: 1, h: 1, facings: [], addable: true },
+  hedge: { label: "생울타리", icon: "🌿", w: 2, h: 1, facings: [], swap: true, addable: true },
+  fountain: { label: "분수", icon: "⛲", w: 2, h: 2, facings: [], addable: false },
+  foodTruck: { label: "푸드트럭", icon: "🚚", w: 3, h: 2, facings: [], addable: false },
+  shop: { label: "상점", icon: "🏪", w: 3, h: 2, facings: [], addable: false },
+};
+export const EDIT_LIMITS = { maxItems: 160, maxSide: 8, idMax: 40 } as const;
+/** 커피머신을 올려 둘 수 있는 가구 */
+const SUPPORTS: FurnitureKind[] = ["counter", "desk", "coffeeTable", "roundTable", "meetingTable", "displayCase"];
+
+export function isEditableKind(k: unknown): k is FurnitureKind {
+  return typeof k === "string" && Object.prototype.hasOwnProperty.call(KIND_SPECS, k);
+}
+export function otherMap(mapId: MapId): MapId {
+  return mapId === "office" ? "plaza" : "office";
+}
+/** 소파 자리를 누르면 그 소파 덩어리를 골라요. 편집 대상이 아니면 undefined. */
+export function editTarget(list: Furniture[], id: string): Furniture | undefined {
+  const it = list.find((o) => o.id === id);
+  if (!it) return undefined;
+  if (it.kind === "sofa") return list.find((o) => o.kind === "sofaSet" && o.x <= it.x && it.x < o.x + o.w && o.y <= it.y && it.y < o.y + o.h);
+  return isEditableKind(it.kind) ? it : undefined;
+}
+
+export type FurnitureOp =
+  | { op: "add"; kind: FurnitureKind; x: number; y: number }
+  | { op: "move"; id: string; x: number; y: number }
+  | { op: "rotate"; id: string }
+  | { op: "delete"; id: string };
+export type EditResult = { ok: true; list: Furniture[]; id: string } | { ok: false; error: string };
+
+const overlaps = (a: Furniture, b: Furniture) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+const isNS = (f: Facing) => f === "N" || f === "S";
+
+/** 한 가구를 이 자리에 둘 수 있는지(안 되면 이유). skip 은 같이 움직이는 가구(자기 자신·소파 자리). */
+export function checkPlacement(list: Furniture[], cand: Furniture, mapId: MapId, skip: ReadonlySet<string>, occupied: readonly [number, number][] = []): string | null {
+  const spec = KIND_SPECS[cand.kind];
+  if (!spec && cand.kind !== "sofa") return "편집할 수 없는 가구예요.";
+  if (![cand.x, cand.y, cand.w, cand.h].every((v) => Number.isInteger(v))) return "위치가 올바르지 않아요.";
+  if (cand.w < 1 || cand.h < 1 || cand.w > EDIT_LIMITS.maxSide || cand.h > EDIT_LIMITS.maxSide) return "크기가 올바르지 않아요.";
+  const top = mapId === "plaza" ? 1 : WALL_ROWS;
+  if (cand.x < 1 || cand.y < top || cand.x + cand.w > COLS - 1 || cand.y + cand.h > ROWS - 1) return "방 밖으로는 옮길 수 없어요.";
+  if (spec && spec.facings.length && !spec.facings.includes(cand.facing ?? spec.facings[0])) return "그 방향으로는 돌릴 수 없어요.";
+  const others = list.filter((o) => !skip.has(o.id) && o.id !== cand.id && overlaps(o, cand));
+  if (cand.solid) {
+    for (const o of others) {
+      if (!o.solid) continue;
+      if (cand.kind === "coffeeMachine" && SUPPORTS.includes(o.kind)) continue;
+      if (o.kind === "coffeeMachine" && SUPPORTS.includes(cand.kind)) continue;
+      return "다른 가구와 겹쳐요.";
+    }
+    for (const [tx, ty] of occupied) if (tx >= cand.x && tx < cand.x + cand.w && ty >= cand.y && ty < cand.y + cand.h) return "누가 서 있는 자리에는 놓을 수 없어요.";
+  } else if (cand.kind !== "rug") {
+    if (others.some((o) => o.solid)) return "가구 위에는 놓을 수 없어요.";
+  }
+  return null;
+}
+
+function sofaSeats(set: Furniture, list: Furniture[]): Furniture[] {
+  return list.filter((o) => o.kind === "sofa" && o.x >= set.x && o.x < set.x + set.w && o.y >= set.y && o.y < set.y + set.h);
+}
+function makeSofaSeats(set: Furniture): Furniture[] {
+  const out: Furniture[] = [];
+  for (let y = set.y; y < set.y + set.h; y++)
+    for (let x = set.x; x < set.x + set.w; x++) out.push(f(set.id + "-s" + out.length, "sofa", x, y, 1, 1, { seat: "chat", facing: set.facing ?? "S" }));
+  return out;
+}
+
+/**
+ * 편집 한 번을 적용한 새 목록(원래 목록은 그대로). 서버가 그대로 쓰고, 클라이언트는 미리 검사에 써요.
+ * occupied: 그 맵에 서 있는 사람들의 타일(고체 가구를 그 위에 놓지 않게).
+ */
+export function applyFurnitureEdit(list: Furniture[], edit: FurnitureOp, mapId: MapId, opts: { occupied?: [number, number][]; newId: () => string }): EditResult {
+  const occ = opts.occupied ?? [];
+  if (!edit || typeof edit !== "object") return { ok: false, error: "잘못된 편집이에요." };
+  if (edit.op === "add") {
+    if (!isEditableKind(edit.kind) || !KIND_SPECS[edit.kind]!.addable) return { ok: false, error: "추가할 수 없는 가구예요." };
+    const spec = KIND_SPECS[edit.kind]!;
+    if (!Number.isInteger(edit.x) || !Number.isInteger(edit.y)) return { ok: false, error: "위치가 올바르지 않아요." };
+    const extra: Partial<Furniture> = {};
+    if (spec.facings.length) extra.facing = spec.facings[0];
+    if (spec.seat) extra.seat = spec.seat;
+    if (spec.interactive) extra.interactive = spec.interactive;
+    if (edit.kind === "portal") extra.portalTo = otherMap(mapId);
+    const it = f(opts.newId(), edit.kind, edit.x, edit.y, spec.w, spec.h, extra);
+    const seats = it.kind === "sofaSet" ? makeSofaSeats(it) : [];
+    if (list.length + 1 + seats.length > EDIT_LIMITS.maxItems) return { ok: false, error: "가구가 너무 많아요. 몇 개 지운 뒤 추가해 주세요." };
+    const err = checkPlacement(list, it, mapId, new Set(), occ);
+    if (err) return { ok: false, error: err };
+    return { ok: true, list: [...list, it, ...seats], id: it.id };
+  }
+  if (typeof edit.id !== "string" || edit.id.length > EDIT_LIMITS.idMax) return { ok: false, error: "잘못된 편집이에요." };
+  const target = editTarget(list, edit.id);
+  if (!target) return { ok: false, error: "편집할 수 없는 가구예요." };
+  const spec = KIND_SPECS[target.kind]!;
+  const group = target.kind === "sofaSet" ? sofaSeats(target, list) : [];
+  const skip = new Set([target.id, ...group.map((g) => g.id)]);
+  const rest = list.filter((o) => !skip.has(o.id));
+  if (edit.op === "delete") {
+    if (target.kind === "portal" && !rest.some((o) => o.kind === "portal" && o.portalTo === target.portalTo)) return { ok: false, error: "마지막 포탈은 지울 수 없어요. 다른 곳에 포탈을 하나 더 놓은 뒤 지워 주세요." };
+    return { ok: true, list: rest, id: target.id };
+  }
+  let moved: Furniture;
+  if (edit.op === "move") {
+    if (!Number.isInteger(edit.x) || !Number.isInteger(edit.y)) return { ok: false, error: "위치가 올바르지 않아요." };
+    moved = { ...target, x: edit.x, y: edit.y };
+  } else if (edit.op === "rotate") {
+    if (spec.facings.length >= 2) {
+      const cur = target.facing ?? spec.facings[0];
+      const nf = spec.facings[(spec.facings.indexOf(cur) + 1) % spec.facings.length];
+      const swap = isNS(cur) !== isNS(nf) && target.w !== target.h;
+      moved = { ...target, facing: nf, w: swap ? target.h : target.w, h: swap ? target.w : target.h };
+    } else if (spec.swap && target.w !== target.h) moved = { ...target, w: target.h, h: target.w };
+    else return { ok: false, error: "이 가구는 돌릴 수 없어요." };
+    // 돌려서 방 밖으로 나가면 안쪽으로 당겨요
+    moved.x = Math.max(1, Math.min(moved.x, COLS - 1 - moved.w));
+    moved.y = Math.max(mapId === "plaza" ? 1 : WALL_ROWS, Math.min(moved.y, ROWS - 1 - moved.h));
+  } else return { ok: false, error: "잘못된 편집이에요." };
+  const err = checkPlacement(rest, moved, mapId, new Set(), occ);
+  if (err) return { ok: false, error: err };
+  let seats: Furniture[] = [];
+  if (target.kind === "sofaSet") seats = makeSofaSeats(moved);
+  const out: Furniture[] = [];
+  for (const o of list) {
+    if (o.id === target.id) out.push(moved, ...seats);
+    else if (!skip.has(o.id)) out.push(o);
+  }
+  return { ok: true, list: out, id: target.id };
+}
+
+/** 저장해 둔 배치를 믿기 전에 모양만 확인해요(깨졌으면 기본 배치로). */
+export function isFurnitureList(v: unknown): v is Furniture[] {
+  return Array.isArray(v) && v.length <= EDIT_LIMITS.maxItems + 20 && v.every((o) => o && typeof o === "object" && typeof o.id === "string" && typeof o.kind === "string" && Number.isInteger(o.x) && Number.isInteger(o.y) && Number.isInteger(o.w) && Number.isInteger(o.h));
 }

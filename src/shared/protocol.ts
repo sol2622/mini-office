@@ -1,6 +1,6 @@
 import { stripInvisible } from "./text";
 import type { AvatarConfig } from "./avatar";
-import type { MapId } from "./map";
+import type { Furniture, FurnitureOp, MapId } from "./map";
 
 export type Status = "focus" | "away" | "chat";
 export const STATUSES: readonly Status[] = ["focus", "away", "chat"];
@@ -64,6 +64,8 @@ export const BOARD_MAX_LINES = 8;
 export const BOARD_MAX_POSTS = 50; // 넘으면 오래된 글부터 지워요
 /** 글 작성 속도 제한(연결별): 연달아 쓰는 최소 간격, 그리고 windowMs 안에 최대 count개 */
 export const BOARD_RATE = { minGapMs: 2000, count: 5, windowMs: 60_000 };
+/** 편집 속도 제한(연결별 토큰): 한 번에 최대 capacity 번, 초당 refillPerSec 번씩 다시 차요. 되돌리기는 resetGapMs 간격. */
+export const EDIT_RATE = { capacity: 20, refillPerSec: 4, resetGapMs: 5000 };
 
 /** 뽀모도로 타이머 단계 */
 export const TIMER_PHASES = ["focus", "break"] as const;
@@ -150,11 +152,17 @@ export type ClientMsg =
   | { t: "timer"; phase: TimerPhase | "off"; ms?: number }
   /** 게시판 글쓰기. 작성자 이름·시각은 서버가 정해요. */
   | { t: "board_post"; text: string }
+  /** 편집 모드: 가구 추가·옮기기·돌리기·지우기(누구나 할 수 있어요. 서버가 종류·범위·방향·크기·겹침·속도를 검사해요) */
+  | { t: "furn"; mapId: MapId; edit: FurnitureOp }
+  /** 편집 모드: 이 맵을 처음 배치로 되돌리기 */
+  | { t: "furn_reset"; mapId: MapId }
   | { t: "leave" };
 
 // 서버 → 클라이언트
 export type ServerMsg =
-  | { t: "welcome"; you: string; users: UserState[]; chat: ChatMessage[]; board: BoardPost[] }
+  | { t: "welcome"; you: string; users: UserState[]; chat: ChatMessage[]; board: BoardPost[]; layouts?: Partial<Record<MapId, Furniture[]>> }
+  /** 맵 배치가 바뀌었어요(전체 목록). custom=false 면 처음 배치. by = 바꾼 사람 id, changed = 바뀐 가구 id */
+  | { t: "layout"; mapId: MapId; furniture: Furniture[]; custom: boolean; by?: string; changed?: string }
   | { t: "joined"; user: UserState }
   | { t: "moved"; id: string; x: number; y: number; dir: Dir; moving: boolean }
   /** 서버가 이동을 거절했을 때(과속·벽 통과) 보낸 사람에게만: 서버가 아는 마지막 위치로 되돌려요 */
@@ -168,7 +176,7 @@ export type ServerMsg =
   | { t: "timer"; id: string; timer: TimerState | null }
   | { t: "board_post"; post: BoardPost }
   | { t: "left"; id: string }
-  | { t: "error"; code: "full" | "bad_join" | "name_taken" | "rate_limited" | "bad_message" | "join_timeout"; message: string };
+  | { t: "error"; code: "full" | "bad_join" | "name_taken" | "rate_limited" | "bad_message" | "join_timeout" | "edit_rejected"; message: string };
 
 /**
  * 게시판 글 정리: 보이지 않는 문자·제어문자(줄바꿈 제외) 제거, 줄바꿈 통일, NFC 정규화, 줄 끝 공백 제거,
