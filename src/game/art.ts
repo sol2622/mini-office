@@ -793,20 +793,17 @@ function drawWideDesk(it: Furniture): FurnitureArt {
   });
 }
 
-/** 이동 지점: 바닥 링 + 양쪽 기둥과 위 들보로 이루어진 게이트, 들보에 행선지 라벨 */
-function drawGate(it: Furniture): FurnitureArt {
+/** 이동 지점: 바닥 두 칸을 한 장으로 채우는 카펫. 기둥·들보·빛은 없어요. */
+function drawPortalCarpet(it: Furniture): FurnitureArt {
   const W = it.w;
   const D = it.h;
-  const label = it.portalTo === "plaza" ? "광장" : "오피스";
-  return isoArt(it, 66, (g) => {
-    g.top(0.04, 0.06, W - 0.04, D - 0.06, 0.5, "rgba(130, 80, 255, 0.55)", null); // 두 칸을 잇는 한 장의 빛 바닥
-    g.top(0.2, 0.2, W - 0.2, D - 0.2, 1.2, "rgba(220, 200, 255, 0.7)", null);
-    g.glow(W / 2, D / 2, 3, W * 14, 7, "rgba(255, 255, 255, 0.35)");
-    for (const a of [0.1, W - 0.3]) g.box(a, 0.3, a + 0.2, 0.7, 0, 44, "#8e6bd8"); // 기둥
-    g.box(0.06, 0.28, W - 0.06, 0.72, 44, 53, "#a98bf0"); // 들보
-    g.faceL(0.72, 0.4, W - 0.4, 45, 52, "#f6efff", null); // 라벨 판
-    g.text(W / 2, 0.72, 48.5, label, 7, "#5a35b0");
+  const art = isoArt(it, 2, (g) => {
+    g.top(0, 0, W, D, 0.5, "#cbb6ea", "rgba(122, 90, 168, 0.7)");
+    g.top(0.16, 0.16, W - 0.16, D - 0.16, 0.8, "#f4eefe", null);
   });
+  // 발밑 모서리보다 뒤에 그려서, 카펫 위에 선 사람을 가리지 않아요.
+  art.depthBias = -((it.w + it.h) / 2) * TILE - 1;
+  return art;
 }
 
 function truckWheels(g: Painter, W: number, D: number) {
@@ -1284,7 +1281,7 @@ function drawFurniture(it: Furniture, level = 0): FurnitureArt | null {
         }
       });
     case "portal":
-      return drawGate(it);
+      return drawPortalCarpet(it);
     case "fountain":
       return isoArt(it, 72, (g) => {
         g.box(0.05, 0.05, W - 0.05, D - 0.05, 0, 10, "#9aa3b2");
