@@ -2,7 +2,7 @@
 // 위치·충돌·길찾기·서버 검증은 모두 바닥 좌표(타일 x 32px)로 하고, 그릴 때만 iso.ts로 화면에 투영해요.
 import { Application, CanvasSource, Container, Graphics, Rectangle, Sprite, Text, Texture, type FederatedPointerEvent } from "pixi.js";
 import type { AvatarConfig } from "../shared/avatar";
-import { FACING_DELTA, OPPOSITE, TILE, editTarget, getMap, interiorFoodTruck, planPath, portalAt, seatAt, seatFacingAt, setMapFurniture, tileBlocked, walkable, type Facing, type Furniture, type MapId } from "../shared/map";
+import { FACING_DELTA, OPPOSITE, TILE, applyFurnitureEdit, editTarget, getMap, interiorFoodTruck, planPath, portalAt, seatAt, seatFacingAt, setMapFurniture, tileBlocked, walkable, type Facing, type Furniture, type MapId } from "../shared/map";
 // portalAt: stepMe에서 포탈 자동 워프에 써요
 import { MOVE_MAX_STEP_PX, MOVE_MIN_INTERVAL_MS, MOVE_SPEED, STATUS_LABEL, type Dir, type Emote, type HeldItem, type Status, type TimerState, type UserState } from "../shared/protocol";
 import { DIR_ROWS, FRAME_H, FRAME_W, SIT_FRAME, WALK_CYCLE, buildAvatarSheet } from "../avatar/draw";
@@ -130,6 +130,8 @@ export interface SceneCallbacks {
   onWarp(mapId: MapId): void;
   /** 편집 모드에서 가구를 골랐을 때(null = 선택 해제). 배치가 바뀌면 바뀐 모습으로 다시 불러요. */
   onEditSelect?(it: Furniture | null): void;
+  /** 편집 모드에서 끌어 놓은 자리. 서버가 검사한 뒤에 배치가 다시 와요. */
+  onEditMove?(id: string, x: number, y: number): void;
 }
 
 export class OfficeScene {
@@ -182,6 +184,21 @@ export class OfficeScene {
   // ----- 편집 모드 -----
   private editMode = false;
   private selectedId: string | null = null;
+  /** 끌어 옮기는 중. bases 는 놓기 전 스프라이트 위치예요. */
+  private drag: {
+    pointerId: number;
+    id: string;
+    ox: number;
+    oy: number;
+    grabTx: number;
+    grabTy: number;
+    px: number;
+    py: number;
+    moved: boolean;
+    bases: Map<Sprite, { x: number; y: number; z: number }>;
+  } | null = null;
+  /** 손을 뗀 뒤 서버 응답 전까지 미리 옮겨 둔 그림. */
+  private pendingPreview: OfficeScene["drag"] = null;
   private selGfx: Graphics | null = null;
   private shadowTex: Texture | null = null;
   private shaftsSprite: Sprite | null = null;
@@ -1233,6 +1250,18 @@ export class OfficeScene {
   private tapTouch: { id: number; x: number; y: number; t: number; cancelled: boolean } | null = null;
 
   private onStageDown(e: FederatedPointerEvent) {
+    if (this.editMode) {
+      if (e.pointerType === "touch") {
+        this.touchIds.add(e.pointerId);
+        if (this.touchIds.size > 1) {
+          this.endDrag(false);
+          if (this.tapTouch) this.tapTouch.cancelled = true;
+          return;
+        }
+      }
+      this.onEditDown(e);
+      return;
+    }
     if (e.pointerType !== "touch") {
       this.onPointer(e);
       return;
@@ -1247,12 +1276,27 @@ export class OfficeScene {
   }
 
   private onStageMove(e: FederatedPointerEvent) {
+    if (this.drag && e.pointerId === this.drag.pointerId) {
+      this.updateDrag(e);
+      if (this.drag?.moved && this.tapTouch) this.tapTouch.cancelled = true;
+      return;
+    }
     const tp = this.tapTouch;
     if (!tp || tp.cancelled || e.pointerId !== tp.id) return;
     if (Math.hypot(e.clientX - tp.x, e.clientY - tp.y) > 10) tp.cancelled = true;
   }
 
   private onStageUp(e: FederatedPointerEvent, cancel = false) {
+    if (this.drag && this.drag.pointerId === e.pointerId) {
+      const moved = this.drag.moved;
+      this.endDrag(!cancel && moved);
+      if (e.pointerType === "touch") {
+        this.touchIds.delete(e.pointerId);
+        this.tapTouch = null;
+        if (!cancel && !moved) this.onPointer(e);
+      }
+      return;
+    }
     if (e.pointerType !== "touch") return;
     this.touchIds.delete(e.pointerId);
     const tp = this.tapTouch;
@@ -1267,7 +1311,7 @@ export class OfficeScene {
     if (!me) return;
     const pos = e.getLocalPosition(this.app.stage);
     if (this.editMode) {
-      // 편집 모드: 누른 곳의 가구를 골라요(개발자 도구의 요소 고르기처럼). 빈 바닥을 누르면 선택 해제.
+      // 터치로 짧게 누른 경우. 끌어서 옮기기는 onEditDown 에서 처리해요.
       const hit = this.pickFurniture(pos);
       this.selectFurniture(hit ? hit.id : null);
       return;
@@ -1361,7 +1405,11 @@ export class OfficeScene {
   /** 편집 모드 켜기/끄기. 켜져 있으면 맵을 눌러도 걸어가지 않고 가구를 골라요(키보드·조이스틱 이동은 그대로). */
   setEditMode(on: boolean) {
     this.editMode = on;
-    if (!on) this.selectFurniture(null);
+    if (!on) {
+      this.endDrag(false);
+      this.revertEditPreview();
+      this.selectFurniture(null);
+    }
     if (this.app.canvas) this.app.canvas.dataset.edit = on ? "on" : "off";
   }
   isEditMode() {
@@ -1381,6 +1429,10 @@ export class OfficeScene {
   /** 다른 사람이 바꾼 배치를 받거나 내가 바꾼 결과가 오면 그 맵 가구를 바꾸고, 지금 보는 맵이면 다시 그려요. */
   applyLayout(mapId: MapId, furniture: Furniture[]) {
     if (JSON.stringify(getMap(mapId).furniture) === JSON.stringify(furniture)) return; // 그대로면 다시 그리지 않아요
+    if (mapId === this.mapId) {
+      this.drag = null;
+      this.pendingPreview = null;
+    }
     setMapFurniture(mapId, furniture);
     if (mapId !== this.mapId || !this.ready || this.destroyed) return;
     this.artEpoch++;
@@ -1388,6 +1440,126 @@ export class OfficeScene {
     this.refreshInteractables();
     this.buildArt();
     if (this.selectedId) this.selectFurniture(this.selectedId);
+  }
+
+  /** 편집 모드: 가구를 누르면 고르고, 끌면 칸 단위로 옮겨요. 마우스와 터치가 같아요. */
+  private onEditDown(e: FederatedPointerEvent) {
+    if (this.pendingPreview) this.revertEditPreview();
+    const pos = e.getLocalPosition(this.app.stage);
+    const hit = this.pickFurniture(pos);
+    if (!hit) {
+      if (e.pointerType === "touch") this.tapTouch = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), cancelled: false };
+      else this.selectFurniture(null);
+      return;
+    }
+    const fl = toFloor(pos.x, pos.y);
+    this.drag = {
+      pointerId: e.pointerId,
+      id: hit.id,
+      ox: hit.x,
+      oy: hit.y,
+      grabTx: Math.floor(fl.x / TILE),
+      grabTy: Math.floor(fl.y / TILE),
+      px: hit.x,
+      py: hit.y,
+      moved: false,
+      bases: this.captureSprites(hit),
+    };
+    if (e.pointerType !== "touch") this.selectFurniture(hit.id);
+    else this.tapTouch = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), cancelled: false };
+  }
+
+  private updateDrag(e: FederatedPointerEvent) {
+    const d = this.drag;
+    if (!d) return;
+    const pos = e.getLocalPosition(this.app.stage);
+    const fl = toFloor(pos.x, pos.y);
+    const nx = d.ox + (Math.floor(fl.x / TILE) - d.grabTx);
+    const ny = d.oy + (Math.floor(fl.y / TILE) - d.grabTy);
+    if (nx === d.px && ny === d.py) return;
+    if (!this.canPlace(d.id, nx, ny)) return;
+    d.px = nx;
+    d.py = ny;
+    d.moved = d.moved || nx !== d.ox || ny !== d.oy;
+    if (d.moved && this.selectedId !== d.id) this.selectFurniture(d.id);
+    this.shiftSprites(d);
+    this.drawSelection();
+  }
+
+  private endDrag(commit: boolean) {
+    const d = this.drag;
+    if (!d) return;
+    this.drag = null;
+    if (commit && (d.px !== d.ox || d.py !== d.oy)) {
+      this.pendingPreview = d;
+      this.cb.onEditMove?.(d.id, d.px, d.py);
+      return;
+    }
+    this.restoreSprites(d);
+    this.drawSelection();
+  }
+
+  /** 서버가 옮기기를 거절하면 끌어 두었던 그림을 원래 자리로 돌려요. */
+  revertEditPreview() {
+    const d = this.pendingPreview;
+    this.pendingPreview = null;
+    if (this.drag) this.endDrag(false);
+    if (!d) return;
+    this.restoreSprites(d);
+    this.drawSelection();
+    const it = this.selectedId ? editTarget(this.mapFurniture(), this.selectedId) : undefined;
+    this.cb.onEditSelect?.(it ? { ...it } : null);
+  }
+
+  private canPlace(id: string, x: number, y: number) {
+    const list = this.mapFurniture();
+    const res = applyFurnitureEdit(list, { op: "move", id, x, y }, this.mapId, { occupied: this.occupiedTiles(), newId: () => "tmp" });
+    return res.ok;
+  }
+
+  private occupiedTiles(): [number, number][] {
+    const out: [number, number][] = [];
+    for (const a of this.avatars.values()) {
+      if (a.mapId !== this.mapId) continue;
+      out.push([Math.floor(a.x / TILE), Math.floor(a.y / TILE)]);
+    }
+    return out;
+  }
+
+  private dragIds(it: Furniture): Set<string> {
+    const ids = new Set([it.id]);
+    if (it.kind === "sofaSet") {
+      for (const o of this.mapFurniture()) {
+        if (o.kind === "sofa" && o.x >= it.x && o.x < it.x + it.w && o.y >= it.y && o.y < it.y + it.h) ids.add(o.id);
+      }
+    }
+    return ids;
+  }
+
+  private captureSprites(it: Furniture) {
+    const ids = this.dragIds(it);
+    const bases = new Map<Sprite, { x: number; y: number; z: number }>();
+    for (const [sp, own] of this.spriteOwner) if (ids.has(own.it.id)) bases.set(sp, { x: sp.x, y: sp.y, z: sp.zIndex });
+    return bases;
+  }
+
+  private shiftSprites(d: NonNullable<OfficeScene["drag"]>) {
+    const from = toScreen(d.ox * TILE, d.oy * TILE);
+    const to = toScreen(d.px * TILE, d.py * TILE);
+    const dz = (d.px - d.ox + (d.py - d.oy)) * TILE;
+    for (const [sp, base] of d.bases) {
+      sp.x = base.x + (to.x - from.x);
+      sp.y = base.y + (to.y - from.y);
+      sp.zIndex = base.z + dz;
+    }
+  }
+
+  private restoreSprites(d: NonNullable<OfficeScene["drag"]>) {
+    for (const [sp, base] of d.bases) {
+      sp.x = base.x;
+      sp.y = base.y;
+      sp.zIndex = base.z;
+    }
   }
 
   /** 화면 좌표 아래의 편집할 수 있는 가구(위에 그려진 것부터, 러그는 마지막에). */
@@ -1435,8 +1607,11 @@ export class OfficeScene {
     for (const [sp] of this.spriteOwner) if (sp.tint !== 0xffffff) sp.tint = 0xffffff;
     const it = this.selectedId ? this.mapFurniture().find((o) => o.id === this.selectedId) : undefined;
     if (!it || !this.editMode) return;
+    const preview = this.drag?.id === it.id ? this.drag : this.pendingPreview?.id === it.id ? this.pendingPreview : null;
+    const ox = preview ? preview.px : it.x;
+    const oy = preview ? preview.py : it.y;
     const P = (x: number, y: number) => toScreen(x * TILE, y * TILE);
-    const c = [P(it.x, it.y), P(it.x + it.w, it.y), P(it.x + it.w, it.y + it.h), P(it.x, it.y + it.h)];
+    const c = [P(ox, oy), P(ox + it.w, oy), P(ox + it.w, oy + it.h), P(ox, oy + it.h)];
     g.poly(c.flatMap((p) => [p.x, p.y])).fill({ color: 0x4f8cff, alpha: 0.28 }).stroke({ width: 3, color: 0x2f6bff, alpha: 1 });
     let x0 = Infinity;
     let y0 = Infinity;

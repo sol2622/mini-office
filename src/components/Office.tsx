@@ -308,6 +308,10 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
         connRef.current?.send({ t: "warp", mapId });
       },
       onEditSelect: (it) => setSelected(it),
+      onEditMove: (id, x, y) => {
+        sendEdit({ op: "move", id, x, y });
+        setSelected((s) => (s && s.id === id ? { ...s, x, y } : s));
+      },
     }, qualityRef.current);
     sceneRef.current = scene;
     scene.setSpeedMult(progressRef.current.shoes ? 1 + SHOP_SHOES.speedBonus : 1);
@@ -407,7 +411,10 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
             setFatal(m.message);
             setNameTaken(true);
           } else if (m.code === "full" || m.code === "bad_join") setFatal(m.message);
-          else flash(m.message);
+          else {
+            if (m.code === "edit_rejected" || m.code === "rate_limited") sceneRef.current?.revertEditPreview();
+            flash(m.message);
+          }
           break;
       }
     };
@@ -461,7 +468,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
     setEditMode(next);
     sceneRef.current?.setEditMode(next);
     if (!next) setSelected(null);
-    else flash("✥ 편집 모드: 가구를 눌러 골라요");
+    else flash("✥ 편집 모드: 가구를 눌러 고르고, 끌어서 옮겨요");
   };
   const moveSelected = (dx: number, dy: number) => {
     const it = selectedRef.current;
@@ -520,7 +527,6 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editMode]);
-
   const updateUsers = (fn: (u: Record<string, UserState>) => Record<string, UserState>) => {
     usersRef.current = fn(usersRef.current);
     setUsers(usersRef.current);
@@ -799,7 +805,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   };
 
   return (
-    <main ref={rootRef} className={`office view-${view}${fs.fake ? " fake-fs" : ""}${fs.active ? " is-fs" : ""}`} data-testid="office-root" data-quality={quality} data-fs={fs.real ? "real" : fs.fake ? "fake" : "off"}>
+    <main ref={rootRef} className={`office view-${view}${editMode ? " editing" : ""}${fs.fake ? " fake-fs" : ""}${fs.active ? " is-fs" : ""}`} data-testid="office-root" data-quality={quality} data-fs={fs.real ? "real" : fs.fake ? "fake" : "off"}>
       <header className="topbar">
         <div className="brand-crumb">
           <div className="brand-mark" aria-hidden>
@@ -897,6 +903,19 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
                   </div>
                 </div>
 
+                {editMode && (
+                  <EditPanel
+                    mapId={sceneRef.current?.getMapId() ?? "office"}
+                    selected={selected}
+                    onMove={moveSelected}
+                    onRotate={rotateSelected}
+                    onDelete={deleteSelected}
+                    onAdd={addFurniture}
+                    onReset={resetLayout}
+                    onDone={() => toggleEdit(false)}
+                  />
+                )}
+
                 <div className="map-frame" ref={mapFrameRef} id="mapFrame">
                   <div className="map-stage" ref={mapStageRef}>
                     <div className={pinching ? "map-zoom pinching" : "map-zoom"} data-testid="map-zoom" style={{ transform: `translate(${mapView.x}px, ${mapView.y}px) scale(${mapView.z})` }}>
@@ -912,18 +931,6 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
                     >
                       ✥ <span>{editMode ? "편집 중" : "편집"}</span>
                     </button>
-                    {editMode && (
-                      <EditPanel
-                        mapId={sceneRef.current?.getMapId() ?? "office"}
-                        selected={selected}
-                        onMove={moveSelected}
-                        onRotate={rotateSelected}
-                        onDelete={deleteSelected}
-                        onAdd={addFurniture}
-                        onReset={resetLayout}
-                        onDone={() => toggleEdit(false)}
-                      />
-                    )}
                     <CoffeePicker open={coffeeOpen} onPick={brewCoffee} onClose={() => setCoffeeOpen(false)} />
                     <ShopPanel open={shopOpen} coins={progress.coins} hasShoes={progress.shoes} onBuyShoes={buyShoes} onClose={() => setShopOpen(false)} />
                     {toast && (

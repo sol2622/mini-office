@@ -19,7 +19,7 @@ export function canRotate(it: Furniture): boolean {
 
 /**
  * 편집 모드 도구 막대: 고른 가구 이름 · 옮기기(4방향) · 돌리기 · 지우기 · 추가 · 완료.
- * 버튼은 모두 44px 이상이라 손가락으로 누르기 쉬워요.
+ * 맵 위가 아니라 맵 바깥에 두어 가구를 가리지 않아요. 버튼은 모두 44px 이상이에요.
  */
 export function EditPanel({
   mapId,
@@ -52,9 +52,10 @@ export function EditPanel({
               <span aria-hidden>{spec.icon}</span> <strong>{spec.label}</strong>
               {selected.kind === "portal" && selected.portalTo ? <span className="edit-sub"> → {MAP_LABEL[selected.portalTo]}</span> : null}
               {selected.facing && spec.facings.length > 1 ? <span className="edit-sub"> · 방향 {FACING_LABEL[selected.facing]}</span> : null}
+              <span className="edit-hint"> · 끌어서 옮겨요</span>
             </>
           ) : (
-            <span className="edit-hint">가구를 눌러 골라요</span>
+            <span className="edit-hint">가구를 눌러 고르고, 끌어서 옮겨요</span>
           )}
         </div>
         <div className="edit-buttons">
