@@ -927,17 +927,17 @@ function drawHotdogTruck(it: Furniture): FurnitureArt {
     g.box(0.15, D - 0.4, W * 0.78, D + 0.02, 54, 62, red);
     g.box(0.15, D - 0.4, W * 0.78, D + 0.02, 62, 66, body);
     g.top(0.08, 0.12, W - 0.08, D - 0.08, 56, shade(body, 0.16), null);
+    // 지붕 핫도그. 어두운 받침 상자는 윗면이 지붕을 덮어 검은 판으로 보여서, 빵을 지붕(z 56)에 바로 올려요.
     const cx = W / 2;
     const cb = D / 2;
-    g.box(cx - 0.55, cb - 0.22, cx + 0.55, cb + 0.22, 56, 60, dark);
-    g.blob(cx - 0.5, cb, 66, 7, "#f3d7a2");
-    g.blob(cx + 0.5, cb, 66, 7, "#f3d7a2");
-    g.box(cx - 0.5, cb - 0.15, cx + 0.5, cb + 0.15, 60, 72, "#f3d7a2");
-    g.box(cx - 0.62, cb - 0.1, cx + 0.62, cb + 0.1, 66, 73, "#c9622f");
-    g.blob(cx - 0.62, cb, 69.5, 3.4, "#c9622f");
-    g.blob(cx + 0.62, cb, 69.5, 3.4, "#c9622f");
-    for (let i = 0; i < 5; i++) g.blob(cx - 0.4 + i * 0.2, cb + 0.02, 73.5 + (i % 2) * 1.2, 2, "#ffe14a");
-    g.blob(cx + 0.3, cb, 75, 2.2, "#6fbf4a");
+    g.blob(cx - 0.5, cb, 62, 7, "#f3d7a2");
+    g.blob(cx + 0.5, cb, 62, 7, "#f3d7a2");
+    g.box(cx - 0.5, cb - 0.15, cx + 0.5, cb + 0.15, 56, 68, "#f3d7a2");
+    g.box(cx - 0.62, cb - 0.1, cx + 0.62, cb + 0.1, 62, 69, "#c9622f");
+    g.blob(cx - 0.62, cb, 65.5, 3.4, "#c9622f");
+    g.blob(cx + 0.62, cb, 65.5, 3.4, "#c9622f");
+    for (let i = 0; i < 5; i++) g.blob(cx - 0.4 + i * 0.2, cb + 0.02, 69.5 + (i % 2) * 1.2, 2, "#ffe14a");
+    g.blob(cx + 0.3, cb, 71, 2.2, "#6fbf4a");
   }));
 }
 
