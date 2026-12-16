@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { OfficeScene } from "../game/OfficeScene";
 import { DEFAULT_HEARTBEAT, OfficeConnection, type Heartbeat } from "../game/net";
-import { CHAT_MAX_LEN, COFFEE_BUFF_MS, COFFEE_SPEED, HELD_LABEL, MENU_PRICE, MENU_WAGE, STATUS_DESC, STATUS_MIN_INTERVAL_MS, isCoffeeKind, isHeldKind, isValidRoomName, STATUSES, STATUS_LABEL, clampPomoMin, type BoardPost, BOARD_MAX_POSTS, type ChatMessage, type ClientMsg, type CoffeeKind, type DmMessage, type HeldItem, type HeldKind, type ServerMsg, type Status, type UserState } from "../shared/protocol";
+import { CHAT_MAX_LEN, COFFEE_BUFF_MS, COFFEE_SPEED, HELD_LABEL, MENU_PRICE, MENU_WAGE, STATUS_DESC, STATUS_MIN_INTERVAL_MS, isCoffeeKind, isHeldKind, isRideId, isValidRoomName, STATUSES, STATUS_LABEL, clampPomoMin, type BoardPost, BOARD_MAX_POSTS, type ChatMessage, type ClientMsg, type CoffeeKind, type DmMessage, type HeldItem, type HeldKind, type RideId, type ServerMsg, type Status, type UserState } from "../shared/protocol";
 import { MAP_IDS, MAP_LABEL, TILE, applyFurnitureEdit, defaultFurniture, getMap, type Furniture, type FurnitureKind, type FurnitureOp, type StationId } from "../shared/map";
 import { EditPanel } from "./EditPanel";
 import { AvatarPreview } from "./AvatarPreview";
@@ -27,6 +27,7 @@ import {
   type GuestProfile,
   type PlayerProgress,
 } from "../storage";
+import { RIDES, travelMult } from "../shared/rides";
 import {
   CalendarPage,
   FocusPage,
@@ -308,11 +309,17 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
     toastTimer.current = window.setTimeout(() => setToast(null), 2500);
   };
 
+  const speedNow = (p: PlayerProgress, until: number) => travelMult(p.shoes, p.ride) * (until > Date.now() ? 1 + COFFEE_SPEED : 1);
+
   useEffect(() => {
-    const shoes = progress.shoes ? 1 + SHOP_SHOES.speedBonus : 1;
-    const coffee = coffeeBuffUntil > Date.now() ? 1 + COFFEE_SPEED : 1;
-    sceneRef.current?.setSpeedMult(shoes * coffee);
-  }, [progress.shoes, coffeeBuffUntil]);
+    sceneRef.current?.setSpeedMult(speedNow(progress, coffeeBuffUntil));
+    const id = meRef.current;
+    if (id) sceneRef.current?.setRide(id, progress.ride);
+  }, [progress.shoes, progress.ride, coffeeBuffUntil]);
+
+  useEffect(() => {
+    connRef.current?.send({ t: "ride", ride: progress.ride });
+  }, [progress.ride]);
 
   useEffect(() => {
     if (!coffeeBuffUntil) return;
@@ -371,7 +378,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
       },
     }, qualityRef.current);
     sceneRef.current = scene;
-    scene.setSpeedMult((progressRef.current.shoes ? 1 + SHOP_SHOES.speedBonus : 1) * (coffeeBuffUntilRef.current > Date.now() ? 1 + COFFEE_SPEED : 1));
+    scene.setSpeedMult(speedNow(progressRef.current, coffeeBuffUntilRef.current));
     const ready = scene.init(host.current!);
 
     const onMsg = (m: ServerMsg) => {
@@ -411,6 +418,8 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
             if (mine?.mapId) scene.setMap(mine.mapId, mine.x, mine.y);
           }
           pomoRef.current?.resend(); // 재접속이면 서버가 모르는 내 타이머를 다시 알려요
+          scene.setRide(m.you, progressRef.current.ride);
+          connRef.current?.send({ t: "ride", ride: progressRef.current.ride });
           break;
         }
         case "joined":
@@ -452,6 +461,12 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
         case "emote":
           scene.showEmote(m.id, m.emote);
           break;
+        case "ride": {
+          const ride = m.ride === null || isRideId(m.ride) ? m.ride : null;
+          scene.setRide(m.id, ride);
+          updateUsers((u) => (u[m.id] ? { ...u, [m.id]: { ...u[m.id], ride } } : u));
+          break;
+        }
         case "hold":
           scene.setHeld(m.id, m.item);
           if (m.id === meRef.current) {
@@ -860,12 +875,36 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
       flash(`돈이 부족해요 (필요 ${SHOP_SHOES.price}원)`);
       return;
     }
-    const next = { coins: progress.coins - SHOP_SHOES.price, shoes: true };
+    const next = { ...progress, coins: progress.coins - SHOP_SHOES.price, shoes: true };
     progressRef.current = next;
     setProgress(next);
     saveProgress(profile.name, next);
     setShopOpen(false);
-    flash(`👟 ${SHOP_SHOES.name} 구매! 이동 속도 +20%`);
+    flash(progress.ride ? `👟 ${SHOP_SHOES.name} 구매! 내리면 이동 속도 +20%` : `👟 ${SHOP_SHOES.name} 구매! 이동 속도 +20%`);
+  };
+
+  const onRide = (id: RideId) => {
+    const cur = progressRef.current;
+    const spec = RIDES[id];
+    if (cur.rides.includes(id)) {
+      const ride = cur.ride === id ? null : id;
+      const next = { ...cur, ride };
+      progressRef.current = next;
+      setProgress(next);
+      saveProgress(profile.name, next);
+      flash(ride ? `${spec.icon} ${spec.name} 탑승. ${spec.desc}` : `${spec.icon} ${spec.name}에서 내렸어요`);
+      return;
+    }
+    if (cur.coins < spec.price) {
+      flash(`돈이 부족해요 (필요 ${spec.price}원)`);
+      return;
+    }
+    const next = { ...cur, coins: cur.coins - spec.price, rides: [...cur.rides, id], ride: id };
+    progressRef.current = next;
+    setProgress(next);
+    saveProgress(profile.name, next);
+    setShopOpen(false);
+    flash(`${spec.icon} ${spec.name} 구매! ${spec.desc}`);
   };
 
   const ownedCoffeeRef = useRef(ownedCoffee);
@@ -1017,7 +1056,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
             <span>{conn === "open" ? "연결됨" : conn === "connecting" ? "연결 중…" : "다시 연결 중…"}</span>
           </div>
           <span className="coins" data-testid="coins" title="업무 의자에서 1분당 1원. 커피를 마시면 5분 동안 이동 속도 +5%">
-            💰 {progress.coins}원{progress.shoes ? " · 👟" : ""}
+            💰 {progress.coins}원{progress.shoes ? " · 👟" : ""}{progress.ride ? ` · ${RIDES[progress.ride].icon}` : ""}
             {coffeeBuffUntil > Date.now() ? ` · ☕ ${fmtBuff(coffeeBuffUntil - Date.now())}` : ""}
           </span>
           <QualityMenu quality={quality} source={qSource} reasons={qReasons} onPick={pickQuality} onAuto={autoQuality} />
@@ -1133,7 +1172,16 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
                       onBuy={(kind) => buyAt(kind, kind)}
                       onClose={() => setFoodOpen(null)}
                     />
-                    <ShopPanel open={shopOpen} coins={progress.coins} hasShoes={progress.shoes} onBuyShoes={buyShoes} onClose={() => setShopOpen(false)} />
+                    <ShopPanel
+                      open={shopOpen}
+                      coins={progress.coins}
+                      hasShoes={progress.shoes}
+                      ownedRides={progress.rides}
+                      activeRide={progress.ride}
+                      onBuyShoes={buyShoes}
+                      onRide={onRide}
+                      onClose={() => setShopOpen(false)}
+                    />
                     {toast && (
                       <div className="toast" role="status">
                         {toast}

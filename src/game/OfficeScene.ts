@@ -4,7 +4,9 @@ import { Application, CanvasSource, Container, Graphics, Rectangle, Sprite, Text
 import type { AvatarConfig } from "../shared/avatar";
 import { FACING_DELTA, OPPOSITE, TILE, applyFurnitureEdit, editTarget, getMap, interiorFoodTruck, nearStation, planPath, portalAt, seatAt, seatFacingAt, setMapFurniture, tileBlocked, walkable, type Facing, type Furniture, type MapId, type StationId } from "../shared/map";
 // portalAt: stepMe에서 포탈 자동 워프에 써요
-import { MOVE_MAX_STEP_PX, MOVE_MIN_INTERVAL_MS, MOVE_SPEED, STATUS_LABEL, type Dir, type Emote, type HeldItem, type Status, type TimerState, type UserState } from "../shared/protocol";
+import { MOVE_MAX_STEP_PX, MOVE_MIN_INTERVAL_MS, MOVE_SPEED, STATUS_LABEL, type Dir, type Emote, type HeldItem, type RideId, type Status, type TimerState, type UserState } from "../shared/protocol";
+import { MAX_SPEED_MULT, RIDES, rideAnimFrame } from "../shared/rides";
+import { RIDE_COLS, RIDE_GROUND, RIDE_H, RIDE_ROWS, RIDE_W, buildRideSheet } from "./rideArt";
 import { DIR_ROWS, FRAME_H, FRAME_W, SIT_FRAME, WALK_CYCLE, buildAvatarSheet } from "../avatar/draw";
 import { FRAME_H_HQ, FRAME_W_HQ, buildAvatarSheetHq } from "../avatar/drawHq";
 import { FURNITURE_ART } from "../assets/manifest";
@@ -95,6 +97,10 @@ interface Avatar {
   heldNode?: Container;
   /** 지금 있는 맵 */
   mapId: MapId;
+  /** 타고 있는 탈것. 캐릭터 그림은 그대로 두고, 발 옆 스프라이트만 바꿔요. */
+  ride: RideId | null;
+  rideBack?: Sprite;
+  rideFront?: Sprite;
 }
 
 function phaseOf(id: string): number {
@@ -159,8 +165,10 @@ export class OfficeScene {
   private lastPortalKey = "";
   /** 클릭·터치로 걸어가는 중인 물건. 키보드·조이스틱으로 벗어나면 취소돼요. */
   private pendingUse: PendingUse | null = null;
-  /** 이동 속도 배율(신발 등). 기본 1 */
+  /** 이동 속도 배율(신발·탈것·커피). 기본 1 */
   private speedMult = 1;
+  /** 탈것 시트. 사람마다 만들지 않고 종류마다 한 장이에요. */
+  private rideTex = new Map<RideId, { sheet: Texture; frames: Texture[][] }>();
   private cb: SceneCallbacks;
   /** 씬이 주인인 공유 텍스처(이모트). 씬이 destroy될 때 한 번에 정리해요. */
   private shared: Texture[] = [];
@@ -346,10 +354,11 @@ export class OfficeScene {
   }
 
   setSpeedMult(mult: number) {
-    this.speedMult = Math.max(0.5, Math.min(2, mult));
+    // 사이버트럭 2배 × 커피 1.05 = 2.1. 그 위는 잘라요.
+    this.speedMult = Math.max(0.5, Math.min(MAX_SPEED_MULT, mult));
   }
 
-  /** 지금 이동 배율(신발·커피). 테스트에서 확인해요. */
+  /** 지금 이동 배율(신발·탈것·커피). 테스트에서 확인해요. */
   getSpeedMult() {
     return this.speedMult;
   }
@@ -588,6 +597,11 @@ export class OfficeScene {
     this.avatars.clear();
     for (const t of this.shared) t.destroy(true);
     this.shared = [];
+    for (const pack of this.rideTex.values()) {
+      for (const row of pack.frames) for (const t of row) t.destroy(false);
+      pack.sheet.destroy(true);
+    }
+    this.rideTex.clear();
     this.freeArt();
     this.furnitureTex.clear();
     this.emoteTex.clear();
@@ -728,6 +742,7 @@ export class OfficeScene {
       this.applyTimer(existing, u.timer);
       this.redrawAvatar(existing, u.avatar);
       this.setHeld(u.id, u.held ?? null);
+      this.setRide(u.id, u.ride ?? null);
       this.syncAvatarVisibility();
       return;
     }
@@ -784,11 +799,13 @@ export class OfficeScene {
       phase: phaseOf(u.id),
       held: null,
       mapId: u.mapId ?? "office",
+      ride: null,
     };
     this.avatars.set(u.id, a);
     this.addShadow(a);
     this.applyTimer(a, u.timer);
     this.setHeld(u.id, u.held ?? null);
+    this.setRide(u.id, u.ride ?? null);
     this.syncAvatarVisibility();
     if (a.isMe) {
       this.mapId = a.mapId;
@@ -808,6 +825,72 @@ export class OfficeScene {
     a.moving = false;
     if (a.isMe) this.setMap(mapId, x, y);
     else this.syncAvatarVisibility();
+  }
+
+  /** 타고 있는 탈것. null이면 내려요. 캐릭터 시트는 바꾸지 않아요. */
+  setRide(id: string, ride: RideId | null) {
+    const a = this.avatars.get(id);
+    if (!a) return;
+    a.ride = ride;
+    if (!ride) {
+      if (a.rideBack) a.rideBack.visible = false;
+      if (a.rideFront) a.rideFront.visible = false;
+    }
+  }
+
+  private rideFrames(id: RideId): Texture[][] {
+    const hit = this.rideTex.get(id);
+    if (hit) return hit.frames;
+    const sheet = ownTex(buildRideSheet(id));
+    const frames = Array.from({ length: RIDE_ROWS }, (_, row) =>
+      Array.from({ length: RIDE_COLS }, (_, col) => new Texture({ source: sheet.source, frame: new Rectangle(col * RIDE_W, row * RIDE_H, RIDE_W, RIDE_H) })),
+    );
+    this.rideTex.set(id, { sheet, frames });
+    return frames;
+  }
+
+  private ensureRideSprites(a: Avatar) {
+    if (a.rideBack && a.rideFront) return;
+    const make = () => {
+      const s = new Sprite(Texture.EMPTY);
+      s.anchor.set(0.5, RIDE_GROUND / RIDE_H);
+      s.eventMode = "none";
+      s.visible = false;
+      this.world.addChild(s);
+      return s;
+    };
+    a.rideBack = make();
+    a.rideFront = make();
+  }
+
+  private layoutRide(a: Avatar, footX: number, footY: number, show: boolean, moving: boolean) {
+    if (!a.ride || !show || !a.sprite.visible) {
+      if (a.rideBack) a.rideBack.visible = false;
+      if (a.rideFront) a.rideFront.visible = false;
+      return;
+    }
+    this.ensureRideSprites(a);
+    const pack = this.rideFrames(a.ride);
+    const back = a.dir === "up" || a.dir === "left";
+    const row = back ? 2 : 0;
+    const frame = rideAnimFrame(a.ride, a.animT, moving);
+    const flip = a.dir === "right" || a.dir === "left";
+    const s = this.avatarScale();
+    const rock = a.ride === "board" ? Math.sin(a.animT * RIDES.board.anim) * 0.08 : 0;
+    for (const [sp, r] of [
+      [a.rideBack, row],
+      [a.rideFront, row + 1],
+    ] as const) {
+      if (!sp) continue;
+      sp.visible = true;
+      sp.texture = pack[r][frame] ?? pack[r][0];
+      sp.x = footX;
+      sp.y = footY;
+      sp.scale.set(flip ? -s : s, s);
+      sp.rotation = rock;
+    }
+    a.rideBack!.zIndex = a.sprite.zIndex - 1;
+    a.rideFront!.zIndex = a.sprite.zIndex + 1;
   }
 
   /** 손에 든 커피/맨손 표시 */
@@ -962,6 +1045,8 @@ export class OfficeScene {
     const a = this.avatars.get(id);
     if (!a) return;
     a.shadow?.destroy(); // 그림자 텍스처는 씬이 주인이라 스프라이트만 없애요
+    a.rideBack?.destroy();
+    a.rideFront?.destroy();
     a.sprite.destroy(); // 텍스처는 따로 해제
     a.overlay.destroy({ children: true });
     this.freeAvatarTextures(a);
@@ -1689,9 +1774,16 @@ export class OfficeScene {
         if (sf) a.dir = FACING_DIR[sf];
       }
       const row = DIR_ROWS.indexOf(a.dir);
-      const idle = sitting && a.frames[row] && a.frames[row].length > SIT_FRAME ? SIT_FRAME : 0;
-      const frame = walking ? WALK_CYCLE[Math.floor(a.animT * 8) % WALK_CYCLE.length] : idle;
-      a.sprite.texture = a.frames[row][frame];
+      const rowFrames = a.frames[row] ?? a.frames[0];
+      const hasSit = rowFrames.length > SIT_FRAME;
+      const ride = !sitting && a.ride ? a.ride : null;
+      const spec = ride ? RIDES[ride] : null;
+      let frame = 0;
+      if ((sitting || spec?.seated) && hasSit) frame = SIT_FRAME;
+      else if (ride === "board") frame = walking ? (Math.floor(a.animT * RIDES.board.anim) % 2 ? 1 : 0) : 0;
+      else if (ride === "inline") frame = walking ? (Math.floor(a.animT * RIDES.inline.anim) % 2 ? 2 : 1) : 0;
+      else if (walking) frame = WALK_CYCLE[Math.floor(a.animT * 8) % WALK_CYCLE.length];
+      a.sprite.texture = rowFrames[Math.min(frame, rowFrames.length - 1)];
       const sp = toScreen(a.x, a.y, sitting ? SIT_LIFT : 0);
       // 중·상: 서 있을 때 숨쉬기, 걸을 때 위아래 통통 + 좌우 기울기
       let bob = 0;
@@ -1702,18 +1794,24 @@ export class OfficeScene {
           const cyc = (a.animT * 8) / WALK_CYCLE.length;
           bob = Math.abs(Math.sin(cyc * Math.PI * 2)) * 1.8;
           tilt = Math.sin(cyc * Math.PI * 2) * 0.035;
+          if (spec?.seated) {
+            bob *= 0.45;
+            tilt *= 0.25;
+          } else if (ride === "board") bob = Math.abs(Math.sin(a.animT * RIDES.board.anim)) * 2.4;
         } else breathe = Math.sin(this.clock * 2.1 + a.phase);
       }
+      const lift = spec ? spec.lift : 0;
       const baseScale = this.avatarScale();
       a.sprite.scale.set(baseScale * (1 - 0.006 * breathe), baseScale * (1 + 0.014 * breathe));
       a.sprite.rotation = tilt;
       a.sprite.x = Math.round(sp.x);
-      a.sprite.y = Math.round(sp.y) + 3 - bob;
+      a.sprite.y = Math.round(sp.y) + 3 - bob - lift;
       if (a.shadow) {
         const k = 1 - bob * 0.04;
         a.shadow.x = a.sprite.x;
         a.shadow.y = Math.round(sp.y) + 4;
-        a.shadow.scale.set((sitting ? 0.42 : 0.62) * k, (sitting ? 0.42 : 0.62) * k);
+        const shadowW = sitting ? 0.42 : ride === "cybertruck" ? 1.2 : ride === "motorcycle" || ride === "bicycle" || ride === "ebike" ? 0.95 : ride ? 0.75 : 0.62;
+        a.shadow.scale.set(shadowW * k, (sitting ? 0.42 : 0.62) * k);
         a.shadow.alpha = sitting ? 0.6 : 0.95;
       }
       // 푸드트럭 안에서는 바닥(뒤 층)과 문틀·지붕(앞 층) 사이에 둬서, 문 안으로 보이게 해요.
@@ -1723,8 +1821,9 @@ export class OfficeScene {
         const natural = depthOf(a.x, a.y);
         a.sprite.zIndex = Math.min(Math.max(natural, cz - TILE + 1), cz - 1);
       } else a.sprite.zIndex = depthOf(a.x, a.y);
+      this.layoutRide(a, Math.round(sp.x), Math.round(sp.y) + 3, !!ride, walking);
       a.overlay.x = Math.round(sp.x);
-      a.overlay.y = Math.round(sp.y);
+      a.overlay.y = Math.round(sp.y) - lift;
       if (a.heldNode) this.layoutHeld(a);
 
       if (a.timer || a.timerSecs >= 0) this.refreshTimer(a, now);

@@ -1,5 +1,6 @@
-import { POMO_DEFAULT_MIN, clampPomoMin } from "./shared/protocol";
+import { POMO_DEFAULT_MIN, clampPomoMin, isRideId, type RideId } from "./shared/protocol";
 import { parseAvatar, validateName, type AvatarConfig } from "./shared/avatar";
+export { SHOP_SHOES } from "./shared/rides";
 
 // 게스트 프로필·진행도는 이 브라우저의 localStorage에만 저장돼요(서버 DB 없음).
 const KEY = "mini-office:guest:v1";
@@ -10,18 +11,42 @@ export interface GuestProfile {
   avatar: AvatarConfig;
 }
 
-/** 이름 기준 저장 데이터(돈·구매) */
+/** 이름 기준 저장 데이터(돈·구매). 이 브라우저에만 있어요. */
 export interface PlayerProgress {
   coins: number;
-  /** 구매한 신발(이속 +20%) */
+  /** 구매한 신발(이속 +20%). 탈것을 타지 않을 때 적용돼요. */
   shoes: boolean;
+  /** 산 이동 수단 */
+  rides: RideId[];
+  /** 지금 타고 있는 것. 없으면 걷기 또는 신발. */
+  ride: RideId | null;
 }
 
 export interface PlayerAccount extends GuestProfile {
   progress: PlayerProgress;
 }
 
-const DEFAULT_PROGRESS: PlayerProgress = { coins: 0, shoes: false };
+function parseRides(v: unknown): RideId[] {
+  if (!Array.isArray(v)) return [];
+  const out: RideId[] = [];
+  for (const id of v) if (isRideId(id) && !out.includes(id)) out.push(id);
+  return out;
+}
+
+export function normalizeProgress(p: Partial<PlayerProgress> | null | undefined): PlayerProgress {
+  const rides = parseRides(p?.rides);
+  const ride = isRideId(p?.ride) && rides.includes(p.ride) ? p.ride : null;
+  return {
+    coins: Math.max(0, Math.floor(Number(p?.coins) || 0)),
+    shoes: !!p?.shoes,
+    rides,
+    ride,
+  };
+}
+
+function defaultProgressValue(): PlayerProgress {
+  return { coins: 0, shoes: false, rides: [], ride: null };
+}
 
 function readAccounts(): Record<string, PlayerAccount> {
   try {
@@ -37,10 +62,7 @@ function readAccounts(): Record<string, PlayerAccount> {
       out[n.name] = {
         name: n.name,
         avatar: a,
-        progress: {
-          coins: Math.max(0, Math.floor(Number(p?.coins) || 0)),
-          shoes: !!p?.shoes,
-        },
+        progress: normalizeProgress(p),
       };
     }
     return out;
@@ -67,10 +89,7 @@ export function saveAccount(account: PlayerAccount) {
   all[n.name] = {
     name: n.name,
     avatar: a,
-    progress: {
-      coins: Math.max(0, Math.floor(account.progress.coins)),
-      shoes: !!account.progress.shoes,
-    },
+    progress: normalizeProgress(account.progress),
   };
   writeAccounts(all);
   // 현재 세션 프로필도 같이 맞춰 둬요
@@ -80,11 +99,11 @@ export function saveAccount(account: PlayerAccount) {
 export function saveProgress(name: string, progress: PlayerProgress) {
   const acc = loadAccount(name);
   if (!acc) return;
-  saveAccount({ ...acc, progress: { coins: Math.max(0, Math.floor(progress.coins)), shoes: !!progress.shoes } });
+  saveAccount({ ...acc, progress: normalizeProgress(progress) });
 }
 
 export function defaultProgress(): PlayerProgress {
-  return { ...DEFAULT_PROGRESS };
+  return defaultProgressValue();
 }
 
 export function loadProfile(): GuestProfile | null {
@@ -108,7 +127,7 @@ export function saveProfile(p: GuestProfile) {
   all[p.name] = {
     name: p.name,
     avatar: p.avatar,
-    progress: prev?.progress ?? { ...DEFAULT_PROGRESS },
+    progress: prev?.progress ?? defaultProgressValue(),
   };
   writeAccounts(all);
 }
@@ -135,15 +154,6 @@ export function loadPomoSettings(): PomoSettings {
 export function savePomoSettings(s: PomoSettings) {
   localStorage.setItem(POMO_KEY, JSON.stringify(s));
 }
-
-/** 상점 상품 */
-export const SHOP_SHOES = {
-  id: "shoes" as const,
-  name: "운동화",
-  price: 5,
-  speedBonus: 0.2,
-  desc: "이동 속도 +20%",
-};
 
 /** 오늘 목표(프로필 카드). 브라우저 localStorage만 사용해요. */
 const GOAL_KEY = "mini-office:today-goal:v1";
