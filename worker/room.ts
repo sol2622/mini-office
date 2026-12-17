@@ -832,9 +832,18 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
         }
         a.lastEmoteAt = now;
         ws.serializeAttachment(a);
-        // 비속어는 서버가 두 문구 중 하나를 골라 모두에게 같은 그림을 보내요. 따라가기는 그 번호를 그대로 복사해요.
-        const mark = msg.emote === "swear" ? (msg.mirror && (msg.mark === 0 || msg.mark === 1) ? msg.mark : Math.random() < 0.5 ? 0 : 1) : undefined;
-        this.broadcast({ t: "emote", id: user.id, emote: msg.emote, ...(msg.mirror ? { mirror: true } : {}), ...(mark === undefined ? {} : { mark }) });
+        // 분노는 이모지와 두 검열 문구를 같은 확률로 골라 모두에게 보여 줘요.
+        // 이전 클라이언트의 swear 요청도 통합하고, 따라가기는 원래 결과를 복사해요.
+        let emote = msg.emote;
+        let mark: 0 | 1 | undefined;
+        if (!msg.mirror && (emote === "anger" || emote === "swear")) {
+          const choice = Math.floor(Math.random() * 3);
+          emote = choice === 0 ? "anger" : "swear";
+          mark = choice === 0 ? undefined : choice === 1 ? 0 : 1;
+        } else if (emote === "swear") {
+          mark = msg.mark === 0 || msg.mark === 1 ? msg.mark : Math.random() < 0.5 ? 0 : 1;
+        }
+        this.broadcast({ t: "emote", id: user.id, emote, ...(msg.mirror ? { mirror: true } : {}), ...(mark === undefined ? {} : { mark }) });
         return;
       }
       case "hold": {
