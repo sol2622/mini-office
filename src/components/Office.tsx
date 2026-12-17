@@ -17,9 +17,7 @@ import { fmt, usePomodoro, type PomodoroApi } from "./Pomodoro";
 import {
   defaultProgress,
   loadAccount,
-  loadCafeSoundOn,
   loadTodayGoal,
-  saveCafeSoundOn,
   saveProgress,
   saveTodayGoal,
   SHOP_SHOES,
@@ -285,7 +283,6 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   const [events, setEvents] = useState<CalendarEvent[]>(boot.events);
   const [focusSessions, setFocusSessions] = useState<FocusSession[]>(boot.sessions);
   const [wsSettings, setWsSettings] = useState<WorkspaceSettings>(boot.settings);
-  const [cafeSound, setCafeSound] = useState(loadCafeSoundOn);
   const [statusMenu, setStatusMenu] = useState(false);
   const todayTodos = todos.filter((t) => t.date === todayISO());
   const [tipHidden, setTipHidden] = useState(() => {
@@ -1472,19 +1469,6 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
                 {(chatUnread || dmUnread || boardUnread) && <span className="dot" data-testid="sheet-unread" aria-label="새 글" />}
               </button>
             </div>
-            <button
-              type="button"
-              className="dock-sound"
-              aria-pressed={cafeSound}
-              onClick={() => {
-                const next = !cafeSound;
-                setCafeSound(next);
-                saveCafeSoundOn(next);
-                flash(next ? "🎵 카페소음을 켰어요 (데모)" : "🔇 카페소음을 껐어요");
-              }}
-            >
-              {cafeSound ? "🔊" : "🔈"} 카페소음
-            </button>
           </div>
         </div>
       </div>
