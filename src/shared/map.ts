@@ -340,8 +340,6 @@ const OFFICE_FURNITURE: Furniture[] = [
   // 화분(다른 가구에서 최소 한 칸 이상 떨어뜨려요. scripts/check-map.ts 가 검사해요)
   f("plant-r", "plant", 15, 5),
 
-  // 광장 포탈(아래쪽 벽에서 한 줄 안쪽)
-  f("portal-plaza", "portal", 7, 13, 2, 1, { interactive: "portal", portalTo: "plaza", solid: false }),
 ];
 
 // ----- 광장(공원) -----
@@ -371,8 +369,6 @@ const PLAZA_FURNITURE: Furniture[] = [
   f("plant-p2", "plant", 15, 7),
   f("plant-p3", "plant", 4, 12),
   f("plant-p4", "plant", 12, 13),
-  // 오피스로 돌아가는 포탈
-  f("portal-office", "portal", 7, 13, 2, 1, { interactive: "portal", portalTo: "office", solid: false }),
 ];
 
 export interface MapDef {
@@ -668,7 +664,6 @@ export const KIND_SPECS: Partial<Record<FurnitureKind, KindSpec>> = {
   floorLamp: { label: "스탠드", icon: "💡", w: 1, h: 1, facings: [], addable: true },
   ottoman: { label: "오토만", icon: "🟣", w: 1, h: 1, facings: [], addable: true },
   rug: { label: "러그", icon: "🟪", w: 3, h: 2, facings: [], swap: true, addable: true },
-  portal: { label: "포탈", icon: "🌀", w: 2, h: 1, facings: SE, interactive: "portal", addable: true },
   bench: { label: "벤치", icon: "🪵", w: 2, h: 1, facings: [], seat: "chat", addable: true },
   tree: { label: "나무", icon: "🌳", w: 1, h: 1, facings: [], addable: true },
   hedge: { label: "생울타리", icon: "🌿", w: 2, h: 1, facings: [], swap: true, addable: true },
@@ -753,7 +748,6 @@ export function applyFurnitureEdit(list: Furniture[], edit: FurnitureOp, mapId: 
     if (spec.facings.length) extra.facing = spec.facings[0];
     if (spec.seat) extra.seat = spec.seat;
     if (spec.interactive) extra.interactive = spec.interactive;
-    if (edit.kind === "portal") extra.portalTo = otherMap(mapId);
     const it = f(opts.newId(), edit.kind, edit.x, edit.y, spec.w, spec.h, extra);
     const seats = it.kind === "sofaSet" ? makeSofaSeats(it) : [];
     if (list.length + 1 + seats.length > EDIT_LIMITS.maxItems) return { ok: false, error: "가구가 너무 많아요. 몇 개 지운 뒤 추가해 주세요." };
@@ -769,7 +763,6 @@ export function applyFurnitureEdit(list: Furniture[], edit: FurnitureOp, mapId: 
   const skip = new Set([target.id, ...group.map((g) => g.id)]);
   const rest = list.filter((o) => !skip.has(o.id));
   if (edit.op === "delete") {
-    if (target.kind === "portal" && !rest.some((o) => o.kind === "portal" && o.portalTo === target.portalTo)) return { ok: false, error: "마지막 포탈은 지울 수 없어요. 다른 곳에 포탈을 하나 더 놓은 뒤 지워 주세요." };
     return { ok: true, list: rest, id: target.id };
   }
   let moved: Furniture;
@@ -953,14 +946,9 @@ export function resolveLayout(mapId: MapId, patch: LayoutPatch | null): Furnitur
   const defIds = new Set(defaults.map((o) => o.id));
   const seen = new Set(out.map((o) => o.id));
   for (const extra of patch.added) {
-    if (defIds.has(extra.id) || seen.has(extra.id) || extra.kind === "sofa" || !isEditableKind(extra.kind)) continue;
+    if (defIds.has(extra.id) || seen.has(extra.id) || extra.kind === "portal" || extra.kind === "sofa" || !isEditableKind(extra.kind)) continue;
     out.push({ ...extra });
     seen.add(extra.id);
-  }
-  // 마지막 포탈은 저장이 깨져도 남겨 두어요.
-  const need = otherMap(mapId);
-  if (!out.some((o) => o.kind === "portal" && o.portalTo === need)) {
-    for (const base of defaults) if (base.kind === "portal" && base.portalTo === need) out.push({ ...base });
   }
   for (const base of defaults) if (!isEditableKind(base.kind) && base.kind !== "sofa") out.push({ ...base });
   const seatEdited = new Set<string>([...editById.keys(), ...patch.added.map((o) => o.id)]);
