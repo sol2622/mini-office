@@ -548,6 +548,30 @@ h1, h2, h3 { margin: 0; }
 .shop-panel h2 { margin: 0; font-size: 18px; }
 .coffee-picker p { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.4; }
 .coffee-picker-actions { display: grid; gap: 8px; }
+
+.text-prompt-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  background: rgba(42, 31, 46, 0.35);
+  padding: 16px;
+}
+.text-prompt {
+  width: min(92%, 360px);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 18px;
+  box-shadow: 0 16px 40px rgba(154, 103, 105, 0.18);
+  display: grid;
+  gap: 12px;
+}
+.text-prompt h2 { margin: 0; font-size: 18px; }
+.text-prompt p { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.45; }
+.text-prompt-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.text-prompt-actions .btn { min-height: 40px; min-width: 72px; }
 .shop-coins { margin: 0; font-size: 14px; }
 .shop-item {
   display: grid;

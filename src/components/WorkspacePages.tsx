@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { AvatarPreview } from "./AvatarPreview";
+import { TextPrompt } from "./TextPrompt";
 import type { GuestProfile } from "../storage";
 import { memberPresenceLabel, type Status } from "../shared/protocol";
 import type { AvatarConfig } from "../shared/avatar";
@@ -33,11 +34,11 @@ export function TasksPage({
   onGoto?: (view: "calendar") => void;
 }) {
   const [date, setDate] = useState(todayISO);
+  const [asking, setAsking] = useState(false);
   const dayTodos = todos.filter((t) => t.date === date);
-  const add = () => {
-    const text = window.prompt("할 일을 적어 주세요");
-    if (!text?.trim()) return;
-    onChange([...todos, { id: `t${Date.now()}`, text: text.trim().slice(0, 80), done: false, date }]);
+  const add = (text: string) => {
+    onChange([...todos, { id: `t${Date.now()}`, text, done: false, date }]);
+    setAsking(false);
   };
   return (
     <>
@@ -49,10 +50,20 @@ export function TasksPage({
           </h1>
           <p>날짜별로 할 일을 모아 둬요. 홈 화면에도 오늘 할 일이 보여요.</p>
         </div>
-        <button type="button" className="btn btn-primary" onClick={add}>
+        <button type="button" className="btn btn-primary" data-testid="add-task" onClick={() => setAsking(true)}>
           ＋ 새 할 일
         </button>
       </div>
+      <TextPrompt
+        open={asking}
+        title="새 할 일"
+        hint={date === todayISO() ? "오늘 할 일로 저장돼요." : `${date} 할 일로 저장돼요.`}
+        placeholder="할 일을 적어 주세요"
+        confirm="추가"
+        testId="task-prompt"
+        onConfirm={add}
+        onClose={() => setAsking(false)}
+      />
       <div className="panel task-date-panel">
         <div className="task-date-copy">
           <span className="panel-kicker">DAILY TO-DO</span>
@@ -134,6 +145,7 @@ export function CalendarPage({
     return { y, m: m - 1 };
   });
   const [selected, setSelected] = useState(today);
+  const [asking, setAsking] = useState(false);
 
   const grid = useMemo(() => {
     const first = new Date(cursor.y, cursor.m, 1);
@@ -152,10 +164,9 @@ export function CalendarPage({
   const dayTodos = todos.filter((t) => t.date === selected);
   const dayEvents = events.filter((e) => e.date === selected);
 
-  const addEvent = () => {
-    const title = window.prompt("일정 제목");
-    if (!title?.trim()) return;
-    onEvents([...events, { id: `e${Date.now()}`, date: selected, title: title.trim().slice(0, 80) }]);
+  const addEvent = (title: string) => {
+    onEvents([...events, { id: `e${Date.now()}`, date: selected, title }]);
+    setAsking(false);
   };
 
   return (
@@ -168,10 +179,20 @@ export function CalendarPage({
           </h1>
           <p>할 일과 일정을 한곳에서 살펴봐요.</p>
         </div>
-        <button type="button" className="btn btn-primary" onClick={addEvent}>
+        <button type="button" className="btn btn-primary" data-testid="add-event" onClick={() => setAsking(true)}>
           ＋ 일정 추가
         </button>
       </div>
+      <TextPrompt
+        open={asking}
+        title="일정 추가"
+        hint={`${selected}에 저장돼요.`}
+        placeholder="일정 제목"
+        confirm="추가"
+        testId="event-prompt"
+        onConfirm={addEvent}
+        onClose={() => setAsking(false)}
+      />
       <div className="panel calendar-panel">
         <div className="calendar-top">
           <div>
