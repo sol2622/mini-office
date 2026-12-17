@@ -156,7 +156,7 @@ npm run deploy              # typecheck(프론트+Worker) → build → wrangler
 
 - **전체화면 버튼**(헤더 ⛶): Fullscreen API(`requestFullscreen`, 구형 Safari 접두사 포함)로 앱 컨테이너를 전체화면으로 만들어요. `fullscreenchange`를 듣고 있어서 Esc나 브라우저 쪽에서 풀어도 버튼 상태가 따라가요. API가 없거나(iPhone Safari) 요청이 거절되면 **가짜 전체화면**: 앱 컨테이너를 `position: fixed`로 `100vw × 100dvh` 가득 채워요(Esc 또는 버튼으로 해제). 가짜 전체화면은 주소창을 숨길 수는 없어서, API가 없는 터치 기기에는 "공유 → 홈 화면에 추가" 안내(닫을 수 있음)를 보여 줘요.
 - **안전 영역**: `viewport-fit=cover` + 오피스 컨테이너·조이스틱·패널에 `env(safe-area-inset-*)` 여백. 높이는 `dvh`(주소창이 오가도 맞음).
-- **홈 화면 앱**: `public/manifest.webmanifest`(`display: standalone`, 아이콘 3종), `apple-touch-icon`, 상태바·`theme-color` 메타. 이미 홈 화면 앱으로 열렸으면 전체화면 버튼은 숨겨요. 확대(pinch)는 막지 않아요. 아이콘은 `python3 scripts/make-icons.py`로 코드에서 그려요. CSP Report-Only와 보안 헤더는 그대로예요(manifest·아이콘은 같은 출처).
+- **홈 화면 앱**: `public/manifest.webmanifest`(`display: standalone`, 아이콘 3종), `apple-touch-icon`, 상태바·`theme-color` 메타. 이미 홈 화면 앱으로 열렸으면 전체화면 버튼은 숨겨요. 지도 크기는 ＋/− 버튼으로만 바꾸고, 키운 뒤에는 내 캐릭터를 따라 화면이 움직여요. 아이콘은 `python3 scripts/make-icons.py`로 코드에서 그려요. CSP Report-Only와 보안 헤더는 그대로예요(manifest·아이콘은 같은 출처).
 - **반응형**: 폭 820px 이하이거나 높이 520px 이하이면 오른쪽 패널(접속자·뽀모도로·대화·게시판)이 **시트**로 접혀요. 세로는 아래에서, 가로는 오른쪽에서 올라오고, "💬 대화·접속자" 버튼으로 열고 닫기/바깥 누르기로 닫아요(새 대화·새 글은 버튼에 알림 점). 맵은 보이는 높이에 맞춰 줄고, 그리는 해상도도 맵 크기가 크게 바뀌면(회전·창 크기) 다시 맞춰요. 입력창은 iOS 자동 확대를 피하려고 16px.
 - **가상 조이스틱**: 터치 기기(`maxTouchPoints > 0` 또는 `any-pointer: coarse`)에서만 보여요. 데스크톱 마우스 환경에는 아예 만들지 않아요. 손가락 방향을 화면 8방향으로 맞춰(작은 움직임은 데드존) 키보드와 같은 이동 코드(`OfficeScene.stepMe`)에 넣어서, 서버로 가는 `move` 메시지·속도 검증은 키보드와 똑같아요. 키보드가 눌려 있으면 키보드가 먼저고, 탭(길찾기) 이동과도 충돌하지 않아요(조이스틱을 쓰면 진행 중인 길찾기는 취소). 프로토콜 변경은 없어요.
 - 데스크톱 터치스크린 노트북처럼 마우스와 터치가 같이 있는 기기에서도 조이스틱이 보여요(터치 기기로 취급).

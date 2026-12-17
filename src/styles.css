@@ -387,12 +387,10 @@ h1, h2, h3 { margin: 0; }
   display: grid;
   place-items: center;
 }
-.map-zoom.pinching { transition: none; }
 .map-stage { touch-action: none; }
 .map-zoom {
   width: 100%;
   transform-origin: center center;
-  transition: transform 0.18s ease;
   line-height: 0;
 }
 .map { width: 100%; line-height: 0; background: #f6f4ef; }
