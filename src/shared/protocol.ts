@@ -154,6 +154,59 @@ export interface UserState {
   ride?: RideId | null;
 }
 
+/** 개인 글(오늘 목표·할 일·일정). 서버는 저장본을 고치지 않고 그대로 돌려줘요. */
+export interface PersonalNotes {
+  goal: string;
+  todos: { id: string; text: string; done: boolean; date: string }[];
+  events: { id: string; date: string; title: string; time?: string }[];
+}
+
+const NOTE_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+function noteText(v: unknown, max: number): string | null {
+  if (typeof v !== "string") return null;
+  return [...v].length <= max ? v : null;
+}
+
+/**
+ * 저장된 개인 글을 그대로 읽어요. 글자를 자르거나 다시 쓰지 않아요.
+ * 모양이 깨진 값만 거절해요.
+ */
+export function readNotes(raw: unknown): PersonalNotes | null {
+  if (!raw || typeof raw !== "object") return null;
+  const o = raw as Partial<PersonalNotes>;
+  const goal = noteText(o.goal, 200);
+  if (goal === null || !Array.isArray(o.todos) || !Array.isArray(o.events)) return null;
+  if (o.todos.length > 200 || o.events.length > 200) return null;
+  const todos: PersonalNotes["todos"] = [];
+  for (const t of o.todos) {
+    if (!t || typeof t !== "object") return null;
+    const row = t as Partial<PersonalNotes["todos"][number]>;
+    const id = noteText(row.id, 40);
+    const text = noteText(row.text, 200);
+    const date = noteText(row.date, 10);
+    if (!id || text === null || !date || !NOTE_DATE.test(date) || typeof row.done !== "boolean") return null;
+    todos.push({ id, text, done: row.done, date });
+  }
+  const events: PersonalNotes["events"] = [];
+  for (const e of o.events) {
+    if (!e || typeof e !== "object") return null;
+    const row = e as Partial<PersonalNotes["events"][number]>;
+    const id = noteText(row.id, 40);
+    const title = noteText(row.title, 200);
+    const date = noteText(row.date, 10);
+    if (!id || title === null || !date || !NOTE_DATE.test(date)) return null;
+    const ev: PersonalNotes["events"][number] = { id, date, title };
+    if (row.time != null) {
+      const time = noteText(row.time, 8);
+      if (!time) return null;
+      ev.time = time;
+    }
+    events.push(ev);
+  }
+  return { goal, todos, events };
+}
+
 export interface BoardPost {
   id: string;
   /** 작성자 연결의 id(서버가 정함). 내 글 표시용 */
@@ -201,6 +254,10 @@ export type ClientMsg =
   | { t: "timer"; phase: TimerPhase | "off"; ms?: number }
   /** 게시판 글쓰기. 작성자 이름·시각은 서버가 정해요. */
   | { t: "board_post"; text: string }
+  /** 내가 쓴 게시글 지우기. id는 그 글의 id. */
+  | { t: "board_delete"; id: string }
+  /** 오늘 목표·할 일·일정. 이 사람 이름으로 서버에 그대로 저장해요. */
+  | ({ t: "notes" } & PersonalNotes)
   /** 편집 모드: 가구 추가·옮기기·돌리기·지우기(누구나 할 수 있어요. 서버가 종류·범위·방향·크기·겹침·속도를 검사해요) */
   | { t: "furn"; mapId: MapId; edit: FurnitureOp }
   /** 편집 모드: 이 맵을 처음 배치로 되돌리기 */
@@ -213,7 +270,7 @@ export type ClientMsg =
 
 // 서버 → 클라이언트
 export type ServerMsg =
-  | { t: "welcome"; you: string; users: UserState[]; chat: ChatMessage[]; board: BoardPost[]; layouts?: Partial<Record<MapId, Furniture[]>> }
+  | { t: "welcome"; you: string; users: UserState[]; chat: ChatMessage[]; board: BoardPost[]; layouts?: Partial<Record<MapId, Furniture[]>>; notes: PersonalNotes | null }
   /** 맵 배치가 바뀌었어요(전체 목록). custom=false 면 처음 배치. by = 바꾼 사람 id, changed = 바뀐 가구 id */
   | { t: "layout"; mapId: MapId; furniture: Furniture[]; custom: boolean; by?: string; changed?: string }
   | { t: "joined"; user: UserState }
@@ -229,6 +286,8 @@ export type ServerMsg =
   | { t: "warped"; id: string; mapId: MapId; x: number; y: number }
   | { t: "timer"; id: string; timer: TimerState | null }
   | { t: "board_post"; post: BoardPost }
+  /** 글이 지워졌어요. 같은 방 모두에게. */
+  | { t: "board_delete"; id: string }
   | { t: "left"; id: string }
   /** 판매대 근무자. userId가 null이면 그 자리는 비어요. 접속 중 기억만 하고 저장소에는 안 적어요. */
   | { t: "duty"; station: StationId; userId: string | null; name?: string }

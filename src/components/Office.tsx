@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { OfficeScene } from "../game/OfficeScene";
 import { DEFAULT_HEARTBEAT, OfficeConnection, type Heartbeat } from "../game/net";
-import { CHAT_MAX_LEN, STATUS_DESC, STATUS_MIN_INTERVAL_MS, isRideId, isValidRoomName, STATUSES, STATUS_LABEL, clampPomoMin, type BoardPost, BOARD_MAX_POSTS, type ChatMessage, type ClientMsg, type DmMessage, type HeldItem, type ReactionEmote, type RideId, type ServerMsg, type Status, type UserState } from "../shared/protocol";
+import { CHAT_MAX_LEN, STATUS_DESC, STATUS_MIN_INTERVAL_MS, isRideId, isValidRoomName, STATUSES, STATUS_LABEL, clampPomoMin, type BoardPost, BOARD_MAX_POSTS, type ChatMessage, type ClientMsg, type DmMessage, type HeldItem, type PersonalNotes, type ReactionEmote, type RideId, type ServerMsg, type Status, type UserState } from "../shared/protocol";
 import { LAYOUT_LOCKED, MAP_IDS, MAP_LABEL, TILE, applyFurnitureEdit, defaultFurniture, getMap, type Furniture, type FurnitureKind, type FurnitureOp } from "../shared/map";
 import { VIEW_H } from "../game/iso";
 import { EditPanel } from "./EditPanel";
@@ -217,6 +217,29 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   const [boot] = useState(bootstrapWorkspace);
   const [todos, setTodos] = useState<DatedTodo[]>(boot.todos);
   const [events, setEvents] = useState<CalendarEvent[]>(boot.events);
+  const notesRef = useRef<PersonalNotes>({ goal: todayGoal, todos, events });
+  notesRef.current = { goal: todayGoal, todos, events };
+  const notesReady = useRef(false);
+  const notesDirty = useRef(false);
+  const notesTimer = useRef(0);
+  const scheduleNotesSave = () => {
+    notesDirty.current = true;
+    if (!notesReady.current) return;
+    window.clearTimeout(notesTimer.current);
+    notesTimer.current = window.setTimeout(() => {
+      notesDirty.current = false;
+      connRef.current?.send({ t: "notes", ...notesRef.current });
+    }, 400);
+  };
+  const applyServerNotes = (n: PersonalNotes) => {
+    notesRef.current = n;
+    setTodayGoal(n.goal);
+    saveTodayGoal(n.goal);
+    setTodos(n.todos);
+    persistTodos(n.todos);
+    setEvents(n.events);
+    persistEvents(n.events);
+  };
   const [focusSessions, setFocusSessions] = useState<FocusSession[]>(boot.sessions);
   const [wsSettings, setWsSettings] = useState<WorkspaceSettings>(boot.settings);
   const [statusMenu, setStatusMenu] = useState(false);
@@ -384,6 +407,12 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
           setDms([]);
           setDmPeer(null);
           setBoard(m.board ?? []);
+          notesReady.current = true;
+          if (notesDirty.current) scheduleNotesSave();
+          else if (m.notes) applyServerNotes(m.notes);
+          else if (notesRef.current.goal || notesRef.current.todos.length || notesRef.current.events.length) {
+            connRef.current?.send({ t: "notes", ...notesRef.current });
+          }
           // 이 방에서 편집된 배치(없으면 처음 배치)로 맞춰요
           for (const id of MAP_IDS) scene.applyLayout(id, m.layouts?.[id] ?? defaultFurniture(id));
           {
@@ -420,6 +449,9 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
         case "board_post":
           setBoard((b) => [...b.filter((p) => p.id !== m.post.id), m.post].slice(-BOARD_MAX_POSTS));
           if (tabRef.current !== "board") setBoardUnread(true);
+          break;
+        case "board_delete":
+          setBoard((b) => b.filter((p) => p.id !== m.id));
           break;
         case "timer":
           scene.setTimer(m.id, m.timer);
@@ -777,6 +809,8 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   const updateTodos = (next: DatedTodo[]) => {
     setTodos(next);
     persistTodos(next);
+    notesRef.current = { ...notesRef.current, todos: next };
+    scheduleNotesSave();
   };
   const addTodo = () => {
     const text = window.prompt("오늘 할 일을 적어 주세요");
@@ -786,6 +820,8 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   const updateEvents = (next: CalendarEvent[]) => {
     setEvents(next);
     persistEvents(next);
+    notesRef.current = { ...notesRef.current, events: next };
+    scheduleNotesSave();
   };
 
   /** 모바일 하단 탭: 오른쪽 패널을 시트로 열고 해당 패널로 스크롤해요. */
@@ -1112,6 +1148,8 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
                       onChange={(e) => {
                         setTodayGoal(e.target.value);
                         saveTodayGoal(e.target.value);
+                        notesRef.current = { ...notesRef.current, goal: e.target.value };
+                        scheduleNotesSave();
                       }}
                     />
                   </div>
@@ -1502,7 +1540,13 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
           </form>
         </section>
         <section className="panel boardcard" hidden={tab !== "board"}>
-          <BoardPanel posts={board} me={me} onPost={(t) => connRef.current?.send({ t: "board_post", text: t })} />
+          <BoardPanel
+            posts={board}
+            me={me}
+            myName={profile.name}
+            onPost={(t) => connRef.current?.send({ t: "board_post", text: t })}
+            onDelete={(id) => connRef.current?.send({ t: "board_delete", id })}
+          />
         </section>
       </div>
 
