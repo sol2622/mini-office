@@ -33,7 +33,7 @@ const R = ART_RES;
 const HALF_W = TILE; // 마름모 반폭(화면 px)
 const HALF_H = TILE / 2; // 마름모 반높이
 const LINE = "rgba(74, 44, 60, 0.55)";
-const FLOOR_BASE = "#e6d0a0";
+const FLOOR_BASE = "#f0c9ab";
 
 export function shade(hex: string, amt: number): string {
   const n = parseInt(hex.slice(1), 16);
@@ -67,6 +67,40 @@ class Painter {
   top(a0: number, b0: number, a1: number, b1: number, z: number, fill: string, stroke: string | null = LINE) {
     const P = this.P;
     this.poly([P(a0, b0, z), P(a1, b0, z), P(a1, b1, z), P(a0, b1, z)], fill, stroke);
+  }
+  /** 둥근 모서리 상판. 아이소 평면에 맞춰 곡선을 투영해 그려요. */
+  roundedTop(a0: number, b0: number, a1: number, b1: number, z: number, radius: number, fill: string, stroke: string | null = LINE) {
+    const P = this.P;
+    const r = Math.max(0, Math.min(radius, (a1 - a0) / 2, (b1 - b0) / 2));
+    const c = this.ctx;
+    c.beginPath();
+    const start = P(a0 + r, b0, z);
+    c.moveTo(start.x, start.y);
+    const lineTo = (a: number, b: number) => {
+      const p = P(a, b, z);
+      c.lineTo(p.x, p.y);
+    };
+    const curveTo = (ca: number, cb: number, a: number, b: number) => {
+      const control = P(ca, cb, z);
+      const end = P(a, b, z);
+      c.quadraticCurveTo(control.x, control.y, end.x, end.y);
+    };
+    lineTo(a1 - r, b0);
+    curveTo(a1, b0, a1, b0 + r);
+    lineTo(a1, b1 - r);
+    curveTo(a1, b1, a1 - r, b1);
+    lineTo(a0 + r, b1);
+    curveTo(a0, b1, a0, b1 - r);
+    lineTo(a0, b0 + r);
+    curveTo(a0, b0, a0 + r, b0);
+    c.closePath();
+    c.fillStyle = fill;
+    c.fill();
+    if (stroke) {
+      c.strokeStyle = stroke;
+      c.lineWidth = 1;
+      c.stroke();
+    }
   }
   /** 화면 왼쪽 아래를 보는 면(b = 일정) */
   faceL(b: number, a0: number, a1: number, z0: number, z1: number, fill: string, stroke: string | null = LINE) {
@@ -330,28 +364,50 @@ export function drawBackground(level = 0, mapId: MapId = "office"): HTMLCanvasEl
     const a0 = it.x;
     const a1 = it.x + it.w;
     if (it.kind === "window") {
-      // 벚꽃 창: 하늘 + 먼 언덕 + 벚나무 가지와 꽃구름
+      // 원본 일러스트처럼 맑은 하늘, 먼 산, 둥근 구름이 보이는 창
       const P = worldProj;
       g.faceL(v0, a0 + 0.05, a1 - 0.05, 30, 96, "#ffffff");
-      g.polyGrad([P(a0 + 0.14, v0, 36), P(a1 - 0.14, v0, 36), P(a1 - 0.14, v0, 90), P(a0 + 0.14, v0, 90)], P((a0 + a1) / 2, v0, 36), P((a0 + a1) / 2, v0, 90), [[0, "#fbe9ef"], [0.55, "#d6ecfa"], [1, "#a9d4f5"]], null);
-      g.faceL(v0, a0 + 0.14, a1 - 0.14, 36, 46, "#a7d68d", null); // 풀밭
-      g.faceL(v0, a0 + 0.14, a0 + 0.9, 46, 52, "#bfe3a4", null);
+      g.polyGrad(
+        [P(a0 + 0.14, v0, 36), P(a1 - 0.14, v0, 36), P(a1 - 0.14, v0, 90), P(a0 + 0.14, v0, 90)],
+        P((a0 + a1) / 2, v0, 36),
+        P((a0 + a1) / 2, v0, 90),
+        [[0, "#9bc9e7"], [0.38, "#b8ddf3"], [1, "#f8e8ef"]],
+        null,
+      );
       ctx.save();
       ctx.beginPath();
       for (const [i, p] of [P(a0 + 0.14, v0, 36), P(a1 - 0.14, v0, 36), P(a1 - 0.14, v0, 90), P(a0 + 0.14, v0, 90)].entries()) i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y);
       ctx.closePath();
       ctx.clip();
-      g.faceL(v0, a0 + 0.2, a0 + 0.3, 36, 76, "#8a6247", null); // 줄기
-      g.faceL(v0, a0 + 0.3, a0 + 0.8, 62, 66, "#8a6247", null); // 가지
-      const cx = (a0 + a1) / 2;
-      const pinks = ["#f9c4d4", "#f4a9c0", "#fde0ea", "#f08fae"];
-      for (let i = 0; i < 26; i++) {
-        const pa = a0 + 0.2 + hash(it.x, i, 7) * (a1 - a0 - 0.4);
-        const pz = 56 + hash(it.x, i, 8) * 30;
-        planeBlob(ctx, P, "L", pa, v0, pz, 5 + hash(it.x, i, 9) * 5, 4 + hash(it.x, i, 10) * 4, pinks[i % pinks.length]);
+      const winL = a0 + 0.14;
+      const winR = a1 - 0.14;
+      const winW = winR - winL;
+      // 멀리 겹쳐 보이는 푸른 산과 밝은 초록 언덕
+      g.polyGrad(
+        [P(winL, v0, 48), P(winL + winW * 0.2, v0, 60), P(winL + winW * 0.39, v0, 51), P(winL + winW * 0.64, v0, 64), P(winL + winW * 0.82, v0, 52), P(winR, v0, 58), P(winR, v0, 36), P(winL, v0, 36)],
+        P((a0 + a1) / 2, v0, 36),
+        P((a0 + a1) / 2, v0, 66),
+        [[0, "#9cc8a5"], [1, "#6f9e82"]],
+        null,
+      );
+      g.polyGrad(
+        [P(winL, v0, 43), P(winL + winW * 0.26, v0, 49), P(winL + winW * 0.57, v0, 44), P(winL + winW * 0.8, v0, 51), P(winR, v0, 45), P(winR, v0, 36), P(winL, v0, 36)],
+        P((a0 + a1) / 2, v0, 36),
+        P((a0 + a1) / 2, v0, 53),
+        [[0, "#a9d08f"], [1, "#7eae78"]],
+        null,
+      );
+      // 작은 구름은 창의 상단에 흩어 배치
+      const cloudCount = Math.max(2, Math.floor((a1 - a0) / 1.2));
+      for (let i = 0; i < cloudCount; i++) {
+        const pa = a0 + 0.45 + ((i + 0.5) / cloudCount) * (a1 - a0 - 0.9);
+        const pz = 72 + hash(it.x, i, 31) * 12;
+        const rx = 5 + hash(it.x, i, 32) * 4;
+        planeBlob(ctx, P, "L", pa, v0, pz, rx, 3.2, "rgba(255,255,255,0.92)");
+        planeBlob(ctx, P, "L", pa + 0.1, v0, pz - 2, rx * 0.62, 3.2, "rgba(255,255,255,0.92)");
       }
-      for (let i = 0; i < 6; i++) planeBlob(ctx, P, "L", a0 + 0.2 + hash(it.x, i, 11) * (a1 - a0 - 0.4), v0, 38 + hash(it.x, i, 12) * 12, 2, 1.4, "#fbd6e1"); // 떨어지는 꽃잎
       ctx.restore();
+      const cx = (a0 + a1) / 2;
       g.faceL(v0, cx - 0.03, cx + 0.03, 36, 90, "#ffffff", null); // 창틀 가운데 살
       g.faceL(v0, a0 + 0.14, a1 - 0.14, 62, 64, "#ffffff", null);
       g.faceL(v0, a0 - 0.1, a0 + 0.12, 28, 100, "#f0c1d0"); // 커튼
@@ -1416,7 +1472,7 @@ function drawFurniture(it: Furniture, level = 0): FurnitureArt | null {
         g.box(0.15, 0.15, 0.28, D - 0.15, 0, 18, WOOD_D);
         g.box(W - 0.28, 0.15, W - 0.15, D - 0.15, 0, 18, WOOD_D);
         g.box(0.1, 0.1, W - 0.1, D - 0.1, 18, 24, WOOD_L);
-        g.top(0.15, 0.18, W - 0.15, D - 0.18, 24, WOOD, null);
+        g.roundedTop(0.15, 0.18, W - 0.15, D - 0.18, 24, 0.2, WOOD, null);
         g.box(W / 2 - 0.35, D / 2 - 0.25, W / 2 + 0.35, D / 2 + 0.25, 24, 28, "#f4f4f4"); // 노트북
         g.box(W / 2 + 0.5, D / 2 - 0.1, W / 2 + 0.7, D / 2 + 0.1, 24, 34, "#ff8fb1");
         if (level >= 1) {
