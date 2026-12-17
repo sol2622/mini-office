@@ -9,10 +9,10 @@ export const WORLD_H = ROWS * TILE;
 export const WALL_ROWS = 2; // 위쪽 벽/울타리 높이(타일)
 
 export type MapId = "office" | "plaza";
-export const MAP_IDS: readonly MapId[] = ["office", "plaza"];
+export const MAP_IDS: readonly MapId[] = ["office"];
 export const MAP_LABEL: Record<MapId, string> = { office: "오피스", plaza: "광장" };
 export function isMapId(v: unknown): v is MapId {
-  return v === "office" || v === "plaza";
+  return v === "office";
 }
 
 export type FurnitureKind =
