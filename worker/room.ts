@@ -772,6 +772,7 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
         return;
       }
       case "duty": {
+        if (msg.station !== "cafe") return;
         if (!isStation(msg.station) || typeof msg.on !== "boolean") {
           this.strike(ws, a, STRIKE.malformed, now);
           return;
@@ -789,7 +790,7 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
           }
           return;
         }
-        const expect = msg.station === "cafe" ? "office" : "plaza";
+        const expect = "office";
         if ((user.mapId ?? "office") !== expect) {
           this.send(ws, { t: "error", code: "order_rejected", message: "여기서는 일할 수 없어요." });
           return;
@@ -815,6 +816,7 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
         return;
       }
       case "order": {
+        if (msg.station !== "cafe") return;
         if (!isStation(msg.station) || !isHeldKind(msg.item) || !stationSells(msg.station, msg.item)) {
           this.strike(ws, a, STRIKE.malformed, now);
           return;
@@ -823,7 +825,7 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
           this.send(ws, { t: "error", code: "rate_limited", message: "잠시 뒤에 다시 주문해 주세요." });
           return;
         }
-        const expect = msg.station === "cafe" ? "office" : "plaza";
+        const expect = "office";
         if ((user.mapId ?? "office") !== expect) {
           this.send(ws, { t: "error", code: "order_rejected", message: "여기서는 주문할 수 없어요." });
           return;
