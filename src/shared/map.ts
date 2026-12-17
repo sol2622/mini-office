@@ -1,6 +1,9 @@
 // 맵 정의. 클라이언트(그리기, 충돌, 길찾기)와 서버(위치 검증)가 같이 써요.
 // 가구 그림은 src/assets/manifest.ts 에서 kind 별로 바꿔 끼울 수 있어요.
 
+/** 최종 배치가 확정되어 일반 사용자는 가구를 옮기거나 되돌릴 수 없어요. */
+export const LAYOUT_LOCKED = true;
+
 export const TILE = 32;
 export const COLS = 17;
 export const ROWS = 16;
@@ -249,10 +252,10 @@ export function chairsAt(
   });
 }
 
-/** 벽에 붙은 책상(화면이 아래쪽을 봐요) + 모니터마다 초록 사무용 의자 하나씩 */
+/** 창가 1인용 책상. 넓은 상판에 모니터 하나, 앞쪽 의자 하나. */
 function deskSet(id: string, x: number, y: number): Furniture[] {
   const desk = f(id, "desk", x, y, 2, 1, { facing: "S" });
-  return [desk, ...chairsAt(desk, "chair", "S", [0, 1], "focus")];
+  return [desk, ...chairsAt(desk, "chair", "S", [0], "focus")];
 }
 
 /** 테이블 둘레(한 칸 띄운 바깥 한 줄)를 덮는 러그 */
@@ -296,7 +299,7 @@ const OFFICE_FURNITURE: Furniture[] = [
   f("cafe-case", "displayCase", 1, 7, 1, 2, { facing: "E" }),
   f("cafe-sign", "cafeSign", 2, 9, 1, 1, { facing: "E" }),
 
-  // 뒷벽 책상 4개 (책상마다 의자 2개, 모두 모니터를 봐요)
+  // 뒷벽 창가 1인 책상 4개 (책상마다 의자 하나, 모니터를 봐요)
   ...deskSet("desk0", 5, 2),
   ...deskSet("desk1", 8, 2),
   ...deskSet("desk2", 11, 2),

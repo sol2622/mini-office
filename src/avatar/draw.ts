@@ -36,8 +36,8 @@ function drawFront(p: Px, a: AvatarConfig, frame: number, back: boolean) {
   const lk = back ? 0 : -2; // 얼굴을 화면 왼쪽으로 살짝 돌려요
   const skin = SKIN_TONES[a.skin];
   const b = frame === 0 ? 0 : 1; // 걸을 때 몸이 살짝 들썩
-  const lLift = frame === 1 ? 1 : 0;
-  const rLift = frame === 2 ? 1 : 0;
+  const lLift = frame === 1 ? 2 : 0;
+  const rLift = frame === 2 ? 2 : 0;
   const legColor = a.bottom === "pants" && a.top !== "dress" ? a.bottomColor : skin;
 
   // 다리 + 신발
@@ -204,10 +204,10 @@ function drawSit(p: Px, a: AvatarConfig, back: boolean) {
 
   // 정강이·신발은 무릎 뒤에
   if (!back) {
-    p(7, 26, 3, 4, legColor);
-    p(14, 26, 3, 4, legColor);
-    shoe(6, 29);
-    shoe(13, 29);
+    p(7, 24, 3, 4, legColor);
+    p(14, 24, 3, 4, legColor);
+    shoe(6, 27);
+    shoe(13, 27);
   } else {
     shoe(3, 28);
     shoe(17, 28);

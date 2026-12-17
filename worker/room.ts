@@ -24,6 +24,7 @@ import {
   buildMapDef,
   getMap,
   isMapId,
+  LAYOUT_LOCKED,
   layoutPatchFromList,
   readStoredLayout,
   resolveLayout,
@@ -753,7 +754,11 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
         this.send(ws, { t: "error", code: "order_rejected", message: "이제 커피는 무료예요. 새로고침해 주세요." });
         return;
       case "furn": {
-        // 편집은 누구나 할 수 있어요(관리자 잠금 없음). 대신 서버가 종류·범위·방향·크기·겹침·개수와 속도를 검사해요.
+        if (LAYOUT_LOCKED) {
+          this.send(ws, { t: "error", code: "edit_rejected", message: "배치가 확정되어 가구를 바꿀 수 없어요." });
+          return;
+        }
+        // 잠금이 풀리면 누구나 편집할 수 있어요. 서버가 종류·범위·방향·크기·겹침·개수와 속도를 검사해요.
         if (!isMapId(msg.mapId) || !msg.edit || typeof msg.edit !== "object") {
           this.strike(ws, a, STRIKE.malformed, now);
           return;
@@ -779,6 +784,10 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
         return;
       }
       case "furn_reset": {
+        if (LAYOUT_LOCKED) {
+          this.send(ws, { t: "error", code: "edit_rejected", message: "배치가 확정되어 처음 배치로 되돌릴 수 없어요." });
+          return;
+        }
         if (!isMapId(msg.mapId)) {
           this.strike(ws, a, STRIKE.malformed, now);
           return;

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 지도 배치 검사: 의자 방향·소속, 가구 겹침, 화분 간격, 러그 안 의자, 스폰/도달 가능 여부. 사용: node scripts/check-map.mjs
-import { MAPS, FACING_DELTA, TILE, WALL_LIGHTS, KIND_SPECS, applyFurnitureEdit, buildMapDef, checkPlacement, defaultFurniture, editTarget, findPath, foodTruckInterior, isStaffAisle, layoutPatchFromList, nearStation, readStoredLayout, resolveLayout, safeSpawn, walkable } from "../src/shared/map.ts";
+import { LAYOUT_LOCKED, MAPS, FACING_DELTA, TILE, WALL_LIGHTS, KIND_SPECS, applyFurnitureEdit, buildMapDef, checkPlacement, defaultFurniture, editTarget, findPath, foodTruckInterior, isStaffAisle, layoutPatchFromList, nearStation, readStoredLayout, resolveLayout, safeSpawn, walkable } from "../src/shared/map.ts";
 import { RIDES, SHOP_SHOES, SHOE_MULT, travelMult } from "../src/shared/rides.ts";
 
 let fails = 0;
@@ -42,10 +42,10 @@ for (const [mapId, map] of Object.entries(MAPS)) {
       if (map.seatFacings.get(x + "," + y) !== face) bad(where(s) + " 자리 방향 " + x + "," + y);
     }
   }
-  // 2) 책상/테이블마다 의자 수: 책상은 모니터(너비) 수만큼
+  // 2) 창가 책상은 1인용이라 의자 하나
   for (const d of F.filter((o) => o.kind === "desk")) {
     const n = F.filter((c) => c.kind === "chair" && inside(d, c.x + FACING_DELTA[c.facing][0], c.y + FACING_DELTA[c.facing][1])).length;
-    if (n !== d.w) bad(where(d) + " 의자 " + n + "개(모니터 " + d.w + "개)");
+    if (n !== 1) bad(where(d) + " 1인용 의자 " + n + "개");
   }
   // 3) 회의 테이블 의자는 러그 안·한 줄에 균등 간격
   for (const t of F.filter((o) => o.kind === "table" || o.kind === "meetingTable")) {
@@ -152,6 +152,8 @@ for (const [mapId, map] of Object.entries(MAPS)) {
     if (!counter || !isStaffAisle(counter, 1, 4)) bad("office (1,4) 가 직원 통로가 아님");
     if (!nearStation("cafe", 1.5 * TILE, 4.5 * TILE, F)) bad("office 직원 통로가 카페 근무 거리가 아님");
     if (blocked(2, 3)) bad("office 커피머신 앞칸 (2,3) 이 막혀 있음");
+    const deskChairs = F.filter((o) => o.kind === "chair" && o.id.startsWith("desk"));
+    if (deskChairs.length !== 4) bad("office 창가 1인 책상 의자는 4개 (" + deskChairs.length + ")");
   }
   if (mapId === "plaza") {
     for (const id of ["icecream", "hotdog"]) {
@@ -347,6 +349,7 @@ for (const [mapId, map] of Object.entries(MAPS)) {
   if (Math.abs(travelMult(true, "board") - RIDES.board.mult) > 1e-9) bad("탈것은 신발 속도와 겹치지 않음");
   if (Math.abs(travelMult(false, "cybertruck") - 2) > 1e-9) bad("사이버트럭은 신발 없이 2배");
 }
+if (!LAYOUT_LOCKED) bad("확정된 배치는 일반 사용자 편집이 잠겨 있어야 함");
 if (fails) {
   console.log("실패 " + fails + "건");
   process.exit(1);
