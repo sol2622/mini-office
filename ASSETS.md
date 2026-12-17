@@ -14,7 +14,7 @@
 | 앞면이 +x(E)를 보는 카운터·커피머신·책장·진열장·샌드위치 보드 | `src/game/art.ts` (`Refl`: S용 그림을 좌우 반전해서 같은 코드로 그림) | 이 저장소에서 직접 그림 |
 | 카페 바 스툴, 한 덩어리 소파(sofaSet: 등받이·칸별 방석·팔걸이·쿠션), 안락의자(방향 4가지), 포탈 게이트(기둥·들보·"광장/오피스" 라벨 판), 카운터 위 소품(계산대·케이크 돔·컵 쟁반), 연분홍·크림 커피머신, 유리 쇼케이스 진열장 | `src/game/art.ts` (`drawFurniture`, `armchairArt`, `drawGate`) | 이 저장소에서 직접 그림(Canvas 2D 다각형) |
 | 그래픽 품질 중/상용 디테일(마루 나뭇결, 러그 무늬, 벽지, 판넬·몰딩, 가구 하이라이트·그라데이션)과 조명(창가 빛줄기, 벽등 글로우, 비네팅, 색 그레이딩), 그림자(부드러운 타원), 먼지 입자, 모니터 글로우 | `src/game/art.ts`(디테일 단계 1·2), `src/game/artfx.ts` | 이 저장소에서 직접 그림(Canvas 2D 다각형·그라데이션, 외부 이미지 없음) |
-| 이모트 아이콘(손 흔들기, 하트, 커피: 픽셀맵 / 박수: 두 손바닥이 마주치는 2프레임 애니메이션 + 충격선, Canvas 2D 벡터) | `src/game/emotes.ts` | 이 저장소에서 직접 그림 |
+| 이모트 아이콘(손 흔들기, 하트, 분노, 커피: 픽셀맵 / 박수: 두 손바닥이 마주치는 2프레임 애니메이션 + 충격선, Canvas 2D 벡터) | `src/game/emotes.ts` | 이 저장소에서 직접 그림 |
 | 이름표(둥근 말풍선 알약 + 아래 꼬리, 내 캐릭터는 왕관, 상태 색 점. 상태 글자·뽀모도로 타이머는 그대로) | `src/game/OfficeScene.ts` (`drawBadge`, Pixi Graphics) | 이 저장소에서 직접 그림 |
 | 홈 화면 아이콘(PNG 3종 + apple-touch-icon): 분홍 방 안의 미니미 | `scripts/make-icons.py`로 그려서 `public/icon-*.png`, `public/apple-touch-icon.png`에 저장 | 이 저장소에서 직접 그림(Pillow 사각형) |
 | 가상 조이스틱 | `src/components/Joystick.tsx` + `src/styles.css` | CSS로 그림(이미지 없음) |

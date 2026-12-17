@@ -13,9 +13,12 @@ export const STATUS_DESC: Record<Status, string> = {
   away: "잠시 자리를 비웠어요.",
 };
 
-export type Emote = "wave" | "heart" | "clap" | "coffee";
-export const EMOTES: readonly Emote[] = ["wave", "heart", "clap", "coffee"];
-export const EMOTE_LABEL: Record<Emote, string> = { wave: "손 흔들기", heart: "하트", clap: "박수", coffee: "커피" };
+export type Emote = "wave" | "heart" | "clap" | "anger" | "coffee";
+export const EMOTES: readonly Emote[] = ["wave", "heart", "clap", "anger", "coffee"];
+export const EMOTE_LABEL: Record<Emote, string> = { wave: "손 흔들기", heart: "하트", clap: "박수", anger: "분노", coffee: "커피" };
+/** 하단 이모지 목록에 들어가는 반응. 커피 들기는 여기 없어요. */
+export const REACTION_EMOTES = ["wave", "heart", "clap", "anger"] as const;
+export type ReactionEmote = (typeof REACTION_EMOTES)[number];
 
 /** 손에 든 물건. null = 맨손. 핫바 칸은 커피 두 잔만이고, 푸드트럭 음식은 손에만 들려요. */
 export type HeldItem = "americano" | "iced" | "icecream" | "hotdog" | null;
