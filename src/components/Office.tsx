@@ -175,7 +175,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
     const id = meRef.current;
     const scene = sceneRef.current;
     const pos = id && scene ? scene.getPosition(id) : null;
-    const n = pos ? scene.floorToCanvas(pos.x, pos.y) : null;
+    const n = pos && scene ? scene.floorToCanvas(pos.x, pos.y) : null;
     if (n) n.y -= 28 / VIEW_H;
     const raw = n && z > 1 && mw > 0 && mh > 0 ? { x: (0.5 - n.x) * mw * z, y: (0.5 - n.y) * mh * z } : { x: 0, y: 0 };
     return clampPan(z, raw, mw || vw, mh || vh, vw || mw, vh || mh);
