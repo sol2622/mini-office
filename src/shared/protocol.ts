@@ -198,6 +198,8 @@ export type ClientMsg =
   | { t: "timer"; phase: TimerPhase | "off"; ms?: number }
   /** 게시판 글쓰기. 작성자 이름·시각은 서버가 정해요. */
   | { t: "board_post"; text: string }
+  /** 내가 쓴 게시글 지우기. id는 그 글의 id. */
+  | { t: "board_delete"; id: string }
   /** 편집 모드: 가구 추가·옮기기·돌리기·지우기(누구나 할 수 있어요. 서버가 종류·범위·방향·크기·겹침·속도를 검사해요) */
   | { t: "furn"; mapId: MapId; edit: FurnitureOp }
   /** 편집 모드: 이 맵을 처음 배치로 되돌리기 */
@@ -226,6 +228,8 @@ export type ServerMsg =
   | { t: "warped"; id: string; mapId: MapId; x: number; y: number }
   | { t: "timer"; id: string; timer: TimerState | null }
   | { t: "board_post"; post: BoardPost }
+  /** 글이 지워졌어요. 같은 방 모두에게. */
+  | { t: "board_delete"; id: string }
   | { t: "left"; id: string }
   /** 판매대 근무자. userId가 null이면 그 자리는 비어요. 접속 중 기억만 하고 저장소에는 안 적어요. */
   | { t: "duty"; station: StationId; userId: string | null; name?: string }

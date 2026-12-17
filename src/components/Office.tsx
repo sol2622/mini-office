@@ -373,6 +373,9 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
           setBoard((b) => [...b.filter((p) => p.id !== m.post.id), m.post].slice(-BOARD_MAX_POSTS));
           if (tabRef.current !== "board") setBoardUnread(true);
           break;
+        case "board_delete":
+          setBoard((b) => b.filter((p) => p.id !== m.id));
+          break;
         case "timer":
           scene.setTimer(m.id, m.timer);
           break;
@@ -1395,7 +1398,13 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
           </form>
         </section>
         <section className="panel boardcard" hidden={tab !== "board"}>
-          <BoardPanel posts={board} me={me} onPost={(t) => connRef.current?.send({ t: "board_post", text: t })} />
+          <BoardPanel
+            posts={board}
+            me={me}
+            myName={profile.name}
+            onPost={(t) => connRef.current?.send({ t: "board_post", text: t })}
+            onDelete={(id) => connRef.current?.send({ t: "board_delete", id })}
+          />
         </section>
       </div>
 

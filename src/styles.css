@@ -1136,8 +1136,20 @@ h1, h2, h3 { margin: 0; }
 .board-list li { border: 1px solid var(--line); border-radius: 10px; padding: 6px 9px; background: #fff; }
 .board-list li.mine { border-color: var(--pink); background: #fff7fa; }
 .board-list .empty { color: var(--muted); border: 0; background: none; padding: 0; }
-.board-head { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; align-items: baseline; }
+.board-head { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; align-items: center; }
+.board-meta { display: inline-flex; align-items: center; gap: 4px; }
 .board-head time { font-size: 11px; color: var(--muted); }
+.board-delete {
+  min-height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  padding: 4px 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #a8455d;
+}
+.board-delete:hover { background: #fff0f2; }
 .board-text { margin: 3px 0 0; font-size: 14px; line-height: 1.45; white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; }
 .board-form { display: grid; gap: 4px; }
 .board-form textarea { resize: none; font: inherit; }

@@ -1096,6 +1096,17 @@ if (FULL) {
   const keptOk = await waitFor(async () => (await postsOf(BA)).length === 2, 6000, 50);
   if (!keptOk) console.log("DEBUG after reload:", JSON.stringify(await postsOf(BA)), await BA.evaluate(() => document.body.innerText.slice(0, 400)));
   ok(keptOk, "저장돼서 다시 들어와도 게시글이 남아 있음");
+  ok((await BA.$$('[data-testid="board-delete"]')).length === 1, "다시 들어와도 내 글에만 지우기가 있어요");
+  await BA.click('[data-testid="board-delete"]');
+  ok(await waitFor(async () => {
+    const mine = await postsOf(BA);
+    return mine.length === 1 && mine[0].name === "독자";
+  }, 4000, 50), "내 글을 지우면 내 화면에서 사라지고 다른 사람 글은 남아요");
+  ok(await waitFor(async () => {
+    const theirs = await postsOf(BB);
+    return theirs.length === 1 && theirs[0].name === "독자";
+  }, 4000, 50), "지운 글은 다른 사람 화면에서도 사라져요");
+  ok((await BA.$$('[data-testid="board-delete"]')).length === 0, "다른 사람 글에는 지우기가 없어요");
   // 빈 글은 화면에서 막힘
   await BA.click('[data-testid="board-submit"]');
   ok((await BA.$eval('[data-testid="board-help"]', (e) => e.innerText)).includes("입력해 주세요"), "빈 글은 화면에서 막힘");
@@ -1221,7 +1232,7 @@ if (FULL) {
   }, `bdcap-${stampB}`);
   ok(cap.count === 50 && !cap.hasFirst && cap.sorted, `방별 최대 50개, 가장 오래된 글(FIRST)부터 정리됨 (남은 ${cap.count}개, 시간순 ${cap.sorted})`);
 
-  // 방이 비어 정리돼도 게시판은 보관 기간 동안 유지(채팅 등은 정리), 보관 기간이 지나면 정리
+  // 방이 비어 정리돼도 게시판은 남고(채팅 등은 정리), 시간이 지나도 글자는 그대로. 작성자만 지울 수 있어요.
   const health = JSON.parse(await X.evaluate(() => document.body.innerText));
   if (health.limits.boardTtlMs <= 60000 && health.limits.emptyRoomTtlMs <= 6000) {
     const ttl = health.limits.boardTtlMs;
@@ -1244,11 +1255,23 @@ if (FULL) {
       await sleep(wait);
       const c = await join(room, "재방문2");
       out.boardAfterTtl = c.welcome.board.length;
+      out.boardAfterTtlText = c.welcome.board[0]?.text ?? "";
+      const postId = c.welcome.board[0]?.id;
+      c.ws.send(JSON.stringify({ t: "board_delete", id: postId }));
+      await sleep(400);
+      const kept = await join(room, "재방문3");
+      out.afterStranger = kept.welcome.board.map((p) => p.text);
+      kept.ws.close();
+      const author = await join(room, "보관검사");
+      author.ws.send(JSON.stringify({ t: "board_delete", id: postId }));
+      await sleep(400);
+      const gone = await join(room, "재방문4");
+      out.afterAuthor = gone.welcome.board.length;
       c.ws.close();
       return out;
     }, `bdgc-${stampB}`, ttl, health.limits.emptyRoomTtlMs);
     ok(gc.boardAfterEmptyCleanup.length === 1 && gc.boardAfterEmptyCleanup[0] === "남겨질 글" && gc.chatAfterEmptyCleanup === 0, `빈 방 정리 후에도 게시판은 유지, 채팅은 정리 (게시판 ${JSON.stringify(gc.boardAfterEmptyCleanup)}, 채팅 ${gc.chatAfterEmptyCleanup}개)`);
-    ok(gc.boardAfterTtl === 0, `보관 기간(${ttl}ms)이 지나면 게시판도 정리 (${gc.boardAfterTtl}개)`);
+    ok(gc.boardAfterTtl === 1 && gc.boardAfterTtlText === "남겨질 글" && gc.afterStranger?.[0] === "남겨질 글" && gc.afterAuthor === 0, `시간이 지나도 글은 그대로고, 다른 사람은 못 지우고 작성자만 지워요 (${gc.boardAfterTtlText} / 남김 ${JSON.stringify(gc.afterStranger)} / 삭제 후 ${gc.afterAuthor})`);
   } else {
     console.log(`skip 게시판 보관 기간 확인: BOARD_TTL_MS=${health.limits.boardTtlMs} (npm run dev:test 로 짧게 띄우면 확인해요)`);
   }

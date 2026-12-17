@@ -105,7 +105,7 @@ const CLOSE_NAME_TAKEN = 4003;
 const SERVER_FOOT_TOLERANCE = 0;
 /** storage에 적어 두는, 방이 비기 시작한 시각 */
 const EMPTY_AT_KEY = "emptyAt";
-/** 방별 게시판(글 배열). 방이 비어 정리돼도 보관 기간(boardTtlMs) 동안은 남겨요. */
+/** 방별 게시판(글 배열). 배포나 빈 방 정리로 글을 고치거나 지우지 않아요. 작성자만 지울 수 있어요. */
 const BOARD_KEY = "board";
 /** 맵별 편집된 가구 배치(편집한 적 없으면 키가 없고 기본 배치를 써요). 빈 방 정리에도 지우지 않아요. */
 const layoutKey = (m: MapId) => "layout:" + m;
@@ -194,24 +194,15 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
     if (open.length === 0) {
       const emptyAt = await this.ctx.storage.get<number>(EMPTY_AT_KEY);
       if (emptyAt !== undefined && now >= emptyAt + limits.emptyRoomTtlMs) {
-        // 현재 열려 있지 않은 맵의 저장 배치도 보존하도록 임시 키만 정리해요.
-        const board = await this.loadBoard(now);
+        // 채팅만 지워요. 게시글은 쓴 사람이 지울 때까지 그대로 둡니다.
         await this.ctx.storage.deleteAlarm();
         await this.ctx.storage.delete(["chat", EMPTY_AT_KEY]);
         this.chat = null;
-        if (board.length) {
-          await this.ctx.storage.setAlarm(Math.max(board[0].ts + limits.boardTtlMs, now + 50));
-        }
         return;
       }
       if (emptyAt === undefined && gone.size === 0) {
-        // 빈 방 정리 뒤에 게시판만 남아 있는 방: 보관 기간이 지난 글을 지우고, 남은 글이 있으면 다음 만료 때 다시 확인해요.
-        const board = await this.loadBoard(now);
-        if (board.length) {
-          await this.ctx.storage.setAlarm(Math.max(board[0].ts + limits.boardTtlMs, now + 50));
-          return;
-        }
-        // 게시판도 비었으면 아래 reschedule이 평소처럼 빈 방 정리 시계를 다시 시작해요.
+        const board = await this.loadBoard();
+        if (board.length) return;
       }
     }
     await this.reschedule(gone);
@@ -302,17 +293,16 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
     return null;
   }
 
-  /** 게시판을 읽어요. 보관 기간이 지난 글은 지워요. 글은 오래된 순서예요. */
-  private async loadBoard(now = Date.now()): Promise<BoardPost[]> {
+  /** 게시판을 읽어요. 저장된 글자 그대로 돌려주고, 시간이 지나도 지우지 않아요. 글은 오래된 순서예요. */
+  private async loadBoard(): Promise<BoardPost[]> {
     if (!this.board) this.board = (await this.ctx.storage.get<BoardPost[]>(BOARD_KEY)) ?? [];
-    const ttl = limitsFromEnv(this.env).boardTtlMs;
-    const fresh = this.board.filter((p) => now < p.ts + ttl);
-    if (fresh.length !== this.board.length) {
-      this.board = fresh;
-      if (fresh.length) await this.ctx.storage.put(BOARD_KEY, fresh);
-      else await this.ctx.storage.delete(BOARD_KEY);
-    }
     return this.board;
+  }
+
+  private async saveBoard(board: BoardPost[]) {
+    this.board = board;
+    if (board.length) await this.ctx.storage.put(BOARD_KEY, board);
+    else await this.ctx.storage.delete(BOARD_KEY);
   }
 
   /** 편집 차이(맵별). 예전 전체 목록은 읽을 때 차이로 바꾸고, 손대지 않은 가구는 기본 배치를 따라요. */
@@ -626,11 +616,27 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
         ws.serializeAttachment(a);
         // 작성자 이름·id·시각은 서버가 정해요.
         const post: BoardPost = { id: crypto.randomUUID().slice(0, 12), userId: user.id, name: user.name, text, ts: now };
-        const board = await this.loadBoard(now);
+        const board = await this.loadBoard();
         board.push(post);
         if (board.length > BOARD_MAX_POSTS) board.splice(0, board.length - BOARD_MAX_POSTS); // 오래된 글부터 정리
-        await this.ctx.storage.put(BOARD_KEY, board);
+        await this.saveBoard(board);
         this.broadcast({ t: "board_post", post });
+        return;
+      }
+      case "board_delete": {
+        if (typeof msg.id !== "string" || !msg.id || msg.id.length > 32) {
+          this.strike(ws, a, STRIKE.malformed, now);
+          return;
+        }
+        const board = await this.loadBoard();
+        const post = board.find((p) => p.id === msg.id);
+        if (!post) return;
+        if (nameKey(post.name) !== nameKey(user.name)) {
+          this.send(ws, { t: "error", code: "bad_message", message: "내가 쓴 글만 지울 수 있어요." });
+          return;
+        }
+        await this.saveBoard(board.filter((p) => p.id !== msg.id));
+        this.broadcast({ t: "board_delete", id: msg.id });
         return;
       }
       case "status": {
