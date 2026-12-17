@@ -258,6 +258,8 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   const [focusSessions, setFocusSessions] = useState<FocusSession[]>(boot.sessions);
   const [wsSettings, setWsSettings] = useState<WorkspaceSettings>(boot.settings);
   const [statusMenu, setStatusMenu] = useState(false);
+  const [dockStatusOpen, setDockStatusOpen] = useState(false);
+  const dockStatusRef = useRef<HTMLDivElement>(null);
   const todayTodos = todos.filter((t) => t.date === todayISO());
   const [tipHidden, setTipHidden] = useState(() => {
     try {
@@ -281,6 +283,22 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+
+  useEffect(() => {
+    if (!dockStatusOpen) return;
+    const onPointer = (e: PointerEvent) => {
+      if (!dockStatusRef.current?.contains(e.target as Node)) setDockStatusOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setDockStatusOpen(false);
+    };
+    window.addEventListener("pointerdown", onPointer);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("pointerdown", onPointer);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [dockStatusOpen]);
 
   const pomoRef = useRef<PomodoroApi | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
@@ -1224,15 +1242,44 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
             <div className="dock-me">
               <AvatarPreview avatar={profile.avatar} scale={1} walk={false} />
               <strong>{profile.name}</strong>
-              <button
-                type="button"
-                className="dock-status"
-                onClick={() => setStatusMenu((v) => !v)}
-                aria-label={"상태 변경, 현재 " + (myStatus ? STATUS_LABEL[myStatus] : "상태")}
-              >
-                <i className={`status-dot ${myStatus ?? "chat"}`} />
-                {myStatus ? STATUS_LABEL[myStatus] : "상태"} ⌄
-              </button>
+              <div className="dock-status-wrap" ref={dockStatusRef}>
+                <button
+                  type="button"
+                  className="dock-status"
+                  data-testid="dock-status"
+                  aria-haspopup="menu"
+                  aria-expanded={dockStatusOpen}
+                  aria-controls="dock-status-menu"
+                  onClick={() => setDockStatusOpen((v) => !v)}
+                  aria-label={"상태 변경, 현재 " + (myStatus ? STATUS_LABEL[myStatus] : "상태")}
+                >
+                  <i className={`status-dot ${myStatus ?? "chat"}`} />
+                  {myStatus ? STATUS_LABEL[myStatus] : "상태"} ⌄
+                </button>
+                {dockStatusOpen && (
+                  <ul id="dock-status-menu" className="dock-status-menu" role="menu" aria-label="내 상태" data-testid="dock-status-menu">
+                    {STATUSES.map((s) => (
+                      <li key={s} role="none">
+                        <button
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={myStatus === s}
+                          className={myStatus === s ? "on" : undefined}
+                          title={STATUS_DESC[s]}
+                          data-testid={"dock-status-" + s}
+                          onClick={() => {
+                            setMyStatus(s);
+                            setDockStatusOpen(false);
+                          }}
+                        >
+                          <i className={`status-dot ${s}`} />
+                          {STATUS_LABEL[s]}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
             </div>
             <div className="dock-actions">
               <button type="button" className="dock-action" onClick={() => connRef.current?.send({ t: "emote", emote: "wave" })}>
