@@ -138,6 +138,11 @@ export interface SceneCallbacks {
   onEditSelect?(it: Furniture | null): void;
   /** 편집 모드에서 끌어 놓은 자리. 서버가 검사한 뒤에 배치가 다시 와요. */
   onEditMove?(id: string, x: number, y: number): void;
+  /** 다른 캐릭터를 눌렀을 때. 화면 좌표에 메뉴를 띄워요. */
+  onPerson?(id: string, name: string, x: number, y: number): void;
+  /** 따라가기가 켜지거나 꺼질 때. */
+  onFollow?(id: string | null): void;
+  onNotice?(message: string): void;
 }
 
 export class OfficeScene {
@@ -165,6 +170,12 @@ export class OfficeScene {
   private lastPortalKey = "";
   /** 클릭·터치로 걸어가는 중인 물건. 키보드·조이스틱으로 벗어나면 취소돼요. */
   private pendingUse: PendingUse | null = null;
+  /** 따라가는 상대. 두 칸 뒤를 유지하고, 앉으면 옆 빈자리에 앉아요. */
+  private followId: string | null = null;
+  private followTrail: { x: number; y: number }[] = [];
+  private followGoal: { x: number; y: number } | null = null;
+  private followBlocked: { x: number; y: number } | null = null;
+  private followSeatKey = "";
   /** 이동 속도 배율(신발·탈것·커피). 기본 1 */
   private speedMult = 1;
   /** 탈것 시트. 사람마다 만들지 않고 종류마다 한 장이에요. */
@@ -571,6 +582,7 @@ export class OfficeScene {
     if (sx || sy) {
       this.path = []; // 클릭 이동 중이어도 조이스틱이 먼저
       this.pendingUse = null;
+      this.setFollow(null);
     }
   }
 
@@ -1241,7 +1253,15 @@ export class OfficeScene {
       };
       return score(a) - score(b);
     });
-    for (const [x, y] of tiles) if (this.walkToTile(x, y)) return;
+    let walked = false;
+    for (const [x, y] of tiles) {
+      if (this.seatTaken(x, y)) continue;
+      if (this.walkToTile(x, y)) {
+        walked = true;
+        break;
+      }
+    }
+    if (!walked && tiles.some(([x, y]) => this.seatTaken(x, y))) this.cb.onNotice?.("그 자리는 이미 누가 앉아 있어요.");
   }
 
   /**
@@ -1298,6 +1318,127 @@ export class OfficeScene {
     return null;
   }
 
+  getFollow() {
+    return this.followId;
+  }
+
+  /** 상대를 따라가요. null이면 해제. 직접 걸으면 이것도 풀려요. */
+  setFollow(id: string | null) {
+    if (id && (id === this.meId || !this.avatars.has(id))) id = null;
+    if (this.followId === id) return;
+    this.followId = id;
+    this.followTrail = [];
+    this.followGoal = null;
+    this.followBlocked = null;
+    this.followSeatKey = "";
+    if (id) {
+      this.path = [];
+      this.pendingUse = null;
+    }
+    this.cb.onFollow?.(id);
+  }
+
+  /** 그 앉는 칸에 나 말고 다른 사람이 있는지 */
+  private seatTaken(tx: number, ty: number, exceptId?: string): boolean {
+    for (const a of this.avatars.values()) {
+      if (a.id === this.meId || a.id === exceptId || a.mapId !== this.mapId) continue;
+      if (Math.floor(a.x / TILE) === tx && Math.floor(a.y / TILE) === ty) return true;
+    }
+    return false;
+  }
+
+  /** 앉은 사람 옆의 빈 자리. 같은 가구의 옆칸을 먼저, 없으면 두 칸 안의 빈 자리. */
+  private emptySeatNear(tx: number, ty: number, exceptId: string): [number, number] | null {
+    const seats: [number, number, number][] = [];
+    for (const it of this.mapFurniture()) {
+      if (!it.seat) continue;
+      for (let y = it.y; y < it.y + it.h; y++) {
+        for (let x = it.x; x < it.x + it.w; x++) {
+          if (x === tx && y === ty) continue;
+          const dist = Math.abs(x - tx) + Math.abs(y - ty);
+          if (dist < 1 || dist > 2 || this.seatTaken(x, y, exceptId)) continue;
+          seats.push([x, y, dist]);
+        }
+      }
+    }
+    seats.sort((a, b) => a[2] - b[2] || a[0] - b[0] || a[1] - b[1]);
+    return seats[0] ? [seats[0][0], seats[0][1]] : null;
+  }
+
+  private behindTile(target: Avatar, steps: number): { x: number; y: number } | null {
+    const behind: Record<Dir, [number, number]> = { right: [-1, 1], left: [1, -1], up: [1, 1], down: [-1, -1] };
+    const [dx, dy] = behind[target.dir];
+    const tx = Math.floor(target.x / TILE);
+    const ty = Math.floor(target.y / TILE);
+    for (let n = steps; n >= 1; n--) {
+      const x = tx + dx * n;
+      const y = ty + dy * n;
+      if (!tileBlocked(x, y, this.mapId)) return { x, y };
+    }
+    return null;
+  }
+
+  /** 상대가 걸어온 칸을 기억해서 두 칸 뒤를 따라가고, 앉으면 옆자리에 앉아요. */
+  private steerFollow(me: Avatar) {
+    const id = this.followId;
+    if (!id) return;
+    const target = this.avatars.get(id);
+    if (!target || target.mapId !== this.mapId) {
+      this.setFollow(null);
+      this.cb.onNotice?.("상대를 놓쳐서 따라가기를 멈췄어요.");
+      return;
+    }
+    const tx = Math.floor(target.x / TILE);
+    const ty = Math.floor(target.y / TILE);
+    const prev = this.followTrail[this.followTrail.length - 1];
+    if (!prev || prev.x !== tx || prev.y !== ty) {
+      this.followTrail.push({ x: tx, y: ty });
+      if (this.followTrail.length > 30) this.followTrail.shift();
+      this.followBlocked = null;
+    }
+    const settled = !target.moving && Math.hypot(target.tx - target.x, target.ty - target.y) < 4;
+    const sitting = settled && !!seatAt(target.x, target.y, this.mapId);
+    let goal: { x: number; y: number } | null = null;
+    if (sitting) {
+      const seat = this.emptySeatNear(tx, ty, id);
+      const key = `${tx},${ty}`;
+      if (this.followSeatKey !== key) {
+        this.followSeatKey = key;
+        if (!seat) this.cb.onNotice?.("옆에 빈자리가 없어요.");
+      }
+      goal = seat ? { x: seat[0], y: seat[1] } : this.behindTile(target, 2);
+    } else {
+      this.followSeatKey = "";
+      const i = this.followTrail.length - 1 - 2;
+      goal = i >= 0 ? this.followTrail[i] : this.behindTile(target, 2);
+    }
+    if (!goal || (this.followBlocked && this.followBlocked.x === goal.x && this.followBlocked.y === goal.y)) return;
+    if (Math.floor(me.x / TILE) === goal.x && Math.floor(me.y / TILE) === goal.y && this.path.length === 0) return;
+    if (this.followGoal && this.followGoal.x === goal.x && this.followGoal.y === goal.y && this.path.length) return;
+    this.followGoal = goal;
+    this.walkToTile(goal.x, goal.y);
+  }
+
+  /** 다른 사람의 그림 위를 눌렀는지 */
+  private personAt(pos: { x: number; y: number }): Avatar | null {
+    const scale = this.avatarScale();
+    const w = FRAME_W * scale * 0.72;
+    const h = FRAME_H * scale * 0.92;
+    let best: Avatar | null = null;
+    let bestY = -Infinity;
+    for (const a of this.avatars.values()) {
+      if (a.isMe || a.mapId !== this.mapId) continue;
+      const sitting = !a.moving && !!seatAt(a.x, a.y, a.mapId);
+      const p = toScreen(a.x, a.y, sitting ? 10 : 0);
+      if (pos.x < p.x - w / 2 || pos.x > p.x + w / 2 || pos.y > p.y + 6 || pos.y < p.y - h) continue;
+      if (p.y >= bestY) {
+        best = a;
+        bestY = p.y;
+      }
+    }
+    return best;
+  }
+
   /** 테스트/접근성용: 특정 타일로 걸어가기 */
   walkToTile(tx: number, ty: number): boolean {
     const me = this.me();
@@ -1325,6 +1466,10 @@ export class OfficeScene {
     me.y = y;
     this.path = [];
     this.pendingUse = null;
+    if (this.followGoal) {
+      this.followBlocked = this.followGoal;
+      this.followGoal = null;
+    }
     this.lastSent = { x: Math.round(x), y: Math.round(y), dir: me.dir, moving: me.moving, at: performance.now() };
   }
 
@@ -1340,6 +1485,7 @@ export class OfficeScene {
       this.keys.add(k);
       this.path = [];
       this.pendingUse = null;
+      this.setFollow(null);
     }
   };
   private onKeyUp = (e: KeyboardEvent) => this.keys.delete(e.key.toLowerCase());
@@ -1420,6 +1566,18 @@ export class OfficeScene {
     const me = this.me();
     if (!me) return;
     const pos = e.getLocalPosition(this.app.stage);
+    if (!this.editMode) {
+      const person = this.personAt(pos);
+      if (person) {
+        const menuW = 188;
+        const menuH = 112;
+        const x = Math.max(8, Math.min(e.clientX, window.innerWidth - menuW - 8));
+        const y = Math.max(8, Math.min(e.clientY, window.innerHeight - menuH - 8));
+        this.cb.onPerson?.(person.id, person.nameTag.text, x, y);
+        return;
+      }
+      this.setFollow(null);
+    }
     if (this.editMode) {
       // 터치로 짧게 누른 경우. 끌어서 옮기기는 onEditDown 에서 처리해요.
       const hit = this.pickFurniture(pos);
@@ -1755,6 +1913,7 @@ export class OfficeScene {
     if (this.selGfx && this.selectedId) this.selGfx.alpha = 0.7 + 0.3 * Math.sin(this.clock * 5);
     const charAnim = this.qcfg.charAnim && this.motionOk();
     const me = this.me();
+    if (me && this.followId) this.steerFollow(me);
     if (me) this.stepMe(me, dt, now);
 
     for (const a of this.avatars.values()) {
