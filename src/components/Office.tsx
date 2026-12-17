@@ -213,6 +213,8 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   const [statusMenu, setStatusMenu] = useState(false);
   const [dockStatusOpen, setDockStatusOpen] = useState(false);
   const dockStatusRef = useRef<HTMLDivElement>(null);
+  const [personMenu, setPersonMenu] = useState<{ id: string; name: string; x: number; y: number } | null>(null);
+  const [followId, setFollowId] = useState<string | null>(null);
   const todayTodos = todos.filter((t) => t.date === todayISO());
   const [tipHidden, setTipHidden] = useState(() => {
     try {
@@ -252,6 +254,20 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
       window.removeEventListener("keydown", onKey);
     };
   }, [dockStatusOpen]);
+
+  useEffect(() => {
+    if (!personMenu) return;
+    const timer = window.setTimeout(() => setPersonMenu(null), 3000);
+    const onPointer = (e: PointerEvent) => {
+      if (e.target instanceof Element && e.target.closest(".person-menu")) return;
+      setPersonMenu(null);
+    };
+    window.addEventListener("pointerdown", onPointer);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("pointerdown", onPointer);
+    };
+  }, [personMenu]);
 
   const pomoRef = useRef<PomodoroApi | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
@@ -312,6 +328,11 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
         sendEdit({ op: "move", id, x, y });
         setSelected((s) => (s && s.id === id ? { ...s, x, y } : s));
       },
+      onPerson: (id, name, x, y) => {
+        window.setTimeout(() => setPersonMenu({ id, name, x, y }), 0);
+      },
+      onFollow: (id) => setFollowId(id),
+      onNotice: (message) => flash(message),
     }, qualityRef.current);
     sceneRef.current = scene;
     scene.setSpeedMult(speedNow(progressRef.current));
@@ -387,11 +408,16 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
           break;
         case "emote":
           scene.showEmote(m.id, m.emote);
+          if (!m.mirror && scene.getFollow() === m.id && m.id !== meRef.current) connRef.current?.send({ t: "emote", emote: m.emote, mirror: true });
           break;
         case "ride": {
           const ride = m.ride === null || isRideId(m.ride) ? m.ride : null;
           scene.setRide(m.id, ride);
           updateUsers((u) => (u[m.id] ? { ...u, [m.id]: { ...u[m.id], ride } } : u));
+          if (scene.getFollow() === m.id && m.id !== meRef.current) {
+            const mine = meRef.current ? scene.avatars.get(meRef.current) : undefined;
+            if (mine && (mine.ride ?? null) !== ride) connRef.current?.send({ t: "ride", ride });
+          }
           break;
         }
         case "hold":
@@ -400,6 +426,11 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
             setCarrying(m.item);
           }
           updateUsers((u) => (u[m.id] ? { ...u, [m.id]: { ...u[m.id], held: m.item } } : u));
+          if (scene.getFollow() === m.id && m.id !== meRef.current) {
+            const want = m.item === "americano" || m.item === "iced" ? "americano" : null;
+            const mine = meRef.current ? scene.avatars.get(meRef.current) : undefined;
+            if (mine && (mine.held ?? null) !== want) holdCup(want);
+          }
           break;
         case "warped":
           scene.applyWarp(m.id, m.mapId, m.x, m.y);
@@ -407,6 +438,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
           if (m.id === meRef.current) flash(`🗺️ ${MAP_LABEL[m.mapId]}(으)로 이동했어요`);
           break;
         case "left":
+          if (scene.getFollow() === m.id) scene.setFollow(null);
           scene.removeUser(m.id);
           updateUsers((u) => {
             const n = { ...u };
@@ -1235,6 +1267,12 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
               </div>
             </div>
             <div className="dock-actions">
+              {followId && (
+                <button type="button" className="dock-action follow-stop" data-testid="follow-stop" onClick={() => sceneRef.current?.setFollow(null)}>
+                  <span>👣</span>
+                  {(users[followId]?.name ?? "상대") + " 따라가는 중"}
+                </button>
+              )}
               <button type="button" className="dock-action" onClick={() => connRef.current?.send({ t: "emote", emote: "wave" })}>
                 <span>✋</span>인사
               </button>
@@ -1437,6 +1475,45 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
           </button>
         ))}
       </nav>
+      {personMenu && (
+        <div className="person-menu" role="menu" aria-label={personMenu.name + " 행동"} data-testid="person-menu" style={{ left: personMenu.x, top: personMenu.y }}>
+          <button
+            type="button"
+            role="menuitem"
+            data-testid="person-dm"
+            onClick={() => {
+              const id = personMenu.id;
+              setPersonMenu(null);
+              setDmPeer(id);
+              setTab("dm");
+              setChatUnread(false);
+              setDmUnread(false);
+              setSheetOpen(false);
+              setChatOpen(true);
+              window.setTimeout(() => document.querySelector<HTMLInputElement>('[data-testid="dm-input"]')?.focus(), 40);
+            }}
+          >
+            DM 보내기
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            data-testid="person-follow"
+            onClick={() => {
+              const id = personMenu.id;
+              const name = personMenu.name;
+              setPersonMenu(null);
+              if (followId === id) sceneRef.current?.setFollow(null);
+              else {
+                sceneRef.current?.setFollow(id);
+                flash(name + " 님을 두 발 뒤에서 따라가요");
+              }
+            }}
+          >
+            {followId === personMenu.id ? "따라가기 해제" : "따라가기"}
+          </button>
+        </div>
+      )}
       {touch && <Joystick onDir={(x, y) => sceneRef.current?.setJoystick(x, y)} />}
     </main>
   );
