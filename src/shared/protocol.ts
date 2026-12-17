@@ -190,7 +190,7 @@ export type ClientMsg =
   /** 친구에게만 보이는 DM. toId는 같은 방의 다른 사람 id. */
   | { t: "dm"; toId: string; text: string }
   | { t: "status"; status: Status }
-  | { t: "emote"; emote: Emote }
+  | { t: "emote"; emote: Emote; mirror?: boolean }
   /** 손에 든 물건 바꾸기(맨손이면 null) */
   | { t: "hold"; item: HeldItem }
   /** 타고 있는 탈것. null이면 내려요. 구매 여부는 브라우저가 갖고, 서버는 보여주는 용으로만 옮겨요. */
@@ -223,7 +223,7 @@ export type ServerMsg =
   | { t: "chat"; msg: ChatMessage }
   | { t: "dm"; msg: DmMessage }
   | { t: "status"; id: string; status: Status }
-  | { t: "emote"; id: string; emote: Emote }
+  | { t: "emote"; id: string; emote: Emote; mirror?: boolean }
   | { t: "hold"; id: string; item: HeldItem }
   | { t: "ride"; id: string; ride: RideId | null }
   | { t: "warped"; id: string; mapId: MapId; x: number; y: number }

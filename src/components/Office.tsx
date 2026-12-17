@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { OfficeScene } from "../game/OfficeScene";
 import { DEFAULT_HEARTBEAT, OfficeConnection, type Heartbeat } from "../game/net";
 import { CHAT_MAX_LEN, STATUS_DESC, STATUS_MIN_INTERVAL_MS, isRideId, isValidRoomName, STATUSES, STATUS_LABEL, clampPomoMin, type BoardPost, BOARD_MAX_POSTS, type ChatMessage, type ClientMsg, type DmMessage, type HeldItem, type ReactionEmote, type RideId, type ServerMsg, type Status, type UserState } from "../shared/protocol";
 import { LAYOUT_LOCKED, MAP_IDS, MAP_LABEL, TILE, applyFurnitureEdit, defaultFurniture, getMap, type Furniture, type FurnitureKind, type FurnitureOp } from "../shared/map";
+import { VIEW_H } from "../game/iso";
 import { EditPanel } from "./EditPanel";
 import { AvatarPreview } from "./AvatarPreview";
 import { BoardPanel } from "./Board";
@@ -37,14 +38,14 @@ import {
 } from "./WorkspacePages";
 import { appendFocusSession, todayISO, type CalendarEvent, type DatedTodo, type FocusSession, type WorkspaceSettings } from "../workspaceData";
 
-/** 지도 확대 범위: 0.8배(조금 작게) ~ 2.5배. 핀치·+/- 버튼이 같은 범위를 써요. */
+/** 지도 확대 범위: 0.8배(조금 작게) ~ 2.5배. ＋/− 버튼만 이 범위를 써요. */
 const ZOOM_MIN = 0.8;
 const ZOOM_MAX = 2.5;
 const clampZoom = (z: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, +z.toFixed(3)));
 /** 확대했을 때 지도 가장자리가 화면 밖으로 나가 빈 곳이 보이지 않게 이동 범위를 제한해요. */
-const clampPan = (z: number, p: { x: number; y: number }, w: number, h: number) => {
-  const mx = Math.max(0, ((z - 1) * w) / 2);
-  const my = Math.max(0, ((z - 1) * h) / 2);
+const clampPan = (z: number, p: { x: number; y: number }, mapW: number, mapH: number, viewW: number, viewH: number) => {
+  const mx = Math.max(0, (z * mapW - viewW) / 2);
+  const my = Math.max(0, (z * mapH - viewH) / 2);
   return { x: Math.min(mx, Math.max(-mx, p.x)), y: Math.min(my, Math.max(-my, p.y)) };
 };
 
@@ -171,95 +172,47 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   chatOpenRef.current = chatOpen;
   const [view, setView] = useState<AppView>("office");
   const [mapView, setMapView] = useState({ z: 1, x: 0, y: 0 });
-  const [pinching, setPinching] = useState(false);
-  const mapViewRef = useRef(mapView);
-  mapViewRef.current = mapView;
   const mapStageRef = useRef<HTMLDivElement>(null);
+  /** 지도를 키워 방이 잘리면, 내 캐릭터가 화면 한가운데에 오도록 보이는 범위를 옮겨요. */
+  const followPan = useCallback((z: number) => {
+    const stage = mapStageRef.current;
+    const map = stage?.querySelector(".map");
+    const mw = map instanceof HTMLElement ? map.clientWidth : 0;
+    const mh = map instanceof HTMLElement ? map.clientHeight : 0;
+    const vw = stage?.clientWidth ?? 0;
+    const vh = stage?.clientHeight ?? 0;
+    const id = meRef.current;
+    const scene = sceneRef.current;
+    const pos = id && scene ? scene.getPosition(id) : null;
+    const n = pos && scene ? scene.floorToCanvas(pos.x, pos.y) : null;
+    if (n) n.y -= 28 / VIEW_H;
+    const raw = n && z > 1 && mw > 0 && mh > 0 ? { x: (0.5 - n.x) * mw * z, y: (0.5 - n.y) * mh * z } : { x: 0, y: 0 };
+    return clampPan(z, raw, mw || vw, mh || vh, vw || mw, vh || mh);
+  }, []);
   const stepMapZoom = (d: number) => {
-    const st = mapStageRef.current;
     setMapView((v) => {
       const z = clampZoom(v.z + d);
-      return { z, ...clampPan(z, v, st?.clientWidth ?? 0, st?.clientHeight ?? 0) };
+      return { z, ...followPan(z) };
     });
   };
-  // 두 손가락 핀치 확대/축소 + 두 손가락 이동(확대했을 때 지도 이동). 캐릭터 이동(탭)은 OfficeScene이 핀치 중에는 막아요.
   useEffect(() => {
-    const el = mapStageRef.current;
-    if (!el) return;
-    const pts = new Map<number, { x: number; y: number }>();
-    let g: { d0: number; z0: number; sx: number; sy: number; x0: number; y0: number } | null = null;
-    const two = () => [...pts.values()].slice(0, 2);
-    const center = () => {
-      const [a, b] = two();
-      return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-    };
-    const onDown = (e: PointerEvent) => {
-      if (e.pointerType !== "touch") return;
-      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (pts.size === 2) {
-        const [a, b] = two();
-        const c = center();
-        const v = mapViewRef.current;
-        g = { d0: Math.max(24, Math.hypot(a.x - b.x, a.y - b.y)), z0: v.z, sx: c.x, sy: c.y, x0: v.x, y0: v.y };
-        setPinching(true);
-      }
-    };
-    const onMove = (e: PointerEvent) => {
-      if (!pts.has(e.pointerId)) return;
-      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (!g || pts.size < 2) return;
-      const [a, b] = two();
-      const c = center();
-      const r = el.getBoundingClientRect();
-      const z = clampZoom((g.z0 * Math.hypot(a.x - b.x, a.y - b.y)) / g.d0);
-      // 처음 손가락 가운데에 있던 지도 위의 점이 계속 손가락 가운데에 오도록 이동값을 정해요
-      const cx = r.left + r.width / 2;
-      const cy = r.top + r.height / 2;
-      const x = c.x - cx - (z * (g.sx - cx - g.x0)) / g.z0;
-      const y = c.y - cy - (z * (g.sy - cy - g.y0)) / g.z0;
-      setMapView({ z, ...clampPan(z, { x, y }, r.width, r.height) });
-    };
-    const onUp = (e: PointerEvent) => {
-      if (!pts.delete(e.pointerId)) return;
-      if (pts.size < 2 && g) {
-        g = null;
-        setPinching(false);
-      }
-    };
-    const onWheel = (e: WheelEvent) => {
-      if (g || e.ctrlKey || e.metaKey || !e.deltaY || e.defaultPrevented) return;
-      if (e.target !== el && !(e.target instanceof Element && e.target.closest(".map-zoom"))) return;
-      const r = el.getBoundingClientRect();
-      if (!r.width || !r.height) return;
-      e.preventDefault();
-      const unit = e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? r.height : 1;
-      const delta = Math.max(-120, Math.min(120, e.deltaY * unit));
-      const cx = e.clientX - r.left - r.width / 2;
-      const cy = e.clientY - r.top - r.height / 2;
+    let raf = 0;
+    const tick = () => {
       setMapView((v) => {
-        const z = clampZoom(v.z - delta / 600);
-        if (z === v.z) return v;
-        const x = cx - (cx - v.x) * z / v.z;
-        const y = cy - (cy - v.y) * z / v.z;
-        return { z, ...clampPan(z, { x, y }, r.width, r.height) };
+        const pan = followPan(v.z);
+        if (Math.abs(pan.x - v.x) < 0.5 && Math.abs(pan.y - v.y) < 0.5) return v;
+        return { z: v.z, ...pan };
       });
+      raf = requestAnimationFrame(tick);
     };
-    el.addEventListener("wheel", onWheel, { passive: false });
-    el.addEventListener("pointerdown", onDown, true);
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-    window.addEventListener("pointercancel", onUp);
-    const onResize = () => setMapView((v) => ({ z: v.z, ...clampPan(v.z, v, el.clientWidth, el.clientHeight) }));
+    raf = requestAnimationFrame(tick);
+    const onResize = () => setMapView((v) => ({ z: v.z, ...followPan(v.z) }));
     window.addEventListener("resize", onResize);
     return () => {
-      el.removeEventListener("wheel", onWheel);
-      el.removeEventListener("pointerdown", onDown, true);
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-      window.removeEventListener("pointercancel", onUp);
+      cancelAnimationFrame(raf);
       window.removeEventListener("resize", onResize);
     };
-  }, []);
+  }, [followPan]);
   const [todayGoal, setTodayGoal] = useState(loadTodayGoal);
   const [boot] = useState(bootstrapWorkspace);
   const [todos, setTodos] = useState<DatedTodo[]>(boot.todos);
@@ -272,6 +225,8 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   const [emojiOpen, setEmojiOpen] = useState(false);
   const emojiRef = useRef<HTMLDivElement>(null);
   const [emoteFavs, setEmoteFavs] = useState<ReactionEmote[]>(loadEmoteFavs);
+  const [personMenu, setPersonMenu] = useState<{ id: string; name: string; x: number; y: number } | null>(null);
+  const [followId, setFollowId] = useState<string | null>(null);
   const todayTodos = todos.filter((t) => t.date === todayISO());
   const [tipHidden, setTipHidden] = useState(() => {
     try {
@@ -326,6 +281,20 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
       return REACTIONS.map((r) => r.id).filter((rid) => next.includes(rid));
     });
   };
+
+  useEffect(() => {
+    if (!personMenu) return;
+    const timer = window.setTimeout(() => setPersonMenu(null), 3000);
+    const onPointer = (e: PointerEvent) => {
+      if (e.target instanceof Element && e.target.closest(".person-menu")) return;
+      setPersonMenu(null);
+    };
+    window.addEventListener("pointerdown", onPointer);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("pointerdown", onPointer);
+    };
+  }, [personMenu]);
 
   const pomoRef = useRef<PomodoroApi | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
@@ -386,6 +355,11 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
         sendEdit({ op: "move", id, x, y });
         setSelected((s) => (s && s.id === id ? { ...s, x, y } : s));
       },
+      onPerson: (id, name, x, y) => {
+        window.setTimeout(() => setPersonMenu({ id, name, x, y }), 0);
+      },
+      onFollow: (id) => setFollowId(id),
+      onNotice: (message) => flash(message),
     }, qualityRef.current);
     sceneRef.current = scene;
     scene.setSpeedMult(speedNow(progressRef.current));
@@ -461,11 +435,16 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
           break;
         case "emote":
           scene.showEmote(m.id, m.emote);
+          if (!m.mirror && scene.getFollow() === m.id && m.id !== meRef.current) connRef.current?.send({ t: "emote", emote: m.emote, mirror: true });
           break;
         case "ride": {
           const ride = m.ride === null || isRideId(m.ride) ? m.ride : null;
           scene.setRide(m.id, ride);
           updateUsers((u) => (u[m.id] ? { ...u, [m.id]: { ...u[m.id], ride } } : u));
+          if (scene.getFollow() === m.id && m.id !== meRef.current) {
+            const mine = meRef.current ? scene.avatars.get(meRef.current) : undefined;
+            if (mine && (mine.ride ?? null) !== ride) connRef.current?.send({ t: "ride", ride });
+          }
           break;
         }
         case "hold":
@@ -474,6 +453,11 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
             setCarrying(m.item);
           }
           updateUsers((u) => (u[m.id] ? { ...u, [m.id]: { ...u[m.id], held: m.item } } : u));
+          if (scene.getFollow() === m.id && m.id !== meRef.current) {
+            const want = m.item === "americano" || m.item === "iced" ? "americano" : null;
+            const mine = meRef.current ? scene.avatars.get(meRef.current) : undefined;
+            if (mine && (mine.held ?? null) !== want) holdCup(want);
+          }
           break;
         case "warped":
           scene.applyWarp(m.id, m.mapId, m.x, m.y);
@@ -481,6 +465,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
           if (m.id === meRef.current) flash(`🗺️ ${MAP_LABEL[m.mapId]}(으)로 이동했어요`);
           break;
         case "left":
+          if (scene.getFollow() === m.id) scene.setFollow(null);
           scene.removeUser(m.id);
           updateUsers((u) => {
             const n = { ...u };
@@ -968,7 +953,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
 
                 <div className="map-frame" ref={mapFrameRef} id="mapFrame">
                   <div className="map-stage" ref={mapStageRef}>
-                    <div className={pinching ? "map-zoom pinching" : "map-zoom"} data-testid="map-zoom" style={{ transform: `translate(${mapView.x}px, ${mapView.y}px) scale(${mapView.z})` }}>
+                    <div className="map-zoom" data-testid="map-zoom" style={{ transform: `translate(${mapView.x}px, ${mapView.y}px) scale(${mapView.z})` }}>
                       <div className="map" ref={host} />
                     </div>
                     {!LAYOUT_LOCKED && (
@@ -1312,6 +1297,12 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
               </div>
             </div>
             <div className="dock-actions">
+              {followId && (
+                <button type="button" className="dock-action follow-stop" data-testid="follow-stop" onClick={() => sceneRef.current?.setFollow(null)}>
+                  <span>👣</span>
+                  {(users[followId]?.name ?? "상대") + " 따라가는 중"}
+                </button>
+              )}
               <div className="dock-emoji-wrap" ref={emojiRef}>
                 <button
                   type="button"
@@ -1553,6 +1544,45 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
           </button>
         ))}
       </nav>
+      {personMenu && (
+        <div className="person-menu" role="menu" aria-label={personMenu.name + " 행동"} data-testid="person-menu" style={{ left: personMenu.x, top: personMenu.y }}>
+          <button
+            type="button"
+            role="menuitem"
+            data-testid="person-dm"
+            onClick={() => {
+              const id = personMenu.id;
+              setPersonMenu(null);
+              setDmPeer(id);
+              setTab("dm");
+              setChatUnread(false);
+              setDmUnread(false);
+              setSheetOpen(false);
+              setChatOpen(true);
+              window.setTimeout(() => document.querySelector<HTMLInputElement>('[data-testid="dm-input"]')?.focus(), 40);
+            }}
+          >
+            DM 보내기
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            data-testid="person-follow"
+            onClick={() => {
+              const id = personMenu.id;
+              const name = personMenu.name;
+              setPersonMenu(null);
+              if (followId === id) sceneRef.current?.setFollow(null);
+              else {
+                sceneRef.current?.setFollow(id);
+                flash(name + " 님을 두 발 뒤에서 따라가요");
+              }
+            }}
+          >
+            {followId === personMenu.id ? "따라가기 해제" : "따라가기"}
+          </button>
+        </div>
+      )}
       {touch && <Joystick onDir={(x, y) => sceneRef.current?.setJoystick(x, y)} />}
     </main>
   );

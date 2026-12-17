@@ -30,6 +30,7 @@ import {
   resolveLayout,
   safeSpawn,
   segmentWalkable,
+  seatAt,
   walkable,
   type Furniture,
   type LayoutPatch,
@@ -374,6 +375,18 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
     }
   }
 
+  /** 앉는 칸에 다른 사람이 이미 있으면 그 자리에는 못 앉아요. */
+  private seatOccupied(mapId: MapId, def: MapDef, x: number, y: number, exceptId: string): boolean {
+    if (!seatAt(x, y, def)) return false;
+    const tx = Math.floor(x / TILE);
+    const ty = Math.floor(y / TILE);
+    for (const { user } of this.joinedSockets()) {
+      if (user.id === exceptId || (user.mapId ?? "office") !== mapId) continue;
+      if (Math.floor(user.x / TILE) === tx && Math.floor(user.y / TILE) === ty) return true;
+    }
+    return false;
+  }
+
   /** 그 맵에 서 있는 사람들의 발이 닿은 타일 */
   private occupiedTiles(mapId: MapId): [number, number][] {
     const out: [number, number][] = [];
@@ -522,6 +535,13 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
           a.lastMoveAt = now;
           this.send(ws, { t: "correct", x: user.x, y: user.y });
           this.strike(ws, a, STRIKE.rejectedMove, now); // 거절된 이동 반복도 세요(attachment 저장 포함)
+          return;
+        }
+        if (this.seatOccupied(mapId, def, nx, ny, user.id)) {
+          a.moveBudget = budget;
+          a.lastMoveAt = now;
+          this.send(ws, { t: "correct", x: user.x, y: user.y });
+          this.send(ws, { t: "error", code: "bad_message", message: "그 자리는 이미 누가 앉아 있어요." });
           return;
         }
         a.moveBudget = budget - dist;
@@ -689,7 +709,7 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
         }
         a.lastEmoteAt = now;
         ws.serializeAttachment(a);
-        this.broadcast({ t: "emote", id: user.id, emote: msg.emote });
+        this.broadcast({ t: "emote", id: user.id, emote: msg.emote, ...(msg.mirror ? { mirror: true } : {}) });
         return;
       }
       case "hold": {
