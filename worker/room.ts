@@ -25,7 +25,6 @@ import {
   getMap,
   isMapId,
   layoutPatchFromList,
-  nearStation,
   readStoredLayout,
   resolveLayout,
   safeSpawn,
@@ -33,7 +32,6 @@ import {
   walkable,
   type Furniture,
   type LayoutPatch,
-  type StationId,
   type MapDef,
   type MapId,
 } from "../src/shared/map";
@@ -46,12 +44,7 @@ import {
   DIRS,
   EDIT_RATE,
   EMOTES,
-  isHeldKind,
   isRideId,
-  isStation,
-  MENU_PRICE,
-  MENU_WAGE,
-  stationSells,
   MOVE_BUDGET_CAP_PX,
   MOVE_BUDGET_REFILL_PX_PER_MS,
   MOVE_MAX_STEP_PX,
@@ -91,9 +84,6 @@ interface Attachment {
   lastHoldAt?: number;
   lastRideAt?: number;
   lastWarpAt?: number;
-  /** 주문·근무 버튼 연타 */
-  lastOrderAt?: number;
-  lastDutyAt?: number;
   lastStatusAt: number;
   /** 뽀모도로: 이 연결 사람의 타이머 종료 시각(서버 시계, ms). 다른 사람에게는 남은 시간만 보여 줘요. */
   timer?: { phase: TimerPhase; endsAt: number };
@@ -129,12 +119,6 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
   /** 편집된 배치(맵별, 없으면 기본). null = 아직 저장소에서 안 읽음 */
   private layouts: Partial<Record<MapId, LayoutPatch>> | null = null;
   private mapDefs: Partial<Record<MapId, MapDef>> = {};
-  /**
-   * 판매대 근무. 접속이 있는 동안만 기억하고 Durable Object 저장소에는 적지 않아요.
-   * 끊기거나 다른 맵으로 이동하면 퇴근해요.
-   */
-  private shifts = new Map<StationId, { id: string; name: string }>();
-
   constructor(ctx: DurableObjectState, env: LimitEnv) {
     super(ctx, env);
     // 하트비트: 클라이언트가 보내는 "ping"에는 런타임이 DO를 깨우지 않고 바로 "pong"으로 답해요.
@@ -501,7 +485,6 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
       const layouts: Partial<Record<MapId, Furniture[]>> = {};
       for (const m of MAP_IDS) if (stored[m]) layouts[m] = (await this.mapDef(m)).furniture;
       this.send(ws, { t: "welcome", you: user.id, users: [user, ...others.map((o) => o.user)], chat: chat.slice(-50), board, layouts });
-      for (const [station, shift] of this.shifts) this.send(ws, { t: "duty", station, userId: shift.id, name: shift.name });
       this.broadcast({ t: "joined", user }, ws);
       await this.reschedule(); // 이제 join 타임아웃 대상이 아니에요
       return;
@@ -709,7 +692,7 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
         return;
       }
       case "hold": {
-        const item = msg.item === null ? null : isHeldKind(msg.item) ? msg.item : undefined;
+        const item = msg.item === null ? null : msg.item === "americano" || msg.item === "iced" ? "americano" : undefined;
         if (item === undefined) {
           this.strike(ws, a, STRIKE.malformed, now);
           return;
@@ -762,95 +745,13 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
         a.lastMoveAt = now;
         ws.serializeAttachment(a);
         this.broadcast({ t: "warped", id: user.id, mapId: msg.mapId, x: sx, y: sy });
-        this.clearShift(user.id);
         return;
       }
-      case "duty": {
-        if (msg.station !== "cafe") return;
-        if (!isStation(msg.station) || typeof msg.on !== "boolean") {
-          this.strike(ws, a, STRIKE.malformed, now);
-          return;
-        }
-        if (now - (a.lastDutyAt ?? 0) < 400) {
-          this.send(ws, { t: "error", code: "rate_limited", message: "잠시 뒤에 다시 해 주세요." });
-          return;
-        }
-        a.lastDutyAt = now;
-        ws.serializeAttachment(a);
-        if (!msg.on) {
-          if (this.shifts.get(msg.station)?.id === user.id) {
-            this.shifts.delete(msg.station);
-            this.broadcast({ t: "duty", station: msg.station, userId: null });
-          }
-          return;
-        }
-        const expect = "office";
-        if ((user.mapId ?? "office") !== expect) {
-          this.send(ws, { t: "error", code: "order_rejected", message: "여기서는 일할 수 없어요." });
-          return;
-        }
-        const def = await this.mapDef(expect);
-        if (!nearStation(msg.station, user.x, user.y, def.furniture)) {
-          this.send(ws, { t: "error", code: "order_rejected", message: "카운터 가까이에서 일해 주세요." });
-          return;
-        }
-        for (const [st, sh] of this.shifts) {
-          if (sh.id === user.id && st !== msg.station) {
-            this.shifts.delete(st);
-            this.broadcast({ t: "duty", station: st, userId: null });
-          }
-        }
-        const taken = this.shifts.get(msg.station);
-        if (taken && taken.id !== user.id) {
-          this.send(ws, { t: "error", code: "order_rejected", message: "이미 다른 직원이 일하고 있어요." });
-          return;
-        }
-        this.shifts.set(msg.station, { id: user.id, name: user.name });
-        this.broadcast({ t: "duty", station: msg.station, userId: user.id, name: user.name });
+      case "duty":
+      case "order":
+        // 이전 클라이언트의 유료 주문과 수당 지급도 중단해요.
+        this.send(ws, { t: "error", code: "order_rejected", message: "이제 커피는 무료예요. 새로고침해 주세요." });
         return;
-      }
-      case "order": {
-        if (msg.station !== "cafe") return;
-        if (!isStation(msg.station) || !isHeldKind(msg.item) || !stationSells(msg.station, msg.item)) {
-          this.strike(ws, a, STRIKE.malformed, now);
-          return;
-        }
-        if (now - (a.lastOrderAt ?? 0) < 2000) {
-          this.send(ws, { t: "error", code: "rate_limited", message: "잠시 뒤에 다시 주문해 주세요." });
-          return;
-        }
-        const expect = "office";
-        if ((user.mapId ?? "office") !== expect) {
-          this.send(ws, { t: "error", code: "order_rejected", message: "여기서는 주문할 수 없어요." });
-          return;
-        }
-        const def = await this.mapDef(expect);
-        if (!nearStation(msg.station, user.x, user.y, def.furniture)) {
-          this.send(ws, { t: "error", code: "order_rejected", message: "카운터 가까이에서 주문해 주세요." });
-          return;
-        }
-        const shift = this.shifts.get(msg.station);
-        if (!shift) {
-          this.send(ws, { t: "error", code: "order_rejected", message: "지금 직원이 없어요. 직접 받아 주세요." });
-          return;
-        }
-        if (shift.id === user.id) {
-          this.send(ws, { t: "error", code: "order_rejected", message: "근무 중에는 직접 받아 주세요." });
-          return;
-        }
-        const staffWs = this.socketOf(shift.id);
-        if (!staffWs) {
-          this.shifts.delete(msg.station);
-          this.broadcast({ t: "duty", station: msg.station, userId: null });
-          this.send(ws, { t: "error", code: "order_rejected", message: "직원이 자리를 비웠어요." });
-          return;
-        }
-        a.lastOrderAt = now;
-        ws.serializeAttachment(a);
-        this.send(ws, { t: "served", station: msg.station, item: msg.item, price: MENU_PRICE, staffId: shift.id });
-        this.send(staffWs, { t: "wage", station: msg.station, amount: MENU_WAGE, item: msg.item });
-        return;
-      }
       case "furn": {
         // 편집은 누구나 할 수 있어요(관리자 잠금 없음). 대신 서버가 종류·범위·방향·크기·겹침·개수와 속도를 검사해요.
         if (!isMapId(msg.mapId) || !msg.edit || typeof msg.edit !== "object") {
@@ -909,25 +810,8 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
       a.joined = false;
       a.closing = true;
       ws.serializeAttachment(a);
-      this.clearShift(id);
       this.broadcast({ t: "left", id }, ws);
     }
-  }
-
-  /** 이 사람의 근무를 모두 끝내고 방에 알려요. 저장소는 건드리지 않아요. */
-  private clearShift(userId: string) {
-    for (const [station, shift] of this.shifts) {
-      if (shift.id !== userId) continue;
-      this.shifts.delete(station);
-      this.broadcast({ t: "duty", station, userId: null });
-    }
-  }
-
-  private socketOf(userId: string): WebSocket | undefined {
-    for (const sock of this.openSockets()) {
-      if (this.att(sock)?.user?.id === userId) return sock;
-    }
-    return undefined;
   }
 
   async webSocketClose(ws: WebSocket, code: number) {
