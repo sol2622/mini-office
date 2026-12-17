@@ -57,6 +57,13 @@ async function tilePoint(p, tx, ty) {
 }
 
 const A = await join("편집이");
+const locked = !(await A.$('[data-testid="edit-toggle"]'));
+if (locked) {
+  ok(true, "확정된 배치에는 편집 버튼이 없음");
+  await browser.close();
+  console.log(fails ? "실패 " + fails + "건" : "편집 잠금 확인");
+  process.exit(fails ? 1 : 0);
+}
 const B = await join("구경이");
 
 // 편집 모드 켜기 + 고르기(맵 클릭)

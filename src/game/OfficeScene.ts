@@ -1290,7 +1290,10 @@ export class OfficeScene {
       const own = this.spriteOwner.get(sp)!;
       if (own.it.kind === "rug") continue;
       if (!this.hitOpaque(sp, own.canvas, pos)) continue;
-      return own.it.seat ? own.it : null;
+      if (own.it.seat) return own.it;
+      // 소파 세트 그림이 방석 칸을 가리면, 그 아래 누른 방석을 찾아요.
+      if (own.it.kind === "sofaSet") continue;
+      return null;
     }
     return null;
   }
@@ -1426,7 +1429,7 @@ export class OfficeScene {
     const c = this.coffee;
     // 커피머신 클릭(카운터 위에 올라간 머신 그림 영역). 멀면 앞칸까지 걸어가 도착하면 뽑기 창이 열려요.
     const cs = this.coffeeSprite;
-    if (c && cs && this.hitSprite(cs, pos)) {
+    if (c && cs && this.hitOpaque(cs, this.spriteOwner.get(cs)?.canvas, pos)) {
       const fd = FACING_DELTA[c.facing ?? "S"];
       this.beginUse(c.x + fd[0], c.y + fd[1], {
         cx: c.x * TILE + TILE / 2,

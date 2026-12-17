@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { OfficeScene } from "../game/OfficeScene";
 import { DEFAULT_HEARTBEAT, OfficeConnection, type Heartbeat } from "../game/net";
 import { CHAT_MAX_LEN, STATUS_DESC, STATUS_MIN_INTERVAL_MS, isRideId, isValidRoomName, STATUSES, STATUS_LABEL, clampPomoMin, type BoardPost, BOARD_MAX_POSTS, type ChatMessage, type ClientMsg, type DmMessage, type HeldItem, type RideId, type ServerMsg, type Status, type UserState } from "../shared/protocol";
-import { MAP_IDS, MAP_LABEL, TILE, applyFurnitureEdit, defaultFurniture, getMap, type Furniture, type FurnitureKind, type FurnitureOp } from "../shared/map";
+import { LAYOUT_LOCKED, MAP_IDS, MAP_LABEL, TILE, applyFurnitureEdit, defaultFurniture, getMap, type Furniture, type FurnitureKind, type FurnitureOp } from "../shared/map";
 import { EditPanel } from "./EditPanel";
 import { AvatarPreview } from "./AvatarPreview";
 import { BoardPanel } from "./Board";
@@ -101,7 +101,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   const [conn, setConn] = useState<"connecting" | "open" | "closed">("connecting");
   const [toast, setToast] = useState<string | null>(null);
   const [shopOpen, setShopOpen] = useState(false);
-  // 편집 모드(가구 배치): 누구나 켤 수 있어요. 고른 가구는 씬이 알려 줘요.
+  // 편집 모드(가구 배치). 배치가 확정되면 버튼과 서버 모두 잠겨요.
   const [editMode, setEditMode] = useState(false);
   const [selected, setSelected] = useState<Furniture | null>(null);
   const selectedRef = useRef<Furniture | null>(null);
@@ -501,6 +501,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
     connRef.current?.send({ t: "furn", mapId: scene.getMapId(), edit });
   };
   const toggleEdit = (on?: boolean) => {
+    if (LAYOUT_LOCKED) return;
     const next = on ?? !editMode;
     setEditMode(next);
     sceneRef.current?.setEditMode(next);
@@ -907,7 +908,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
                   </div>
                 </div>
 
-                {editMode && (
+                {!LAYOUT_LOCKED && editMode && (
                   <EditPanel
                     mapId={sceneRef.current?.getMapId() ?? "office"}
                     selected={selected}
@@ -925,16 +926,18 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
                     <div className={pinching ? "map-zoom pinching" : "map-zoom"} data-testid="map-zoom" style={{ transform: `translate(${mapView.x}px, ${mapView.y}px) scale(${mapView.z})` }}>
                       <div className="map" ref={host} />
                     </div>
-                    <button
-                      type="button"
-                      className={editMode ? "edit-toggle active" : "edit-toggle"}
-                      data-testid="edit-toggle"
-                      aria-pressed={editMode}
-                      title={editMode ? "편집 모드 끄기" : "편집 모드: 가구 옮기기·돌리기·추가·지우기"}
-                      onClick={() => toggleEdit()}
-                    >
-                      ✥ <span>{editMode ? "편집 중" : "편집"}</span>
-                    </button>
+                    {!LAYOUT_LOCKED && (
+                      <button
+                        type="button"
+                        className={editMode ? "edit-toggle active" : "edit-toggle"}
+                        data-testid="edit-toggle"
+                        aria-pressed={editMode}
+                        title={editMode ? "편집 모드 끄기" : "편집 모드: 가구 옮기기·돌리기·추가·지우기"}
+                        onClick={() => toggleEdit()}
+                      >
+                        ✥ <span>{editMode ? "편집 중" : "편집"}</span>
+                      </button>
+                    )}
                     <ShopPanel
                       open={shopOpen}
                       coins={progress.coins}

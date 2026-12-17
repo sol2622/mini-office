@@ -986,11 +986,15 @@ function chairArt(it: Furniture, level: number): FurnitureArt {
         }
         bx(g, 0.16, 0.14, 0.84, 0.88, 15, 20, seat);
         bx(g, 0.22, 0.2, 0.78, 0.8, 20, 22, "#f7b8c8"); // 분홍 방석
+        const [ca, cb] = T(0.5, 0.5);
+        g.blob(ca, cb, 22.4, 7, "#f7b8c8");
       } else {
         bx(g, 0.25, 0.46, 0.75, 0.54, 0, 3, wood);
         bx(g, 0.46, 0.25, 0.54, 0.75, 0, 3, wood);
         bx(g, 0.45, 0.45, 0.55, 0.55, 3, 12, wood);
         bx(g, 0.15, 0.15, 0.85, 0.85, 12, 18, seat);
+        const [ca, cb] = T(0.5, 0.5);
+        g.blob(ca, cb, 18.4, 8, seat);
         if (level >= 1) {
           bx(g, 0.2, 0.45, 0.3, 0.55, 0, 2, "#6e5240");
           bx(g, 0.7, 0.45, 0.8, 0.55, 0, 2, "#6e5240");
@@ -1071,7 +1075,8 @@ function drawFurniture(it: Furniture, level = 0): FurnitureArt | null {
         g.box(0.08, 0.12, 0.2, D - 0.1, 0, 26, WOOD_D);
         g.box(W - 0.2, 0.12, W - 0.08, D - 0.1, 0, 26, WOOD_D);
         g.box(0, 0, W, D, 26, 31, WOOD_L); // 상판
-        for (const m of [0.22, W / 2 + 0.18]) {
+        {
+          const m = 0.28; // 1인용: 왼쪽 자리 앞에 모니터 하나
           g.box(m + 0.24, 0.2, m + 0.36, 0.3, 31, 37, "#e8e2ea");
           g.box(m, 0.14, m + 0.6, 0.24, 37, 58, "#e8e2ea");
           g.faceL(0.24, m + 0.05, m + 0.55, 40, 55, "#7ec8ff", null);
@@ -1087,7 +1092,8 @@ function drawFurniture(it: Furniture, level = 0): FurnitureArt | null {
           // 상판 나뭇결 + 모니터 화면 속 내용
           for (const bb of [0.35, 0.55, 0.78]) g.top(0.1, bb, W - 0.1, bb + 0.012, 31, "rgba(120, 80, 40, 0.28)", null);
           g.top(0, D - 0.04, W, D, 31, "rgba(255, 240, 210, 0.5)", null); // 앞모서리 하이라이트
-          for (const m of [0.22, W / 2 + 0.18]) {
+          {
+            const m = 0.28;
             g.faceL(0.24, m + 0.09, m + 0.4, 51.5, 52.5, "#ffffff", null);
             g.faceL(0.24, m + 0.09, m + 0.33, 48, 49, "#ffd25e", null);
             g.faceL(0.24, m + 0.09, m + 0.47, 44.5, 45.5, "#b6f0c0", null);
@@ -1095,7 +1101,8 @@ function drawFurniture(it: Furniture, level = 0): FurnitureArt | null {
           }
         }
         if (level >= 2) {
-          for (const m of [0.22, W / 2 + 0.18]) {
+          {
+            const m = 0.28;
             g.faceL(0.24, m + 0.38, m + 0.42, 42, 54, "rgba(255, 255, 255, 0.35)", null); // 화면 반사
             g.box(m + 0.58, 0.55, m + 0.64, 0.6, 31, 36, "#c9a07a"); // 작은 소품(펜꽂이)
           }
@@ -1116,7 +1123,10 @@ function drawFurniture(it: Furniture, level = 0): FurnitureArt | null {
         (g) => {
           g.box(0, 0.06, W, 0.4, 0, 42, "#e9739f"); // 등받이
           g.box(0, 0.06, W, 0.98, 0, 14, "#ff9ec4"); // 몸통
-          for (let i = 0; i < W; i++) g.box(i + 0.05, 0.36, i + 0.95, 0.96, 14, 19, "#ffb3d0"); // 칸마다 방석
+          for (let i = 0; i < W; i++) {
+            g.box(i + 0.05, 0.36, i + 0.95, 0.96, 14, 19, "#ffb3d0"); // 칸마다 방석
+            g.blob(i + 0.5, 0.66, 19.6, 8, "#ffc4dc");
+          }
           g.box(0, 0.06, 0.22, 0.98, 14, 28, "#d9608c"); // 팔걸이
           g.box(W - 0.22, 0.06, W, 0.98, 14, 28, "#d9608c");
           for (const a of [0.6, W - 0.6]) {
