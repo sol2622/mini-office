@@ -13,12 +13,23 @@ export const STATUS_DESC: Record<Status, string> = {
   away: "잠시 자리를 비웠어요.",
 };
 
-export type Emote = "wave" | "heart" | "clap" | "anger" | "coffee";
-export const EMOTES: readonly Emote[] = ["wave", "heart", "clap", "anger", "coffee"];
-export const EMOTE_LABEL: Record<Emote, string> = { wave: "손 흔들기", heart: "하트", clap: "박수", anger: "분노", coffee: "커피" };
+/** 작업실 멤버 목록에 보여 주는 말. 접속 중이면 온라인(대화가능·집중중), 자리비움, 아니면 오프라인. */
+export function memberPresenceLabel(status: Status | "offline"): string {
+  if (status === "offline") return "오프라인";
+  if (status === "away") return "자리비움";
+  if (status === "focus") return "온라인 (집중중)";
+  return "온라인 (대화가능)";
+}
+
+export type Emote = "wave" | "heart" | "clap" | "anger" | "swear" | "coffee";
+export const EMOTES: readonly Emote[] = ["wave", "heart", "clap", "anger", "swear", "coffee"];
+export const EMOTE_LABEL: Record<Emote, string> = { wave: "손 흔들기", heart: "하트", clap: "박수", anger: "분노", swear: "비속어", coffee: "커피" };
 /** 하단 이모지 목록에 들어가는 반응. 커피 들기는 여기 없어요. */
-export const REACTION_EMOTES = ["wave", "heart", "clap", "anger"] as const;
+export const REACTION_EMOTES = ["wave", "heart", "clap", "anger", "swear"] as const;
 export type ReactionEmote = (typeof REACTION_EMOTES)[number];
+/** 비속어 이모지가 번갈아 그리는 검열 문구. 0 또는 1. */
+export const SWEAR_MARKS = ["#%^&$", "ㅅ#%^@"] as const;
+export type SwearMark = 0 | 1;
 
 /** 손에 든 물건. null = 맨손. 핫바 칸은 커피 두 잔만이고, 푸드트럭 음식은 손에만 들려요. */
 export type HeldItem = "americano" | "iced" | "icecream" | "hotdog" | null;
@@ -102,6 +113,8 @@ export const STATUS_MIN_INTERVAL_MS = 500;
 export const CHAT_RATE = { count: 5, windowMs: 5000 };
 /** DM도 전체 채팅과 같은 속도 제한을 써요(연결별). */
 export const DM_RATE = CHAT_RATE;
+/** 친구 DM을 다시 접속해도 보여 주는 기간. */
+export const DM_KEEP_MS = 90 * 24 * 60 * 60 * 1000;
 
 /** 방별 게시판 한도 */
 export const BOARD_MAX_LEN = 300; // 글자 수(유니코드 글자 기준)
@@ -225,12 +238,20 @@ export interface ChatMessage {
   ts: number;
 }
 
+/** 이 방에 한 번이라도 들어온 사람. 지금 접속 중이 아니어도 멤버 목록에 남아요. */
+export interface RoomMember {
+  name: string;
+  avatar: AvatarConfig;
+}
+
 /** 친구 DM. 방 전체에 브로드캐스트하지 않고 상대(와 보낸 사람)에게만 가요. */
 export interface DmMessage {
   id: string;
   fromId: string;
   fromName: string;
   toId: string;
+  /** 받는 사람 이름. 다시 접속해도 같은 대화로 이어져요. */
+  toName: string;
   text: string;
   ts: number;
 }
@@ -240,10 +261,10 @@ export type ClientMsg =
   | { t: "join"; name: string; avatar: AvatarConfig; sid?: string }
   | { t: "move"; x: number; y: number; dir: Dir; moving: boolean }
   | { t: "chat"; text: string }
-  /** 친구에게만 보이는 DM. toId는 같은 방의 다른 사람 id. */
-  | { t: "dm"; toId: string; text: string }
+  /** 친구에게만 보이는 DM. toId는 접속 중인 상대 id, toName은 나간 친구 이름. */
+  | { t: "dm"; text: string; toId?: string; toName?: string }
   | { t: "status"; status: Status }
-  | { t: "emote"; emote: Emote; mirror?: boolean }
+  | { t: "emote"; emote: Emote; mirror?: boolean; mark?: SwearMark }
   /** 손에 든 물건 바꾸기(맨손이면 null) */
   | { t: "hold"; item: HeldItem }
   /** 타고 있는 탈것. null이면 내려요. 구매 여부는 브라우저가 갖고, 서버는 보여주는 용으로만 옮겨요. */
@@ -270,7 +291,7 @@ export type ClientMsg =
 
 // 서버 → 클라이언트
 export type ServerMsg =
-  | { t: "welcome"; you: string; users: UserState[]; chat: ChatMessage[]; board: BoardPost[]; layouts?: Partial<Record<MapId, Furniture[]>>; notes: PersonalNotes | null }
+  | { t: "welcome"; you: string; users: UserState[]; chat: ChatMessage[]; board: BoardPost[]; layouts?: Partial<Record<MapId, Furniture[]>>; notes: PersonalNotes | null; members: RoomMember[]; dms: DmMessage[] }
   /** 맵 배치가 바뀌었어요(전체 목록). custom=false 면 처음 배치. by = 바꾼 사람 id, changed = 바뀐 가구 id */
   | { t: "layout"; mapId: MapId; furniture: Furniture[]; custom: boolean; by?: string; changed?: string }
   | { t: "joined"; user: UserState }
@@ -280,7 +301,7 @@ export type ServerMsg =
   | { t: "chat"; msg: ChatMessage }
   | { t: "dm"; msg: DmMessage }
   | { t: "status"; id: string; status: Status }
-  | { t: "emote"; id: string; emote: Emote; mirror?: boolean }
+  | { t: "emote"; id: string; emote: Emote; mirror?: boolean; mark?: SwearMark }
   | { t: "hold"; id: string; item: HeldItem }
   | { t: "ride"; id: string; ride: RideId | null }
   | { t: "warped"; id: string; mapId: MapId; x: number; y: number }

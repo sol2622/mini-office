@@ -41,6 +41,10 @@ const clickText = async (p, sel, text) => {
   for (const el of els) if ((await el.evaluate((e) => e.innerText.trim())) === text) return el.click();
   throw new Error(`no ${sel} with ${text}`);
 };
+const setMyStatus = async (p, label) => {
+  await p.click('[data-testid="profile-status"]');
+  await clickText(p, '[data-testid="profile-status-menu"] button', label);
+};
 async function waitFor(fn, ms = 5000, step = 100) {
   const end = Date.now() + ms;
   while (Date.now() < end) {
@@ -181,23 +185,19 @@ await A.screenshot({ path: `${SHOTS}/3-office-two-users.png` });
 await B.screenshot({ path: `${SHOTS}/4-office-user-b.png` });
 
 // 이모트
-await B.click('[data-testid="dock-emoji"]');
-await B.click('[data-testid="emoji-heart"]');
+await B.click('[data-testid="dock-emote-heart"]');
 ok(await waitFor(() => A.evaluate((id) => window.__office.scene.avatars.get(id).emotes.length > 0, bId), 2000, 50), "B 하트 이모트가 A 화면에 뜸");
 await sleep(450);
-await B.click('[data-testid="dock-emoji"]');
-await B.click('[data-testid="emoji-clap"]');
+await B.click('[data-testid="dock-emote-clap"]');
 ok(await waitFor(() => A.evaluate((id) => window.__office.scene.avatars.get(id).emotes.some((e) => e.frames?.length === 2), bId), 2000, 50), "B 박수 이모트(짝짝 애니메이션)가 A 화면에 뜸");
 
 // 이모트 텍스처는 종류마다 한 번만 만들어 공유해요(같은 이모트 여러 개 = 같은 텍스처, 스프라이트가 사라져도 텍스처는 살아 있음)
 {
   await sleep(1600);
-  await B.click('[data-testid="dock-emoji"]');
-  await B.click('[data-testid="emoji-heart"]');
+  await B.click('[data-testid="dock-emote-heart"]');
   ok(await waitFor(() => A.evaluate((id) => window.__office.scene.avatars.get(id).emotes.length >= 1, bId), 2000, 50), "하트 #1 표시");
   await sleep(550);
-  await B.click('[data-testid="dock-emoji"]');
-  await B.click('[data-testid="emoji-heart"]');
+  await B.click('[data-testid="dock-emote-heart"]');
   ok(await waitFor(() => A.evaluate((id) => window.__office.scene.avatars.get(id).emotes.length >= 2, bId), 2000, 50), "하트 #2 표시");
   const shared = await A.evaluate((id) => {
     const em = window.__office.scene.avatars.get(id).emotes.filter((e) => !e.frames);
@@ -210,9 +210,8 @@ ok(await waitFor(() => A.evaluate((id) => window.__office.scene.avatars.get(id).
     const t = [...window.__office.scene.avatars.values()].flatMap((a) => a.emotes.map((e) => e.node.texture));
     return { sprites: t.length, stats: window.__office.scene.textureStats() };
   });
-  ok(alive.stats.emoteKinds <= 5 && alive.sprites === 0, `이모트 스프라이트가 사라져도 공유 텍스처는 유지, 종류 ${alive.stats.emoteKinds}개 ≤ 5`);
-  await B.click('[data-testid="dock-emoji"]');
-  await B.click('[data-testid="emoji-heart"]');
+  ok(alive.stats.emoteKinds <= 6 && alive.sprites === 0, `이모트 스프라이트가 사라져도 공유 텍스처는 유지, 종류 ${alive.stats.emoteKinds}개 ≤ 6`);
+  await B.click('[data-testid="dock-emote-heart"]');
   ok(await waitFor(() => A.evaluate((id) => window.__office.scene.avatars.get(id).emotes.some((e) => !e.node.destroyed && !e.node.texture.destroyed), bId), 2000, 50), "스프라이트가 사라진 뒤에도 하트가 다시 정상적으로 그려짐(텍스처 살아 있음)");
 }
 
@@ -236,14 +235,14 @@ ok(await waitFor(() => A.evaluate((id) => window.__office.scene.avatars.get(id).
 }
 
 // 상태: 수동 변경
-await clickText(A, ".status-picker .chip", "자리 비움");
-ok(await waitFor(async () => /진우[^\n]*\n?[^\n]*자리 비움/.test(await listText(B))), "A 상태(자리 비움)가 B 목록에 반영");
+await setMyStatus(A, "자리 비움");
+ok(await waitFor(async () => /진우[^\n]*\n?[^\n]*자리비움/.test(await listText(B))), "A 상태(자리비움)가 B 목록에 반영");
 ok(await waitFor(() => B.evaluate((id) => window.__office.scene.avatars.get(id).badgeStatus === "away", aId)), "B 화면 A 머리 위 상태 배지 = 자리 비움");
 
 if (FULL) {
   // 상태: 의자에 앉으면 집중 중
   await A.evaluate(() => window.__office.scene.walkToTile(6, 3));
-  ok(await waitFor(async () => /진우[^\n]*\n?[^\n]*집중 중/.test(await listText(B)), 8000), "A 책상 의자에 앉음 → 집중 중");
+  ok(await waitFor(async () => /진우[^\n]*\n?[^\n]*온라인 \(집중중\)/.test(await listText(B)), 8000), "A 책상 의자에 앉음 → 온라인 (집중중)");
   ok(await waitFor(() => B.evaluate((id) => window.__office.scene.avatars.get(id).badgeStatus === "focus", aId)), "B 화면 A 상태 배지 = 집중 중");
 
   // 서버 이동 검증: 책상 너머로 넘어가기(가구 통과), 먼 곳으로 순간이동(과속)은 거절되고 원위치로 되돌림
@@ -260,16 +259,28 @@ if (FULL) {
   ok((await A.evaluate(() => window.__office.scene.corrections)) - corr0 >= 2, "서버 거절 → A에게 위치 보정(correct) 2번");
   // 소파 → 대화 가능
   await A.evaluate(() => window.__office.scene.walkToTile(13, 11));
-  ok(await waitFor(async () => /진우[^\n]*\n?[^\n]*대화 가능/.test(await listText(B)), 10000), "A 소파에 앉음 → 대화 가능");
+  ok(await waitFor(async () => /진우[^\n]*\n?[^\n]*온라인 \(대화가능\)/.test(await listText(B)), 10000), "A 소파에 앉음 → 온라인 (대화가능)");
 
   // 커피머신
   await B.evaluate(() => window.__office.scene.walkToTile(2, 4));
   const corrCoffee = await B.evaluate(() => window.__office.scene.corrections);
   const arrivedCoffee = await waitFor(async () => { const p = await posOf(B, bId); return p.x === 2 * 32 + 16 && p.y === 4 * 32 + 16; }, 15000, 50);
   ok(arrivedCoffee, `B가 커피머신 앞 타일(2,4)에 도착 (서버 보정 ${(await B.evaluate(() => window.__office.scene.corrections)) - corrCoffee}회, 현재 ${JSON.stringify(await posOf(B, bId))})`);
-  await clickTile(B, 1, 4);
-  ok(await waitFor(async () => (await B.$(".toast")) && (await B.$eval(".toast", (e) => e.innerText)).includes("커피")), "커피머신 클릭 → 반응 토스트");
-  ok(await waitFor(() => A.evaluate((id) => window.__office.scene.avatars.get(id).emotes.length > 0, bId), 2000, 50), "커피 반응이 A 화면에도 보임");
+  const clickCoffee = async (p) => {
+    const r = await p.$eval(".office-canvas", (c) => { const b = c.getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height }; });
+    const t = await p.evaluate(() => {
+      const scene = window.__office.scene;
+      const cs = scene.coffeeSprite;
+      return { x: (cs.x + 64 * cs.scale.x) / scene.app.screen.width, y: (cs.y + 80 * cs.scale.y) / scene.app.screen.height };
+    });
+    await p.mouse.click(r.x + t.x * r.w, r.y + t.y * r.h);
+  };
+  await clickCoffee(B);
+  ok(await waitFor(async () => (await B.$(".toast")) && (await B.$eval(".toast", (e) => e.innerText)).includes("커피")), "커피머신 클릭 → 커피를 들어요");
+  ok(await waitFor(() => A.evaluate((id) => window.__office.scene.avatars.get(id).held === "americano", bId), 4000, 50), "다른 화면에도 커피가 들려요");
+  await sleep(300);
+  await clickCoffee(B);
+  ok(await waitFor(() => B.evaluate((id) => !window.__office.scene.avatars.get(id).held, bId), 4000, 50), "커피머신을 다시 누르면 맨손이 돼요");
 
   // 메시지 길이 제한 & 도배 제한
   await sleep(5200);
@@ -289,7 +300,7 @@ if (FULL) {
   const cId = await me(C);
   ok(await waitFor(async () => (await C.$eval('[data-testid="chat-log"]', (e) => e.innerText)).includes("같이 일해요")), "새 입장자에게 최근 대화 기록");
   ok(await waitFor(async () => (await listText(A)).includes("세번째")), "A 목록에 세번째 입장");
-  ok(await waitFor(async () => /세번째[^\n]*\n?[^\n]*자리 비움/.test(await listText(A)), 6000), "세번째 입력 없음 → 자동 자리 비움");
+  ok(await waitFor(async () => /세번째[^\n]*\n?[^\n]*자리비움/.test(await listText(A)), 6000), "세번째 입력 없음 → 자동 자리비움");
   ok(await waitFor(() => A.evaluate((id) => window.__office.scene.avatars.get(id)?.badgeStatus === "away", cId)), "A 화면 세번째 상태 배지 = 자리 비움");
   await A.evaluate((id) => {
     const a = window.__office.scene.avatars.get(id);
@@ -496,24 +507,26 @@ if (FULL) {
       const a = await window.__raw.join(room, "첫손님");
       a.ws.send(JSON.stringify({ t: "chat", text: "남겨진 대화" }));
       await window.__raw.sleep(400);
+      const b = await window.__raw.join(room, "재방문");
+      out.freshChat = b.welcome.chat.map((m) => m.text);
+      out.stayerSaw = a.msgs.filter((m) => m.t === "chat").map((m) => m.msg.text);
+      const dmTo = b.welcome.you;
+      a.ws.send(JSON.stringify({ t: "dm", toId: dmTo, text: "내일 보자" }));
+      await window.__raw.sleep(400);
       a.ws.close();
-      await window.__raw.sleep(ttl / 2);
-      const b = await window.__raw.join(room, "재방문"); // TTL 안에 다시 들어옴 → 정리 취소, 기록 유지
-      out.keptOnRejoin = b.welcome.chat.map((m) => m.text);
-      await window.__raw.sleep(ttl + 1500); // 입장해 있는 동안은 TTL이 지나도 지우지 않음
-      const c = await window.__raw.join(room, "세번째");
-      out.keptWhileOccupied = c.welcome.chat.map((m) => m.text);
       b.ws.close();
-      c.ws.close();
-      await window.__raw.sleep(ttl + 2500);
-      const d = await window.__raw.join(room, "새벽");
-      out.afterCleanup = d.welcome.chat.map((m) => m.text);
-      d.ws.close();
+      const back = await window.__raw.join(room, "첫손님");
+      out.rejoinChat = back.welcome.chat.map((m) => m.text);
+      out.dmBack = (back.welcome.dms ?? []).map((m) => m.text);
+      out.members = (back.welcome.members ?? []).map((m) => m.name);
+      back.ws.close();
       return out;
     }, room, ttl);
-    ok(r.keptOnRejoin.includes("남겨진 대화"), "비워진 방도 TTL 안에 다시 들어오면 기록 유지(정리 취소)");
-    ok(r.keptWhileOccupied.includes("남겨진 대화"), "사람이 있는 동안은 TTL이 지나도 정리하지 않음");
-    ok(r.afterCleanup.length === 0, `빈 방은 TTL(${ttl}ms) 후 저장소 정리 → 채팅 기록 비워짐 ${JSON.stringify(r.afterCleanup)}`);
+    ok(r.freshChat.length === 0, `새로 접속하면 이전 전체 채팅이 없어요 ${JSON.stringify(r.freshChat)}`);
+    ok(r.stayerSaw.includes("남겨진 대화"), "방에 남아 있는 사람은 방금 전체 채팅을 봐요");
+    ok(r.rejoinChat.length === 0, `다시 접속하면 전체 채팅이 비어요 ${JSON.stringify(r.rejoinChat)}`);
+    ok(r.dmBack.includes("내일 보자"), `DM은 다시 접속해도 보여요 ${JSON.stringify(r.dmBack)}`);
+    ok(r.members.includes("첫손님") && r.members.includes("재방문"), `나간 사람도 작업실 멤버에 남아요 ${JSON.stringify(r.members)}`);
   } else {
     console.log(`skip 빈 방 정리 확인: EMPTY_ROOM_TTL_MS=${lim.emptyRoomTtlMs} (npm run dev:test 로 짧게 띄우면 확인해요)`);
   }
@@ -1807,13 +1820,15 @@ if (FULL) {
   ok(await waitFor(async () => (await me(S1)) && (await me(S2)), 15000), "상태 배지 확인용 두 사용자 입장");
   const s1 = await me(S1);
   ok(await waitFor(async () => (await listText(S2)).includes("상태주인")), "상태관찰 목록에 상태주인");
-  const chips = await S1.$$eval(".status-picker .chip", (els) => els.map((e) => e.innerText.trim()));
-  ok(chips.join("|") === "집중 중|자리 비움|대화 가능", `상태 버튼 이름 3개 = 집중 중 / 자리 비움 / 대화 가능 (${JSON.stringify(chips)})`);
+  await S1.click('[data-testid="profile-status"]');
+  const chips = await S1.$$eval('[data-testid="profile-status-menu"] button', (els) => els.map((e) => e.innerText.trim()));
+  ok(chips.join("|") === "집중 중|자리 비움|대화 가능", `상태 메뉴 3개 = 집중 중 / 자리 비움 / 대화 가능 (${JSON.stringify(chips)})`);
+  await S1.keyboard.press("Escape");
   const init = await badge(S2, s1);
   ok(init?.text === "대화 가능" && init.drawn === "대화 가능", `기본 상태 글자가 머리 위 배지에 보임 (${init?.text})`);
   for (const [label, val] of [["집중 중", "focus"], ["자리 비움", "away"], ["대화 가능", "chat"]]) {
     await sleep(600);
-    await clickText(S1, ".status-picker .chip", label);
+    await setMyStatus(S1, label);
     ok(await waitFor(async () => (await badge(S1, s1))?.text === label, 300, 20), `내 화면: '${label}' 누르면 머리 위 배지에 바로 '${label}'`);
     ok(await waitFor(async () => { const b = await badge(S2, s1); return b?.text === label && b.drawn === label && b.status === val; }, 3000, 50), `다른 사람 화면: 상태주인 배지 글자 = '${label}'`);
     await zoom(S2, s1, `${SSHOTS}/badge-${val}.png`);
@@ -1822,7 +1837,7 @@ if (FULL) {
 
   // 늦은 입장자: welcome에 상태가 들어 있어 입장하자마자 배지 글자가 보임
   await sleep(600);
-  await clickText(S1, ".status-picker .chip", "자리 비움");
+  await setMyStatus(S1, "자리 비움");
   ok(await waitFor(async () => (await badge(S2, s1))?.text === "자리 비움", 3000, 50), "자리 비움으로 바꿈");
   const S3 = await newPage("S3");
   await sEnter(S3, "늦은사람");
@@ -1889,14 +1904,14 @@ if (FULL) {
   ok(await waitFor(async () => (await me(P1)) && (await me(P2)), 15000), "뽀모도로 우선 확인용 입장");
   const p1 = await me(P1);
   await sleep(600);
-  await clickText(P1, ".status-picker .chip", "자리 비움");
+  await setMyStatus(P1, "자리 비움");
   ok(await waitFor(async () => (await badge(P2, p1))?.text === "자리 비움", 3000, 50), "뽀모주인 상태 = 자리 비움");
   await P1.click('[data-testid="pomo-start"]');
   ok(await waitFor(async () => { const b = await badge(P2, p1); return b?.phase === "focus" && /^집중 중 \d\d:\d\d$/.test(b.text); }, 3000, 50), "뽀모도로 집중 시작 → 다른 사람 화면 배지는 타이머 '집중 중 mm:ss'가 우선");
   await zoom(P2, p1, `${SSHOTS}/badge-pomodoro-priority.png`);
   // 타이머가 도는 동안 상태를 바꿔도(서버가 받아도) 배지는 타이머 글자
   await sleep(600);
-  await clickText(P1, ".status-picker .chip", "대화 가능");
+  await setMyStatus(P1, "대화 가능");
   await sleep(800);
   const mid = await badge(P2, p1);
   ok(mid?.status === "chat" && /^집중 중 \d\d:\d\d$/.test(mid.text), `타이머 중 상태 변경(대화 가능)에도 배지는 타이머 (${mid?.text})`);

@@ -4,7 +4,7 @@ import { Application, CanvasSource, Container, Graphics, Rectangle, Sprite, Text
 import type { AvatarConfig } from "../shared/avatar";
 import { FACING_DELTA, OPPOSITE, TILE, applyFurnitureEdit, editTarget, getMap, interiorFoodTruck, nearStation, planPath, portalAt, seatAt, seatFacingAt, setMapFurniture, tileBlocked, walkable, type Facing, type Furniture, type MapId, type StationId } from "../shared/map";
 // portalAt: stepMe에서 포탈 자동 워프에 써요
-import { MOVE_MAX_STEP_PX, MOVE_MIN_INTERVAL_MS, MOVE_SPEED, STATUS_LABEL, type Dir, type Emote, type HeldItem, type RideId, type Status, type TimerState, type UserState } from "../shared/protocol";
+import { MOVE_MAX_STEP_PX, MOVE_MIN_INTERVAL_MS, MOVE_SPEED, STATUS_LABEL, type Dir, type Emote, type HeldItem, type RideId, type Status, type SwearMark, type TimerState, type UserState } from "../shared/protocol";
 import { MAX_SPEED_MULT, RIDES, rideAnimFrame } from "../shared/rides";
 import { RIDE_COLS, RIDE_GROUND, RIDE_H, RIDE_ROWS, RIDE_W, buildRideSheet } from "./rideArt";
 import { DIR_ROWS, FRAME_H, FRAME_W, SIT_FRAME, WALK_CYCLE, buildAvatarSheet } from "../avatar/draw";
@@ -25,7 +25,7 @@ import {
   areFurnitureLoading,
 } from "./photoreal";
 import { VIEW_H, VIEW_W, depthOf, toFloor, toScreen } from "./iso";
-import { CLAP_FRAME_SEC, CLAP_SCALE, clapFrames, emoteCanvas } from "./emotes";
+import { ANGER_SCALE, CLAP_FRAME_SEC, CLAP_SCALE, SWEAR_SCALE, clapFrames, emoteCanvas, swearFrames } from "./emotes";
 import { canvasMeasure, wrapWords } from "./textwrap";
 
 const SPEED = MOVE_SPEED; // 바닥 px/s (서버 과속 검증과 같은 값)
@@ -231,6 +231,7 @@ export class OfficeScene {
   private highFx: HighFxState | null = null;
   private furnitureTex = new Map<string, Texture>();
   private emoteTex = new Map<Emote, Texture[]>();
+  private swearTex: Texture[] | null = null;
   /** 테스트용: 만들어진/해제된 아바타 시트 수 */
   private sheetsMade = 0;
   private sheetsFreed = 0;
@@ -617,6 +618,7 @@ export class OfficeScene {
     this.freeArt();
     this.furnitureTex.clear();
     this.emoteTex.clear();
+    this.swearTex = null;
   }
 
   /** 테스트용: 텍스처 수명 상태 */
@@ -664,6 +666,15 @@ export class OfficeScene {
       this.shared.push(...hit);
     }
     return hit;
+  }
+
+  /** 비속어 문구 두 장. 애니메이션으로 바꾸지 않고, 서버가 고른 한 장만 보여요. */
+  private swearTextures(): Texture[] {
+    if (!this.swearTex) {
+      this.swearTex = swearFrames().map((c) => ownTex(c));
+      this.shared.push(...this.swearTex);
+    }
+    return this.swearTex;
   }
 
   private addFurniture(it: Furniture) {
@@ -1196,7 +1207,7 @@ export class OfficeScene {
     a.bubble = { node, until: performance.now() + BUBBLE_MS, h: h + BUBBLE_TAIL, lines };
   }
 
-  showEmote(id: string, e: Emote) {
+  showEmote(id: string, e: Emote, mark?: SwearMark) {
     const a = this.avatars.get(id);
     if (!a) return;
     if (e === "clap") {
@@ -1207,6 +1218,18 @@ export class OfficeScene {
       s.scale.set(CLAP_SCALE);
       a.overlay.addChild(s);
       a.emotes.push({ node: s, t: 0, frames });
+    } else if (e === "anger") {
+      const s = new Sprite(this.emoteTextures("anger")[0]);
+      s.anchor.set(0.5, 1);
+      s.scale.set(ANGER_SCALE);
+      a.overlay.addChild(s);
+      a.emotes.push({ node: s, t: 0 });
+    } else if (e === "swear") {
+      const s = new Sprite(this.swearTextures()[mark === 1 ? 1 : 0]);
+      s.anchor.set(0.5, 1);
+      s.scale.set(SWEAR_SCALE);
+      a.overlay.addChild(s);
+      a.emotes.push({ node: s, t: 0 });
     } else {
       const s = new Sprite(this.emoteTextures(e)[0]);
       s.anchor.set(0.5, 1);
@@ -1585,7 +1608,7 @@ export class OfficeScene {
       return;
     }
     const c = this.coffee;
-    // 커피머신 클릭(카운터 위에 올라간 머신 그림 영역). 멀면 앞칸까지 걸어가 도착하면 뽑기 창이 열려요.
+    // 커피머신 클릭. 멀면 앞칸까지 걸어가고, 도착하면 커피를 들거나 내려놓아요.
     const cs = this.coffeeSprite;
     if (c && cs && this.hitOpaque(cs, this.spriteOwner.get(cs)?.canvas, pos)) {
       const fd = FACING_DELTA[c.facing ?? "S"];

@@ -40,8 +40,8 @@ import {
 import {
   BOARD_MAX_POSTS,
   BOARD_RATE,
-  CHAT_HISTORY,
   CHAT_RATE,
+  DM_KEEP_MS,
   DM_RATE,
   DIRS,
   EDIT_RATE,
@@ -64,6 +64,7 @@ import {
   type ChatMessage,
   type ClientMsg,
   type DmMessage,
+  type RoomMember,
   type ServerMsg,
   type TimerPhase,
   type TimerState,
@@ -112,6 +113,25 @@ const EMPTY_AT_KEY = "emptyAt";
 const BOARD_KEY = "board";
 /** 이름별 개인 글. 코드가 바뀌어도 이 값을 다시 쓰지 않아요. */
 const notesKey = (name: string) => "notes:" + nameKey(name);
+/** 한 번이라도 들어온 사람. 나가도 지우지 않아요. */
+const ROSTER_KEY = "roster";
+/** 친구 DM. 90일이 지난 것만 지워요. 빈 방 정리로 지우지 않아요. */
+const DMS_KEY = "dms";
+const DM_MAX = 400;
+
+interface RosterRow {
+  name: string;
+  avatar: AvatarConfig;
+  seen: number;
+}
+
+interface StoredDm {
+  id: string;
+  fromName: string;
+  toName: string;
+  text: string;
+  ts: number;
+}
 /** 맵별 편집된 가구 배치(편집한 적 없으면 키가 없고 기본 배치를 써요). 빈 방 정리에도 지우지 않아요. */
 const layoutKey = (m: MapId) => "layout:" + m;
 
@@ -120,8 +140,9 @@ const CLOSE_REPLACED = 4004;
 const SID_RE = /^[A-Za-z0-9-]{8,64}$/;
 
 export class OfficeRoom extends DurableObject<LimitEnv> {
-  private chat: ChatMessage[] | null = null;
   private board: BoardPost[] | null = null;
+  private roster: RosterRow[] | null = null;
+  private dms: StoredDm[] | null = null;
   /** 편집된 배치(맵별, 없으면 기본). null = 아직 저장소에서 안 읽음 */
   private layouts: Partial<Record<MapId, LayoutPatch>> | null = null;
   private mapDefs: Partial<Record<MapId, MapDef>> = {};
@@ -202,7 +223,6 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
         // 채팅만 지워요. 게시글은 쓴 사람이 지울 때까지 그대로 둡니다.
         await this.ctx.storage.deleteAlarm();
         await this.ctx.storage.delete(["chat", EMPTY_AT_KEY]);
-        this.chat = null;
         return;
       }
       if (emptyAt === undefined && gone.size === 0) {
@@ -315,6 +335,74 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
     return readNotes(await this.ctx.storage.get(notesKey(name)));
   }
 
+  /** 이 방에 들어왔던 사람. 깨진 항목은 건너뛰고, 저장본은 다시 쓰지 않아요. */
+  private async loadRoster(): Promise<RosterRow[]> {
+    if (this.roster) return this.roster;
+    const raw = (await this.ctx.storage.get<unknown[]>(ROSTER_KEY)) ?? [];
+    const rows: RosterRow[] = [];
+    if (Array.isArray(raw)) {
+      for (const row of raw) {
+        if (!row || typeof row !== "object") continue;
+        const o = row as { name?: unknown; avatar?: unknown; seen?: unknown };
+        const name = typeof o.name === "string" ? validateName(o.name) : null;
+        const avatar = parseAvatar(o.avatar);
+        if (!name?.ok || !avatar) continue;
+        rows.push({ name: name.name, avatar, seen: typeof o.seen === "number" && Number.isFinite(o.seen) ? o.seen : 0 });
+      }
+    }
+    this.roster = rows;
+    return rows;
+  }
+
+  private async rememberMember(name: string, avatar: AvatarConfig, seen: number) {
+    const key = nameKey(name);
+    const next = (await this.loadRoster()).filter((m) => nameKey(m.name) !== key);
+    next.push({ name, avatar, seen });
+    next.sort((a, b) => b.seen - a.seen);
+    this.roster = next.slice(0, 100);
+    await this.ctx.storage.put(ROSTER_KEY, this.roster);
+  }
+
+  private membersOf(rows: RosterRow[]): RoomMember[] {
+    return rows.map((m) => ({ name: m.name, avatar: m.avatar }));
+  }
+
+  private isStoredDm(row: unknown): row is StoredDm {
+    if (!row || typeof row !== "object") return false;
+    const o = row as Partial<StoredDm>;
+    return typeof o.id === "string" && typeof o.fromName === "string" && typeof o.toName === "string" && typeof o.text === "string" && typeof o.ts === "number";
+  }
+
+  /** 90일이 지난 DM은 버리고, 남은 것을 그대로 돌려줘요. */
+  private async loadDms(now: number): Promise<StoredDm[]> {
+    if (!this.dms) {
+      const raw = (await this.ctx.storage.get<unknown[]>(DMS_KEY)) ?? [];
+      this.dms = Array.isArray(raw) ? raw.filter((row) => this.isStoredDm(row)) : [];
+    }
+    const cutoff = now - DM_KEEP_MS;
+    const fresh = this.dms.filter((d) => d.ts >= cutoff).slice(-DM_MAX);
+    if (fresh.length !== this.dms.length) {
+      this.dms = fresh;
+      await this.ctx.storage.put(DMS_KEY, fresh);
+    }
+    return this.dms;
+  }
+
+  private dmsFor(name: string, all: StoredDm[], online: Map<string, string>): DmMessage[] {
+    const key = nameKey(name);
+    return all
+      .filter((d) => nameKey(d.fromName) === key || nameKey(d.toName) === key)
+      .map((d) => ({
+        id: d.id,
+        fromId: online.get(nameKey(d.fromName)) ?? "",
+        fromName: d.fromName,
+        toId: online.get(nameKey(d.toName)) ?? "",
+        toName: d.toName,
+        text: d.text,
+        ts: d.ts,
+      }));
+  }
+
   /** 편집 차이(맵별). 예전 전체 목록은 읽을 때 차이로 바꾸고, 손대지 않은 가구는 기본 배치를 따라요. */
   private async loadLayouts(): Promise<Partial<Record<MapId, LayoutPatch>>> {
     if (!this.layouts) {
@@ -409,11 +497,6 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
     return true;
   }
 
-  private async loadChat(): Promise<ChatMessage[]> {
-    if (!this.chat) this.chat = (await this.ctx.storage.get<ChatMessage[]>("chat")) ?? [];
-    return this.chat;
-  }
-
   async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer) {
     const a = this.att(ws);
     if (!a || a.closing) return;
@@ -492,13 +575,18 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
       a.user = user;
       a.sid = sid;
       ws.serializeAttachment(a);
-      const chat = await this.loadChat();
+      await this.rememberMember(user.name, avatar, now);
       const board = await this.loadBoard();
       const notes = await this.loadNotes(user.name);
       const stored = await this.loadLayouts();
       const layouts: Partial<Record<MapId, Furniture[]>> = {};
       for (const m of MAP_IDS) if (stored[m]) layouts[m] = (await this.mapDef(m)).furniture;
-      this.send(ws, { t: "welcome", you: user.id, users: [user, ...others.map((o) => o.user)], chat: chat.slice(-50), board, layouts, notes });
+      const present = [user, ...others.map((o) => o.user)];
+      const online = new Map(present.map((u) => [nameKey(u.name), u.id]));
+      const members = this.membersOf(await this.loadRoster());
+      const dms = this.dmsFor(user.name, await this.loadDms(now), online);
+      // 전체 채팅은 저장하지 않아요. 다시 접속하면 비어 있고, 지금 붙어 있는 사람만 새 말을 봐요.
+      this.send(ws, { t: "welcome", you: user.id, users: present, chat: [], board, layouts, notes, members, dms });
       this.broadcast({ t: "joined", user }, ws);
       await this.reschedule(); // 이제 join 타임아웃 대상이 아니에요
       return;
@@ -569,15 +657,11 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
         a.chatTimes.push(now);
         ws.serializeAttachment(a);
         const m: ChatMessage = { id: crypto.randomUUID().slice(0, 12), userId: user.id, name: user.name, text, ts: now };
-        const chat = await this.loadChat();
-        chat.push(m);
-        if (chat.length > CHAT_HISTORY) chat.splice(0, chat.length - CHAT_HISTORY);
-        await this.ctx.storage.put("chat", chat);
         this.broadcast({ t: "chat", msg: m });
         return;
       }
       case "dm": {
-        if (typeof msg.toId !== "string" || typeof msg.text !== "string") {
+        if (typeof msg.text !== "string" || (msg.toId != null && typeof msg.toId !== "string") || (msg.toName != null && typeof msg.toName !== "string")) {
           this.strike(ws, a, STRIKE.malformed, now);
           return;
         }
@@ -586,17 +670,25 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
           this.send(ws, { t: "error", code: "bad_message", message: "메시지를 입력해 주세요." });
           return;
         }
-        if (msg.toId === user.id) {
-          this.send(ws, { t: "error", code: "bad_message", message: "자기 자신에게는 보낼 수 없어요." });
-          this.strike(ws, a, STRIKE.malformed, now);
+        let targetName: string | null = null;
+        let targetWs: WebSocket | null = null;
+        if (typeof msg.toId === "string" && msg.toId) {
+          targetWs = this.socketByUserId(msg.toId);
+          targetName = targetWs ? (this.att(targetWs).user?.name ?? null) : null;
+        }
+        if (!targetName && typeof msg.toName === "string") {
+          const want = nameKey(msg.toName);
+          const found = (await this.loadRoster()).find((m) => nameKey(m.name) === want);
+          if (found) {
+            targetName = found.name;
+            targetWs = this.joinedSockets().find((o) => nameKey(o.user.name) === want)?.ws ?? null;
+          }
+        }
+        if (!targetName || nameKey(targetName) === nameKey(user.name)) {
+          this.send(ws, { t: "error", code: "bad_message", message: targetName ? "자기 자신에게는 보낼 수 없어요." : "상대를 찾을 수 없어요." });
           return;
         }
-        const targetWs = this.socketByUserId(msg.toId);
-        if (!targetWs) {
-          this.send(ws, { t: "error", code: "bad_message", message: "상대가 이 방에 없어요." });
-          return;
-        }
-        // 전체 채팅과 같은 속도 제한(연결별). DM은 저장하지 않고 상대·보낸 사람에게만 전달해요.
+        // 전체 채팅과 같은 속도 제한(연결별). 대화는 90일 동안 저장해서 다시 접속해도 보여요.
         a.chatTimes = a.chatTimes.filter((t) => now - t < DM_RATE.windowMs);
         if (a.chatTimes.length >= DM_RATE.count) {
           this.send(ws, { t: "error", code: "rate_limited", message: "조금 천천히 말해 주세요." });
@@ -605,16 +697,22 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
         }
         a.chatTimes.push(now);
         ws.serializeAttachment(a);
-        const dm: DmMessage = {
+        const stored: StoredDm = {
           id: crypto.randomUUID().slice(0, 12),
-          fromId: user.id,
           fromName: user.name,
-          toId: msg.toId,
+          toName: targetName,
           text,
           ts: now,
         };
-        // 방 전체에는 보내지 않고 상대에게만 전달해요. 보낸 사람은 클라이언트가 로컬로 붙입니다.
-        this.send(targetWs, { t: "dm", msg: dm });
+        const all = await this.loadDms(now);
+        all.push(stored);
+        this.dms = all.filter((d) => d.ts >= now - DM_KEEP_MS).slice(-DM_MAX);
+        await this.ctx.storage.put(DMS_KEY, this.dms);
+        if (targetWs) {
+          const targetId = this.att(targetWs).user?.id ?? "";
+          const dm: DmMessage = { ...stored, fromId: user.id, toId: targetId };
+          this.send(targetWs, { t: "dm", msg: dm });
+        }
         return;
       }
       case "board_post": {
@@ -734,7 +832,9 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
         }
         a.lastEmoteAt = now;
         ws.serializeAttachment(a);
-        this.broadcast({ t: "emote", id: user.id, emote: msg.emote, ...(msg.mirror ? { mirror: true } : {}) });
+        // 비속어는 서버가 두 문구 중 하나를 골라 모두에게 같은 그림을 보내요. 따라가기는 그 번호를 그대로 복사해요.
+        const mark = msg.emote === "swear" ? (msg.mirror && (msg.mark === 0 || msg.mark === 1) ? msg.mark : Math.random() < 0.5 ? 0 : 1) : undefined;
+        this.broadcast({ t: "emote", id: user.id, emote: msg.emote, ...(msg.mirror ? { mirror: true } : {}), ...(mark === undefined ? {} : { mark }) });
         return;
       }
       case "hold": {
