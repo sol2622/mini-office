@@ -209,18 +209,12 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
     if (open.length === 0) {
       const emptyAt = await this.ctx.storage.get<number>(EMPTY_AT_KEY);
       if (emptyAt !== undefined && now >= emptyAt + limits.emptyRoomTtlMs) {
-        // 빈 방 정리: 채팅 기록 등 저장소를 지우되, 게시판은 보관 기간 동안 남겨요(위치·접속 정보는 소켓에만 있고 소켓이 없으니 이미 없어요).
+        // 현재 열려 있지 않은 맵의 저장 배치도 보존하도록 임시 키만 정리해요.
         const board = await this.loadBoard(now);
-        const layouts = await this.loadLayouts();
         await this.ctx.storage.deleteAlarm();
-        await this.ctx.storage.deleteAll();
+        await this.ctx.storage.delete(["chat", EMPTY_AT_KEY]);
         this.chat = null;
-        this.board = null;
-        // 편집한 가구 배치는 다음 방문에도 남아야 해서 다시 적어 둬요
-        for (const m of MAP_IDS) if (layouts[m]) await this.ctx.storage.put(layoutKey(m), layouts[m]);
         if (board.length) {
-          await this.ctx.storage.put(BOARD_KEY, board);
-          this.board = board;
           await this.ctx.storage.setAlarm(Math.max(board[0].ts + limits.boardTtlMs, now + 50));
         }
         return;
