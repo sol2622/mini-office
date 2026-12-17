@@ -11,6 +11,7 @@ import { BoardPanel } from "./Board";
 import { Joystick, isTouchDevice } from "./Joystick";
 import { QualityMenu } from "./QualityMenu";
 import { ShopPanel } from "./ShopPanel";
+import { TextPrompt } from "./TextPrompt";
 import { clearSavedQuality, decideDefaultQuality, initialQuality, readDeviceSignals, saveQuality, type Quality } from "../game/quality";
 import { isStandalone, useFullscreen } from "./useFullscreen";
 import { fmt, usePomodoro, type PomodoroApi } from "./Pomodoro";
@@ -204,6 +205,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   sheetRef.current = sheetOpen;
   /** 하단 탭에서 시트를 열 때 어느 패널로 이동할지(모바일 세로) */
   const [sheetFocus, setSheetFocus] = useState<"timer" | "todo" | "members" | null>(null);
+  const [todoPrompt, setTodoPrompt] = useState(false);
   const railRef = useRef<HTMLElement>(null);
   const [chatUnread, setChatUnread] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
@@ -855,10 +857,9 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
     notesRef.current = { ...notesRef.current, todos: next };
     scheduleNotesSave();
   };
-  const addTodo = () => {
-    const text = window.prompt("오늘 할 일을 적어 주세요");
-    if (!text?.trim()) return;
-    updateTodos([...todos, { id: `t${Date.now()}`, text: text.trim().slice(0, 80), done: false, date: todayISO() }]);
+  const addTodo = (text: string) => {
+    updateTodos([...todos, { id: `t${Date.now()}`, text, done: false, date: todayISO() }]);
+    setTodoPrompt(false);
   };
   const updateEvents = (next: CalendarEvent[]) => {
     setEvents(next);
@@ -1265,7 +1266,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
                       <span className="panel-kicker">TODAY</span>
                       <h3>오늘 할 일</h3>
                     </div>
-                    <button type="button" className="icon-button" aria-label="할 일 추가" onClick={addTodo}>
+                    <button type="button" className="icon-button" aria-label="할 일 추가" data-testid="add-today-task" onClick={() => setTodoPrompt(true)}>
                       ＋
                     </button>
                   </div>
@@ -1617,6 +1618,16 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
         </div>
       )}
       {touch && <Joystick onDir={(x, y) => sceneRef.current?.setJoystick(x, y)} />}
+      <TextPrompt
+        open={todoPrompt}
+        title="오늘 할 일"
+        hint="오늘 목록에 추가돼요."
+        placeholder="할 일을 적어 주세요"
+        confirm="추가"
+        testId="today-prompt"
+        onConfirm={addTodo}
+        onClose={() => setTodoPrompt(false)}
+      />
     </main>
   );
 }
