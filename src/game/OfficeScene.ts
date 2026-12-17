@@ -41,9 +41,9 @@ if (typeof document !== "undefined") {
   document.documentElement.style.setProperty("--map-h", String(VIEW_H));
 }
 const SIT_LIFT = 9; // 앉으면 방석 높이만큼 올려 그려요
-const STATUS_COLOR: Record<Status, number> = { focus: 0xff6b6b, away: 0x9aa3b2, chat: 0x3ccf7a };
 /** 이름표 옆 상태 글자 색(흰 알약 위에서 읽히게 조금 진하게) */
 const STATUS_TEXT_COLOR: Record<Status, number> = { focus: 0xd94a4a, away: 0x6b7280, chat: 0x1f9d5a };
+const STATUS_COLOR: Record<Status, number> = { focus: STATUS_TEXT_COLOR.focus, away: 0x9aa3b2, chat: 0x3ccf7a };
 
 /**
  * 캔버스마다 새 텍스처 소스를 만들어요(Texture.from은 같은 캔버스를 공유해서 한쪽이 destroy하면 다른 쪽도 깨져요).
