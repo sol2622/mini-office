@@ -254,6 +254,25 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
         setPinching(false);
       }
     };
+    const onWheel = (e: WheelEvent) => {
+      if (g || e.ctrlKey || e.metaKey || !e.deltaY || e.defaultPrevented) return;
+      if (e.target !== el && !(e.target instanceof Element && e.target.closest(".map-zoom"))) return;
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      e.preventDefault();
+      const unit = e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? r.height : 1;
+      const delta = Math.max(-120, Math.min(120, e.deltaY * unit));
+      const cx = e.clientX - r.left - r.width / 2;
+      const cy = e.clientY - r.top - r.height / 2;
+      setMapView((v) => {
+        const z = clampZoom(v.z - delta / 600);
+        if (z === v.z) return v;
+        const x = cx - (cx - v.x) * z / v.z;
+        const y = cy - (cy - v.y) * z / v.z;
+        return { z, ...clampPan(z, { x, y }, r.width, r.height) };
+      });
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
     el.addEventListener("pointerdown", onDown, true);
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
@@ -261,6 +280,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
     const onResize = () => setMapView((v) => ({ z: v.z, ...clampPan(v.z, v, el.clientWidth, el.clientHeight) }));
     window.addEventListener("resize", onResize);
     return () => {
+      el.removeEventListener("wheel", onWheel);
       el.removeEventListener("pointerdown", onDown, true);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
