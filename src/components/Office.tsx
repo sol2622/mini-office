@@ -1,3 +1,5 @@
+import { useChatPanel, useMessageList } from "./useChatPanel";
+import "./chat.css";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { OfficeScene } from "../game/OfficeScene";
 import { DEFAULT_HEARTBEAT, OfficeConnection, type Heartbeat } from "../game/net";
@@ -140,9 +142,13 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   const [dmPeer, setDmPeer] = useState<string | null>(null);
   const [board, setBoard] = useState<BoardPost[]>([]);
   const [tab, setTab] = useState<"chat" | "dm" | "board">("chat");
-  const [boardUnread, setBoardUnread] = useState(0);
+  const [unreadPosts, setUnreadPosts] = useState<string[]>([]);
+  const boardUnread = board.filter(p => unreadPosts.includes(p.id)).length;
   const [directory, setDirectory] = useState<RoomMember[]>([]);
-  const [dmUnread, setDmUnread] = useState(false);
+  const [unreadPeers, setUnreadPeers] = useState<string[]>([]);
+  const dmUnread = unreadPeers.length > 0;
+  const peerRef = useRef(dmPeer);
+  peerRef.current = dmPeer;
   const tabRef = useRef<"chat" | "dm" | "board">("chat");
   tabRef.current = tab;
   const [conn, setConn] = useState<"connecting" | "open" | "closed">("connecting");
@@ -171,9 +177,11 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   const [fatal, setFatal] = useState<string | null>(null);
   const [nameTaken, setNameTaken] = useState(false);
   const [text, setText] = useState("");
-  const [dmText, setDmText] = useState("");
-  const logRef = useRef<HTMLOListElement>(null);
-  const dmLogRef = useRef<HTMLOListElement>(null);
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const dmText = dmPeer ? drafts["dm:" + dmPeer] ?? "" : "";
+  const setDmText = (value: string) => {
+    if (dmPeer) setDrafts(old => ({ ...old, ["dm:" + dmPeer]: value }));
+  };
   const chatOpenRef = useRef(false);
   const rootRef = useRef<HTMLElement>(null);
   // 그래픽 품질: 저장된 값이 있으면 그것(예전에 고른 상은 중), 없으면 중.
@@ -201,8 +209,6 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   /** 터치 기기에서만 조이스틱·작은 화면용 패널 버튼을 보여요 */
   const [touch] = useState(isTouchDevice);
   const [sheetOpen, setSheetOpen] = useState(false);
-  const sheetRef = useRef(false);
-  sheetRef.current = sheetOpen;
   /** 하단 탭에서 시트를 열 때 어느 패널로 이동할지(모바일 세로) */
   const [sheetFocus, setSheetFocus] = useState<"timer" | "todo" | "members" | null>(null);
   const [todoPrompt, setTodoPrompt] = useState(false);
@@ -436,10 +442,9 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
           usersRef.current = map;
           setUsers(map);
           setDirectory(m.members ?? []);
-          setChat([]);
+          setChat(m.chat ?? []);
           setDms(m.dms ?? []);
           setDmPeer(null);
-          setBoardUnread(0);
           setBoard(m.board ?? []);
           notesReady.current = true;
           if (notesDirty.current) scheduleNotesSave();
@@ -475,15 +480,20 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
         case "chat":
           scene.showBubble(m.msg.userId, m.msg.text);
           setChat((c) => [...c.slice(-99), m.msg]);
-          if (!chatOpenRef.current && !sheetRef.current && m.msg.userId !== meRef.current) setChatUnread(true);
+          if ((!chatOpenRef.current || tabRef.current !== "chat") && m.msg.userId !== meRef.current) setChatUnread(true);
           break;
         case "dm":
           setDms((c) => [...c.slice(-99), m.msg]);
-          if ((!chatOpenRef.current || tabRef.current !== "dm") && m.msg.fromId !== meRef.current) setDmUnread(true);
+          {
+            const sender = nameKey(m.msg.fromName);
+            if (m.msg.fromId !== meRef.current && (!chatOpenRef.current || tabRef.current !== "dm" || peerRef.current !== sender)) {
+              setUnreadPeers(old => old.includes(sender) ? old : [...old, sender]);
+            }
+          }
           break;
         case "board_post":
           setBoard((b) => [...b.filter((p) => p.id !== m.post.id), m.post].slice(-BOARD_MAX_POSTS));
-          if (!(chatOpenRef.current && tabRef.current === "board")) setBoardUnread((n) => n + 1);
+          if (!(chatOpenRef.current && tabRef.current === "board")) setUnreadPosts(ids => [...ids.slice(-BOARD_MAX_POSTS + 1), m.post.id]);
           break;
         case "board_delete":
           setBoard((b) => b.filter((p) => p.id !== m.id));
@@ -802,15 +812,14 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
     flash(`${spec.icon} ${spec.name} 구매! ${spec.desc}`);
   };
 
+  const panel = useChatPanel(chatOpen, tab === "dm" && !!dmPeer,
+    () => setChatOpen(false), () => setDmPeer(null));
   useEffect(() => {
-    logRef.current?.scrollTo({ top: logRef.current.scrollHeight });
-  }, [chat]);
-  useEffect(() => {
-    dmLogRef.current?.scrollTo({ top: dmLogRef.current.scrollHeight });
-  }, [dms, dmPeer]);
-  useEffect(() => {
-    if (chatOpen && tab === "board") setBoardUnread(0);
-  }, [chatOpen, tab]);
+    if (!chatOpen) return;
+    if (tab === "chat") setChatUnread(false);
+    if (tab === "board") setUnreadPosts([]);
+    if (tab === "dm" && dmPeer) setUnreadPeers(old => old.filter(key => key !== dmPeer));
+  }, [chatOpen, tab, dmPeer]);
 
   const [, forceTick] = useState(0);
   useEffect(() => {
@@ -829,6 +838,8 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
         return (from === meKey && to === dmPeer) || (from === dmPeer && to === meKey);
       })
     : [];
+  const roomList = useMessageList(chatOpen && tab === "chat" ? "room" : null, chat.at(-1)?.id);
+  const directList = useMessageList(chatOpen && tab === "dm" ? dmPeer : null, dmThread.at(-1)?.id);
   const sendDm = (e: FormEvent) => {
     e.preventDefault();
     const t = dmText.trim();
@@ -882,11 +893,13 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
     setSheetFocus(null);
   };
   const toggleChatTab = () => {
+    if (!chatOpen) {
+      panel.opener.current = document.querySelector('[data-testid="bottom-tab-chat"]');
+      setTab("chat");
+    }
     setView("office");
     setSheetOpen(false);
     setChatOpen((v) => !v);
-    setChatUnread(false);
-    setDmUnread(false);
   };
   const goView = (v: AppView) => {
     setView(v);
@@ -923,7 +936,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   };
 
   return (
-    <main ref={rootRef} className={`office view-${view}${editMode ? " editing" : ""}${fs.fake ? " fake-fs" : ""}${fs.active ? " is-fs" : ""}`} data-testid="office-root" data-quality={quality} data-fs={fs.real ? "real" : fs.fake ? "fake" : "off"}>
+    <main ref={rootRef} style={{ "--chat-width": panel.width + "px" } as React.CSSProperties} className={`office view-${view}${chatOpen ? " with-chat" : ""}${editMode ? " editing" : ""}${fs.fake ? " fake-fs" : ""}${fs.active ? " is-fs" : ""}`} data-testid="office-root" data-quality={quality} data-fs={fs.real ? "real" : fs.fake ? "fake" : "off"}>
       <header className="topbar">
         <div className="brand-crumb">
           <div className="brand-mark" aria-hidden>
@@ -1392,30 +1405,29 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
               <button
                 type="button"
                 className={chatOpen ? "dock-action dock-chat active" : "dock-action dock-chat"}
-                onClick={() => {
+                onClick={(e) => {
+                  if (!chatOpen) panel.opener.current = e.currentTarget;
                   setSheetOpen(false);
                   setChatOpen((v) => !v);
-                  setChatUnread(false);
-                  setDmUnread(false);
                 }}
               >
                 <span>▤</span>채팅
-                {(chatUnread || dmUnread || boardUnread) && <span className="dot" data-testid="sheet-unread" aria-label="새 글" />}
+                {(chatUnread || dmUnread || boardUnread > 0) && <span className="dot" data-testid="sheet-unread" aria-label="새 글" />}
               </button>
             </div>
           </div>
         </div>
       </div>
 
-      <div className={chatOpen ? "chat-drawer open" : "chat-drawer"} aria-label="채팅">
+      <div ref={panel.drawer} className={chatOpen ? "chat-drawer open" : "chat-drawer"} role={panel.compact ? "dialog" : "region"} aria-modal={panel.compact || undefined} aria-label="채팅">
+        <div role="separator" className="chat-resizer" aria-label="채팅 폭 조절" aria-orientation="vertical"
+          aria-valuemin={320} aria-valuemax={panel.limit()} aria-valuenow={Math.min(panel.width, panel.limit())}
+          tabIndex={0} onKeyDown={panel.arrows} onPointerDown={e => e.currentTarget.setPointerCapture(e.pointerId)}
+          onPointerMove={panel.drag} />
         <div className="chat-drawer-head">
-          <div>
-            <span className="panel-kicker">SAY HELLO</span>
-            <h3>작업실 채팅</h3>
-          </div>
-          <button type="button" className="icon-button" aria-label="채팅 닫기" onClick={() => setChatOpen(false)}>
-            ×
-          </button>
+          <button type="button" className="chat-back" aria-label="뒤로가기" onClick={panel.back}>←</button>
+          <h3>{tab === "board" ? "공지 게시판" : tab === "dm" ? friends.find(u => u.key === dmPeer)?.name ?? "친구 DM" : "전체 채팅"}</h3>
+          <button type="button" className="chat-close" aria-label="채팅 닫기" onClick={() => setChatOpen(false)}>×</button>
         </div>
         <div className="tabs" role="tablist" aria-label="대화와 게시판">
           <button
@@ -1425,7 +1437,6 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
             data-testid="tab-chat"
             onClick={() => {
               setTab("chat");
-              setChatUnread(false);
             }}
           >
             전체 채팅
@@ -1437,12 +1448,12 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
             className={tab === "dm" ? "tab on" : "tab"}
             data-testid="tab-dm"
             onClick={() => {
+              if (panel.compact) setDmPeer(null);
               setTab("dm");
-              setDmUnread(false);
             }}
           >
             친구 DM
-            {dmUnread && tab !== "dm" && <span className="dot" data-testid="dm-unread" aria-label="새 DM" />}
+            {dmUnread && <span className="dot" data-testid="dm-unread" aria-label="새 DM" />}
           </button>
           <button
             role="tab"
@@ -1451,15 +1462,14 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
             data-testid="tab-board"
             onClick={() => {
               setTab("board");
-              setBoardUnread(0);
             }}
           >
-            게시판
+            공지
             {boardUnread > 0 && <span className="count" data-testid="board-unread" aria-label="새 글">{boardUnread}</span>}
           </button>
         </div>
         <section className="panel chat" hidden={tab !== "chat"}>
-          <ol className="log" ref={logRef} data-testid="chat-log">
+          <ol className="log" ref={roomList.ref} onScroll={roomList.onScroll} data-testid="chat-log">
             {chat.length === 0 && <li className="empty">아직 대화가 없어요. 먼저 인사해 보세요!</li>}
             {chat.map((c) => (
               <li key={c.id} className={c.userId === me ? "mine" : ""}>
@@ -1469,13 +1479,14 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
               </li>
             ))}
           </ol>
+          {roomList.pending && <button type="button" className="chat-jump" onClick={roomList.jump}>새 메시지 ↓</button>}
           <form onSubmit={sendChat} className="chat-form">
             <input
               className="input"
               value={text}
               maxLength={CHAT_MAX_LEN}
               onChange={(e) => setText(e.target.value)}
-              placeholder="메시지 입력 후 Enter (말풍선으로 떠요)"
+              placeholder="메시지를 입력하세요"
               aria-label="채팅 메시지"
               data-testid="chat-input"
             />
@@ -1484,7 +1495,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
             </button>
           </form>
         </section>
-        <section className="panel chat dm-panel" hidden={tab !== "dm"} data-testid="dm-panel">
+        <section className={`panel chat dm-panel${dmPeer ? " in-thread" : ""}`} hidden={tab !== "dm"} data-testid="dm-panel">
           <div className="dm-peers" role="listbox" aria-label="DM 상대">
             {friends.length === 0 && <p className="empty">아직 같이 있는 친구가 없어요.</p>}
             {friends.map((u) => (
@@ -1497,13 +1508,13 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
                 data-testid={`dm-peer-${u.key}`}
                 onClick={() => setDmPeer(u.key)}
               >
-                <b>{u.name}</b>
+                <b>{u.name}{unreadPeers.includes(u.key) && <i className="dot" aria-label="새 DM" />}</b>
                 <span className={`status ${u.status}`}>{memberPresenceLabel(u.status)}</span>
               </button>
             ))}
           </div>
-          <ol className="log" ref={dmLogRef} data-testid="dm-log">
-            {!dmPeer && <li className="empty">왼쪽에서 친구를 고른 뒤 메시지를 보내 보세요.</li>}
+          <ol className="log" ref={directList.ref} onScroll={directList.onScroll} data-testid="dm-log">
+            {!dmPeer && <li className="empty">대화할 친구를 선택해 주세요.</li>}
             {dmPeer && dmThread.length === 0 && <li className="empty">아직 주고받은 메시지가 없어요.</li>}
             {dmThread.map((c) => (
               <li key={c.id} className={nameKey(c.fromName) === meKey ? "mine" : ""}>
@@ -1513,6 +1524,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
               </li>
             ))}
           </ol>
+          {directList.pending && <button type="button" className="chat-jump" onClick={directList.jump}>새 메시지 ↓</button>}
           <form onSubmit={sendDm} className="chat-form">
             <input
               className="input"
@@ -1551,7 +1563,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
           }}
         >
           💬 패널
-          {(chatUnread || dmUnread || boardUnread) && <span className="dot" data-testid="sheet-unread-mobile" aria-label="새 글" />}
+          {(chatUnread || dmUnread || boardUnread > 0) && <span className="dot" data-testid="sheet-unread-mobile" aria-label="새 글" />}
         </button>
       )}
       {view !== "office" && (
@@ -1574,7 +1586,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
               {icon}
             </span>
             <span>{label}</span>
-            {id === "chat" && (chatUnread || dmUnread || boardUnread) && <i className="dot" aria-label="새 글" />}
+            {id === "chat" && (chatUnread || dmUnread || boardUnread > 0) && <i className="dot" aria-label="새 글" />}
           </button>
         ))}
       </nav>
@@ -1587,10 +1599,9 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
             onClick={() => {
               const key = nameKey(personMenu.name);
               setPersonMenu(null);
+              if (!chatOpen) panel.opener.current = document.querySelector(panel.compact ? '[data-testid="bottom-tab-chat"]' : ".dock-chat");
               setDmPeer(key);
               setTab("dm");
-              setChatUnread(false);
-              setDmUnread(false);
               setSheetOpen(false);
               setChatOpen(true);
               window.setTimeout(() => document.querySelector<HTMLInputElement>('[data-testid="dm-input"]')?.focus(), 40);
