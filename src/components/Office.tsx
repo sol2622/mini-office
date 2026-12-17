@@ -107,12 +107,6 @@ function itemIcon(item: HeldKind): string {
   return "☕";
 }
 
-function fmtBuff(ms: number): string {
-  const s = Math.max(0, Math.ceil(ms / 1000));
-  const m = Math.floor(s / 60);
-  return `${m}:${String(s % 60).padStart(2, "0")}`;
-}
-
 type Shift = { id: string; name: string };
 
 export function Office({ profile, onEdit, onLogout, onRename }: { profile: GuestProfile; onEdit: () => void; onLogout: () => void; onRename: (taken: string) => void }) {
@@ -1075,10 +1069,6 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
             <span className="online-dot" />
             <span>{conn === "open" ? "연결됨" : conn === "connecting" ? "연결 중…" : "다시 연결 중…"}</span>
           </div>
-          <span className="coins" data-testid="coins" title="업무 의자에서 1분당 1원. 커피를 마시면 5분 동안 이동 속도 +5%">
-            💰 {progress.coins}원{progress.shoes ? " · 👟" : ""}{progress.ride ? ` · ${RIDES[progress.ride].icon}` : ""}
-            {coffeeBuffUntil > Date.now() ? ` · ☕ ${fmtBuff(coffeeBuffUntil - Date.now())}` : ""}
-          </span>
           <QualityMenu quality={quality} source={qSource} reasons={qReasons} onPick={pickQuality} onAuto={autoQuality} />
           <button className="icon-button" type="button" onClick={() => setView("settings")} title="설정" aria-label="설정">
             ⚙
