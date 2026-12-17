@@ -37,6 +37,17 @@ const MAPS: Record<Exclude<Emote, "clap">, string[]> = {
     "..ksssssk..",
     "...kkkkk..y",
   ],
+  anger: [
+    "..kkkkkkk..",
+    ".krrrrrrrk.",
+    "krkyk.kykrk",
+    "krrkskskrrk",
+    "krrrrrrrrrk",
+    "krrwkkkrrrk",
+    ".krrrrrrrk.",
+    "..krrrrrk..",
+    "...kkkkk...",
+  ],
   coffee: [
     "...g.g.g...",
     "..g.g.g....",

@@ -181,19 +181,23 @@ await A.screenshot({ path: `${SHOTS}/3-office-two-users.png` });
 await B.screenshot({ path: `${SHOTS}/4-office-user-b.png` });
 
 // 이모트
-await B.click('[data-emote="heart"]');
+await B.click('[data-testid="dock-emoji"]');
+await B.click('[data-testid="emoji-heart"]');
 ok(await waitFor(() => A.evaluate((id) => window.__office.scene.avatars.get(id).emotes.length > 0, bId), 2000, 50), "B 하트 이모트가 A 화면에 뜸");
 await sleep(450);
-await B.click('[data-emote="clap"]');
+await B.click('[data-testid="dock-emoji"]');
+await B.click('[data-testid="emoji-clap"]');
 ok(await waitFor(() => A.evaluate((id) => window.__office.scene.avatars.get(id).emotes.some((e) => e.frames?.length === 2), bId), 2000, 50), "B 박수 이모트(짝짝 애니메이션)가 A 화면에 뜸");
 
 // 이모트 텍스처는 종류마다 한 번만 만들어 공유해요(같은 이모트 여러 개 = 같은 텍스처, 스프라이트가 사라져도 텍스처는 살아 있음)
 {
   await sleep(1600);
-  await B.click('[data-emote="heart"]');
+  await B.click('[data-testid="dock-emoji"]');
+  await B.click('[data-testid="emoji-heart"]');
   ok(await waitFor(() => A.evaluate((id) => window.__office.scene.avatars.get(id).emotes.length >= 1, bId), 2000, 50), "하트 #1 표시");
   await sleep(550);
-  await B.click('[data-emote="heart"]');
+  await B.click('[data-testid="dock-emoji"]');
+  await B.click('[data-testid="emoji-heart"]');
   ok(await waitFor(() => A.evaluate((id) => window.__office.scene.avatars.get(id).emotes.length >= 2, bId), 2000, 50), "하트 #2 표시");
   const shared = await A.evaluate((id) => {
     const em = window.__office.scene.avatars.get(id).emotes.filter((e) => !e.frames);
@@ -206,8 +210,9 @@ ok(await waitFor(() => A.evaluate((id) => window.__office.scene.avatars.get(id).
     const t = [...window.__office.scene.avatars.values()].flatMap((a) => a.emotes.map((e) => e.node.texture));
     return { sprites: t.length, stats: window.__office.scene.textureStats() };
   });
-  ok(alive.stats.emoteKinds <= 4 && alive.sprites === 0, `이모트 스프라이트가 사라져도 공유 텍스처는 유지, 종류 ${alive.stats.emoteKinds}개 ≤ 4`);
-  await B.click('[data-emote="heart"]');
+  ok(alive.stats.emoteKinds <= 5 && alive.sprites === 0, `이모트 스프라이트가 사라져도 공유 텍스처는 유지, 종류 ${alive.stats.emoteKinds}개 ≤ 5`);
+  await B.click('[data-testid="dock-emoji"]');
+  await B.click('[data-testid="emoji-heart"]');
   ok(await waitFor(() => A.evaluate((id) => window.__office.scene.avatars.get(id).emotes.some((e) => !e.node.destroyed && !e.node.texture.destroyed), bId), 2000, 50), "스프라이트가 사라진 뒤에도 하트가 다시 정상적으로 그려짐(텍스처 살아 있음)");
 }
 

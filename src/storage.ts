@@ -1,4 +1,4 @@
-import { POMO_DEFAULT_MIN, clampPomoMin, isRideId, type RideId } from "./shared/protocol";
+import { POMO_DEFAULT_MIN, REACTION_EMOTES, clampPomoMin, isRideId, type ReactionEmote, type RideId } from "./shared/protocol";
 import { parseAvatar, validateName, type AvatarConfig } from "./shared/avatar";
 export { SHOP_SHOES } from "./shared/rides";
 
@@ -205,4 +205,29 @@ export function loadCafeSoundOn(): boolean {
 }
 export function saveCafeSoundOn(on: boolean) {
   localStorage.setItem(SOUND_KEY, on ? "1" : "0");
+}
+
+const EMOTE_FAV_KEY = "mini-office:emote-favs:v1";
+/** 처음에는 인사·응원·분노가 바로 누르는 버튼이에요. */
+const DEFAULT_EMOTE_FAVS: ReactionEmote[] = ["wave", "clap", "anger"];
+
+function isReactionEmote(v: unknown): v is ReactionEmote {
+  return REACTION_EMOTES.includes(v as ReactionEmote);
+}
+
+/** 즐겨찾기한 이모지. 저장된 값이 없으면 기본 세 개, 빈 목록은 전부 해제한 상태예요. */
+export function loadEmoteFavs(): ReactionEmote[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(EMOTE_FAV_KEY) ?? "null");
+    if (raw === null) return [...DEFAULT_EMOTE_FAVS];
+    if (!Array.isArray(raw)) return [...DEFAULT_EMOTE_FAVS];
+    const ids = raw.filter(isReactionEmote);
+    return REACTION_EMOTES.filter((id) => ids.includes(id));
+  } catch {
+    return [...DEFAULT_EMOTE_FAVS];
+  }
+}
+
+export function saveEmoteFavs(ids: ReactionEmote[]) {
+  localStorage.setItem(EMOTE_FAV_KEY, JSON.stringify(REACTION_EMOTES.filter((id) => ids.includes(id))));
 }

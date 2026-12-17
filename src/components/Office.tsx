@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { OfficeScene } from "../game/OfficeScene";
 import { DEFAULT_HEARTBEAT, OfficeConnection, type Heartbeat } from "../game/net";
-import { CHAT_MAX_LEN, STATUS_DESC, STATUS_MIN_INTERVAL_MS, isRideId, isValidRoomName, STATUSES, STATUS_LABEL, clampPomoMin, type BoardPost, BOARD_MAX_POSTS, type ChatMessage, type ClientMsg, type DmMessage, type HeldItem, type PersonalNotes, type RideId, type ServerMsg, type Status, type UserState } from "../shared/protocol";
+import { CHAT_MAX_LEN, STATUS_DESC, STATUS_MIN_INTERVAL_MS, isRideId, isValidRoomName, STATUSES, STATUS_LABEL, clampPomoMin, type BoardPost, BOARD_MAX_POSTS, type ChatMessage, type ClientMsg, type DmMessage, type HeldItem, type PersonalNotes, type ReactionEmote, type RideId, type ServerMsg, type Status, type UserState } from "../shared/protocol";
 import { LAYOUT_LOCKED, MAP_IDS, MAP_LABEL, TILE, applyFurnitureEdit, defaultFurniture, getMap, type Furniture, type FurnitureKind, type FurnitureOp } from "../shared/map";
 import { VIEW_H } from "../game/iso";
 import { EditPanel } from "./EditPanel";
@@ -16,7 +16,9 @@ import { fmt, usePomodoro, type PomodoroApi } from "./Pomodoro";
 import {
   defaultProgress,
   loadAccount,
+  loadEmoteFavs,
   loadTodayGoal,
+  saveEmoteFavs,
   saveProgress,
   saveTodayGoal,
   SHOP_SHOES,
@@ -48,6 +50,13 @@ const clampPan = (z: number, p: { x: number; y: number }, mapW: number, mapH: nu
 };
 
 type AppView = "office" | "tasks" | "calendar" | "focus" | "members" | "settings";
+
+const REACTIONS: { id: ReactionEmote; icon: string; label: string }[] = [
+  { id: "wave", icon: "✋", label: "인사" },
+  { id: "heart", icon: "❤️", label: "하트" },
+  { id: "clap", icon: "👏", label: "응원" },
+  { id: "anger", icon: "😠", label: "분노" },
+];
 
 const NAV: { id: AppView; label: string; icon: string; kbd?: string }[] = [
   { id: "office", label: "작업실", icon: "⌂", kbd: "⌘1" },
@@ -236,6 +245,9 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   const [statusMenu, setStatusMenu] = useState(false);
   const [dockStatusOpen, setDockStatusOpen] = useState(false);
   const dockStatusRef = useRef<HTMLDivElement>(null);
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const emojiRef = useRef<HTMLDivElement>(null);
+  const [emoteFavs, setEmoteFavs] = useState<ReactionEmote[]>(loadEmoteFavs);
   const [personMenu, setPersonMenu] = useState<{ id: string; name: string; x: number; y: number } | null>(null);
   const [followId, setFollowId] = useState<string | null>(null);
   const todayTodos = todos.filter((t) => t.date === todayISO());
@@ -263,12 +275,15 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   }, []);
 
   useEffect(() => {
-    if (!dockStatusOpen) return;
+    if (!dockStatusOpen && !emojiOpen) return;
     const onPointer = (e: PointerEvent) => {
-      if (!dockStatusRef.current?.contains(e.target as Node)) setDockStatusOpen(false);
+      if (dockStatusOpen && !dockStatusRef.current?.contains(e.target as Node)) setDockStatusOpen(false);
+      if (emojiOpen && !emojiRef.current?.contains(e.target as Node)) setEmojiOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setDockStatusOpen(false);
+      if (e.key !== "Escape") return;
+      setDockStatusOpen(false);
+      setEmojiOpen(false);
     };
     window.addEventListener("pointerdown", onPointer);
     window.addEventListener("keydown", onKey);
@@ -276,7 +291,19 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
       window.removeEventListener("pointerdown", onPointer);
       window.removeEventListener("keydown", onKey);
     };
-  }, [dockStatusOpen]);
+  }, [dockStatusOpen, emojiOpen]);
+
+  const sendEmote = (emote: ReactionEmote) => {
+    connRef.current?.send({ t: "emote", emote });
+    setEmojiOpen(false);
+  };
+  const toggleEmoteFav = (id: ReactionEmote) => {
+    setEmoteFavs((prev) => {
+      const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
+      saveEmoteFavs(next);
+      return REACTIONS.map((r) => r.id).filter((rid) => next.includes(rid));
+    });
+  };
 
   useEffect(() => {
     if (!personMenu) return;
@@ -1273,7 +1300,10 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
                   aria-haspopup="menu"
                   aria-expanded={dockStatusOpen}
                   aria-controls="dock-status-menu"
-                  onClick={() => setDockStatusOpen((v) => !v)}
+                  onClick={() => {
+                    setDockStatusOpen((v) => !v);
+                    setEmojiOpen(false);
+                  }}
                   aria-label={"상태 변경, 현재 " + (myStatus ? STATUS_LABEL[myStatus] : "상태")}
                 >
                   <i className={`status-dot ${myStatus ?? "chat"}`} />
@@ -1311,15 +1341,54 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
                   {(users[followId]?.name ?? "상대") + " 따라가는 중"}
                 </button>
               )}
-              <button type="button" className="dock-action" onClick={() => connRef.current?.send({ t: "emote", emote: "wave" })}>
-                <span>✋</span>인사
-              </button>
-              <button type="button" className="dock-action" data-testid="dock-heart" onClick={() => connRef.current?.send({ t: "emote", emote: "heart" })}>
-                <span>❤️</span>하트
-              </button>
-              <button type="button" className="dock-action" onClick={() => connRef.current?.send({ t: "emote", emote: "clap" })}>
-                <span>👏</span>응원
-              </button>
+              <div className="dock-emoji-wrap" ref={emojiRef}>
+                <button
+                  type="button"
+                  className="dock-action"
+                  data-testid="dock-emoji"
+                  aria-haspopup="menu"
+                  aria-expanded={emojiOpen}
+                  aria-controls="dock-emoji-menu"
+                  aria-label="이모지"
+                  onClick={() => {
+                    setEmojiOpen((v) => !v);
+                    setDockStatusOpen(false);
+                  }}
+                >
+                  <span>😊</span>이모지
+                </button>
+                {emojiOpen && (
+                  <ul id="dock-emoji-menu" className="dock-emoji-menu" role="menu" aria-label="이모지" data-testid="dock-emoji-menu">
+                    {REACTIONS.map((e) => {
+                      const fav = emoteFavs.includes(e.id);
+                      return (
+                        <li key={e.id} role="none">
+                          <button type="button" role="menuitem" className="emoji-send" data-emote={e.id} data-testid={"emoji-" + e.id} onClick={() => sendEmote(e.id)}>
+                            <span>{e.icon}</span>
+                            {e.label}
+                          </button>
+                          <button
+                            type="button"
+                            className={fav ? "emoji-fav on" : "emoji-fav"}
+                            aria-pressed={fav}
+                            aria-label={fav ? e.label + " 즐겨찾기 해제" : e.label + " 즐겨찾기"}
+                            data-testid={"emoji-fav-" + e.id}
+                            onClick={() => toggleEmoteFav(e.id)}
+                          >
+                            {fav ? "★" : "☆"}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+              {REACTIONS.filter((e) => emoteFavs.includes(e.id)).map((e) => (
+                <button key={e.id} type="button" className="dock-action" data-emote={e.id} data-testid={"dock-emote-" + e.id} onClick={() => sendEmote(e.id)}>
+                  <span>{e.icon}</span>
+                  {e.label}
+                </button>
+              ))}
               <button
                 type="button"
                 className="dock-action"
