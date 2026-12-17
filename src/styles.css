@@ -933,6 +933,7 @@ h1, h2, h3 { margin: 0; }
   border-right: 1px solid #eee2df;
 }
 .dock-me strong { font-size: 12px; white-space: nowrap; }
+.dock-status-wrap { position: relative; }
 .dock-status {
   border: 1px solid #e9dfd9;
   background: #fffdfb;
@@ -945,6 +946,37 @@ h1, h2, h3 { margin: 0; }
   align-items: center;
   gap: 6px;
 }
+.dock-status:hover { background: #fff0f2; border-color: #edcbd3; }
+.dock-status-menu {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 6px);
+  z-index: 40;
+  min-width: 148px;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  border: 1px solid #efdadd;
+  border-radius: 14px;
+  background: #fffdfb;
+  box-shadow: 0 10px 24px rgba(159, 105, 112, 0.18);
+}
+.dock-status-menu button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  padding: 8px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #5b5150;
+  text-align: left;
+}
+.dock-status-menu button:hover,
+.dock-status-menu button.on { background: #fff0f2; color: #a8455d; }
 .dock-actions {
   display: flex;
   align-items: center;
@@ -1601,7 +1633,9 @@ h1, h2, h3 { margin: 0; }
     z-index: 30;
   }
   .dock-me, .dock-actions { display: contents; }
-  .dock-me > :not(.dock-status) { display: none; }
+  .dock-me > :not(.dock-status):not(.dock-status-wrap) { display: none; }
+  .dock-status-wrap { min-width: 0; }
+  .dock-status-wrap .dock-status { width: 100%; justify-content: center; }
   .bottom-dock .hotbar { grid-column: 1 / -1; order: -1; border: 0; padding: 0; width: auto; justify-content: center; gap: 6px; }
   .hotbar-slot { width: 44px; height: 44px; }
   .dock-action, .dock-status, .dock-sound {
