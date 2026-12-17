@@ -1285,6 +1285,9 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
               <button type="button" className="dock-action" onClick={() => connRef.current?.send({ t: "emote", emote: "wave" })}>
                 <span>✋</span>인사
               </button>
+              <button type="button" className="dock-action" data-testid="dock-heart" onClick={() => connRef.current?.send({ t: "emote", emote: "heart" })}>
+                <span>❤️</span>하트
+              </button>
               <button type="button" className="dock-action" onClick={() => connRef.current?.send({ t: "emote", emote: "clap" })}>
                 <span>👏</span>응원
               </button>
