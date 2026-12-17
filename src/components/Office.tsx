@@ -1519,16 +1519,6 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
               </button>
               <button
                 type="button"
-                className="dock-action"
-                onClick={() => {
-                  if (pomo.run) pomo.stop();
-                  else pomo.start();
-                }}
-              >
-                <span>🍅</span>함께 집중
-              </button>
-              <button
-                type="button"
                 className={chatOpen ? "dock-action dock-chat active" : "dock-action dock-chat"}
                 onClick={() => {
                   setSheetOpen(false);
