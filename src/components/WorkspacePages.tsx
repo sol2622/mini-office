@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
 import { AvatarPreview } from "./AvatarPreview";
 import type { GuestProfile } from "../storage";
-import type { UserState } from "../shared/protocol";
-import { STATUS_LABEL } from "../shared/protocol";
+import { memberPresenceLabel, type Status } from "../shared/protocol";
+import type { AvatarConfig } from "../shared/avatar";
 import {
   loadDatedTodos,
   loadEvents,
@@ -314,16 +314,12 @@ export function FocusPage({ sessions }: { sessions: FocusSession[] }) {
 }
 
 export function MembersPage({
-  list,
-  me,
+  rows,
   room,
-  showStatus,
   onCopy,
 }: {
-  list: UserState[];
-  me: string | null;
+  rows: { key: string; name: string; avatar: AvatarConfig; status: Status | "offline"; mine: boolean }[];
   room: string;
-  showStatus: boolean;
   onCopy: (msg: string) => void;
 }) {
   const inviteUrl = `${location.origin}${location.pathname}?room=${encodeURIComponent(room)}`;
@@ -351,19 +347,19 @@ export function MembersPage({
         </button>
       </div>
       <div className="members-grid">
-        {list.map((u) => (
-          <div key={u.id} className="panel member-card">
+        {rows.map((u) => (
+          <div key={u.key} className={u.status === "offline" ? "panel member-card offline" : "panel member-card"}>
             <div className="member-face">
               <AvatarPreview avatar={u.avatar} scale={2} walk={false} />
             </div>
             <div className="member-card-main">
               <strong>
                 {u.name}
-                {u.id === me ? " (나)" : ""}
+                {u.mine ? " (나)" : ""}
               </strong>
-              <span>{showStatus ? STATUS_LABEL[u.status] : "접속 중"}</span>
+              <span>{memberPresenceLabel(u.status)}</span>
             </div>
-            {showStatus && <span className={`status ${u.status}`}>{STATUS_LABEL[u.status]}</span>}
+            <span className={`status ${u.status}`}>{memberPresenceLabel(u.status)}</span>
           </div>
         ))}
       </div>

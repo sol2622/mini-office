@@ -695,6 +695,37 @@ h1, h2, h3 { margin: 0; }
   font-weight: 800;
 }
 .profile-status-button b { margin-left: auto; color: #6b585c; font-weight: 500; }
+.profile-status-wrap { position: relative; align-self: flex-start; }
+.profile-status-menu {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 6px);
+  z-index: 30;
+  min-width: 148px;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  border: 1px solid #efdadd;
+  border-radius: 14px;
+  background: #fffdfb;
+  box-shadow: 0 10px 24px rgba(159, 105, 112, 0.18);
+}
+.profile-status-menu button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  padding: 8px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #5b5150;
+  text-align: left;
+}
+.profile-status-menu button:hover,
+.profile-status-menu button.on { background: #fff0f2; color: #a8455d; }
 .status-dot {
   width: 9px;
   height: 9px;
@@ -870,6 +901,9 @@ h1, h2, h3 { margin: 0; }
 .status.focus { background: var(--sage); }
 .status.away { background: var(--away); }
 .status.chat { background: var(--blue); }
+.status.offline { background: #b7b1ae; }
+.member-row.offline,
+.member-card.offline { opacity: 0.72; }
 
 .quality { position: relative; }
 .quality-pop {

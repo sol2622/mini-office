@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { OfficeScene } from "../game/OfficeScene";
 import { DEFAULT_HEARTBEAT, OfficeConnection, type Heartbeat } from "../game/net";
-import { CHAT_MAX_LEN, STATUS_DESC, STATUS_MIN_INTERVAL_MS, isRideId, isValidRoomName, STATUSES, STATUS_LABEL, clampPomoMin, type BoardPost, BOARD_MAX_POSTS, type ChatMessage, type ClientMsg, type DmMessage, type HeldItem, type PersonalNotes, type ReactionEmote, type RideId, type ServerMsg, type Status, type UserState } from "../shared/protocol";
+import { CHAT_MAX_LEN, EMOTE_FAV_MAX, STATUS_DESC, STATUS_MIN_INTERVAL_MS, isRideId, isValidRoomName, memberPresenceLabel, STATUSES, STATUS_LABEL, clampPomoMin, type BoardPost, BOARD_MAX_POSTS, type ChatMessage, type ClientMsg, type DmMessage, type HeldItem, type PersonalNotes, type ReactionEmote, type RideId, type RoomMember, type ServerMsg, type Status, type UserState } from "../shared/protocol";
+import { nameKey } from "../shared/text";
 import { LAYOUT_LOCKED, MAP_IDS, MAP_LABEL, TILE, applyFurnitureEdit, defaultFurniture, getMap, type Furniture, type FurnitureKind, type FurnitureOp } from "../shared/map";
 import { VIEW_H } from "../game/iso";
 import { EditPanel } from "./EditPanel";
@@ -56,7 +57,43 @@ const REACTIONS: { id: ReactionEmote; icon: string; label: string }[] = [
   { id: "heart", icon: "❤️", label: "하트" },
   { id: "clap", icon: "👏", label: "응원" },
   { id: "anger", icon: "😠", label: "분노" },
+  { id: "swear", icon: "#%^", label: "비속어" },
 ];
+
+type MemberRow = {
+  key: string;
+  id: string | null;
+  name: string;
+  avatar: UserState["avatar"];
+  status: Status | "offline";
+  mine: boolean;
+};
+
+function memberRowsOf(directory: RoomMember[], users: Record<string, UserState>, me: string | null): MemberRow[] {
+  const online = new Map<string, UserState>();
+  for (const u of Object.values(users)) online.set(nameKey(u.name), u);
+  const seen = new Set<string>();
+  const rows: MemberRow[] = [];
+  const add = (name: string, avatar: UserState["avatar"]) => {
+    const key = nameKey(name);
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    const live = online.get(key);
+    rows.push({
+      key,
+      id: live?.id ?? null,
+      name: live?.name ?? name,
+      avatar: live?.avatar ?? avatar,
+      status: !live ? "offline" : live.status,
+      mine: !!live && live.id === me,
+    });
+  };
+  for (const m of directory) add(m.name, m.avatar);
+  for (const u of Object.values(users)) add(u.name, u.avatar);
+  const rank = (row: MemberRow) => (row.mine ? 0 : row.status === "offline" ? 3 : row.status === "away" ? 2 : 1);
+  rows.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, "ko"));
+  return rows;
+}
 
 const NAV: { id: AppView; label: string; icon: string; kbd?: string }[] = [
   { id: "office", label: "작업실", icon: "⌂", kbd: "⌘1" },
@@ -104,7 +141,8 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   const [dmPeer, setDmPeer] = useState<string | null>(null);
   const [board, setBoard] = useState<BoardPost[]>([]);
   const [tab, setTab] = useState<"chat" | "dm" | "board">("chat");
-  const [boardUnread, setBoardUnread] = useState(false);
+  const [boardUnread, setBoardUnread] = useState(0);
+  const [directory, setDirectory] = useState<RoomMember[]>([]);
   const [dmUnread, setDmUnread] = useState(false);
   const tabRef = useRef<"chat" | "dm" | "board">("chat");
   tabRef.current = tab;
@@ -243,6 +281,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   const [focusSessions, setFocusSessions] = useState<FocusSession[]>(boot.sessions);
   const [wsSettings, setWsSettings] = useState<WorkspaceSettings>(boot.settings);
   const [statusMenu, setStatusMenu] = useState(false);
+  const profileStatusRef = useRef<HTMLDivElement>(null);
   const [dockStatusOpen, setDockStatusOpen] = useState(false);
   const dockStatusRef = useRef<HTMLDivElement>(null);
   const [emojiOpen, setEmojiOpen] = useState(false);
@@ -275,15 +314,17 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   }, []);
 
   useEffect(() => {
-    if (!dockStatusOpen && !emojiOpen) return;
+    if (!dockStatusOpen && !emojiOpen && !statusMenu) return;
     const onPointer = (e: PointerEvent) => {
       if (dockStatusOpen && !dockStatusRef.current?.contains(e.target as Node)) setDockStatusOpen(false);
       if (emojiOpen && !emojiRef.current?.contains(e.target as Node)) setEmojiOpen(false);
+      if (statusMenu && !profileStatusRef.current?.contains(e.target as Node)) setStatusMenu(false);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       setDockStatusOpen(false);
       setEmojiOpen(false);
+      setStatusMenu(false);
     };
     window.addEventListener("pointerdown", onPointer);
     window.addEventListener("keydown", onKey);
@@ -291,18 +332,11 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
       window.removeEventListener("pointerdown", onPointer);
       window.removeEventListener("keydown", onKey);
     };
-  }, [dockStatusOpen, emojiOpen]);
+  }, [dockStatusOpen, emojiOpen, statusMenu]);
 
   const sendEmote = (emote: ReactionEmote) => {
     connRef.current?.send({ t: "emote", emote });
     setEmojiOpen(false);
-  };
-  const toggleEmoteFav = (id: ReactionEmote) => {
-    setEmoteFavs((prev) => {
-      const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
-      saveEmoteFavs(next);
-      return REACTIONS.map((r) => r.id).filter((rid) => next.includes(rid));
-    });
   };
 
   useEffect(() => {
@@ -326,6 +360,18 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
     setToast(msg);
     window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(null), 2500);
+  };
+  const toggleEmoteFav = (id: ReactionEmote) => {
+    if (!emoteFavs.includes(id) && emoteFavs.length >= EMOTE_FAV_MAX) {
+      flash(`즐겨찾기는 ${EMOTE_FAV_MAX}개까지예요`);
+      return;
+    }
+    setEmoteFavs((prev) => {
+      const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
+      if (next.length > EMOTE_FAV_MAX) return prev;
+      saveEmoteFavs(next);
+      return REACTIONS.map((r) => r.id).filter((rid) => next.includes(rid));
+    });
   };
 
   const speedNow = (p: PlayerProgress) => travelMult(p.shoes, p.ride);
@@ -403,9 +449,11 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
           scene.setMe(m.you);
           usersRef.current = map;
           setUsers(map);
-          setChat(m.chat);
-          setDms([]);
+          setDirectory(m.members ?? []);
+          setChat([]);
+          setDms(m.dms ?? []);
           setDmPeer(null);
+          setBoardUnread(0);
           setBoard(m.board ?? []);
           notesReady.current = true;
           if (notesDirty.current) scheduleNotesSave();
@@ -429,6 +477,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
         case "joined":
           scene.upsertUser(m.user);
           updateUsers((u) => ({ ...u, [m.user.id]: m.user }));
+          setDirectory((d) => [...d.filter((x) => nameKey(x.name) !== nameKey(m.user.name)), { name: m.user.name, avatar: m.user.avatar }]);
           break;
         case "moved":
           scene.setRemoteTarget(m.id, m.x, m.y, m.dir, m.moving);
@@ -448,7 +497,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
           break;
         case "board_post":
           setBoard((b) => [...b.filter((p) => p.id !== m.post.id), m.post].slice(-BOARD_MAX_POSTS));
-          if (tabRef.current !== "board") setBoardUnread(true);
+          if (!(chatOpenRef.current && tabRef.current === "board")) setBoardUnread((n) => n + 1);
           break;
         case "board_delete":
           setBoard((b) => b.filter((p) => p.id !== m.id));
@@ -466,8 +515,10 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
           updateUsers((u) => (u[m.id] ? { ...u, [m.id]: { ...u[m.id], status: m.status } } : u));
           break;
         case "emote":
-          scene.showEmote(m.id, m.emote);
-          if (!m.mirror && scene.getFollow() === m.id && m.id !== meRef.current) connRef.current?.send({ t: "emote", emote: m.emote, mirror: true });
+          scene.showEmote(m.id, m.emote, m.mark);
+          if (!m.mirror && scene.getFollow() === m.id && m.id !== meRef.current) {
+            connRef.current?.send({ t: "emote", emote: m.emote, mirror: true, ...(m.mark === 0 || m.mark === 1 ? { mark: m.mark } : {}) });
+          }
           break;
         case "ride": {
           const ride = m.ride === null || isRideId(m.ride) ? m.ride : null;
@@ -724,22 +775,6 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
     setText("");
   };
 
-  const sendDm = (e: FormEvent) => {
-    e.preventDefault();
-    const t = dmText.trim();
-    const peer = dmPeer;
-    const myId = meRef.current;
-    if (!t || !peer || !myId) return;
-    const body = t.slice(0, CHAT_MAX_LEN);
-    connRef.current?.send({ t: "dm", toId: peer, text: body });
-    // 서버는 상대에게만 보내므로, 보낸 사람은 로컬에 붙여요.
-    setDms((c) => [
-      ...c.slice(-99),
-      { id: `local-${Date.now()}`, fromId: myId, fromName: profile.name, toId: peer, text: body, ts: Date.now() },
-    ]);
-    setDmText("");
-  };
-
   const buyShoes = () => {
     if (progress.shoes) {
       flash("이미 운동화를 갖고 있어요");
@@ -787,6 +822,9 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   useEffect(() => {
     dmLogRef.current?.scrollTo({ top: dmLogRef.current.scrollHeight });
   }, [dms, dmPeer]);
+  useEffect(() => {
+    if (chatOpen && tab === "board") setBoardUnread(0);
+  }, [chatOpen, tab]);
 
   const [, forceTick] = useState(0);
   useEffect(() => {
@@ -794,11 +832,32 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
     return () => window.clearInterval(id);
   }, []);
 
-  const list = Object.values(users).sort((a, b) => (a.id === me ? -1 : b.id === me ? 1 : a.name.localeCompare(b.name, "ko")));
-  const friends = list.filter((u) => u.id !== me);
+  const onlineCount = Object.values(users).length;
+  const memberRows = memberRowsOf(directory, users, me);
+  const friends = memberRows.filter((u) => !u.mine);
+  const meKey = nameKey(profile.name);
   const dmThread = dmPeer
-    ? dms.filter((m) => (m.fromId === me && m.toId === dmPeer) || (m.fromId === dmPeer && m.toId === me))
+    ? dms.filter((m) => {
+        const from = nameKey(m.fromName);
+        const to = nameKey(m.toName);
+        return (from === meKey && to === dmPeer) || (from === dmPeer && to === meKey);
+      })
     : [];
+  const sendDm = (e: FormEvent) => {
+    e.preventDefault();
+    const t = dmText.trim();
+    const peer = memberRows.find((u) => u.key === dmPeer);
+    const myId = meRef.current;
+    if (!t || !peer || !myId) return;
+    const body = t.slice(0, CHAT_MAX_LEN);
+    connRef.current?.send({ t: "dm", toId: peer.id ?? undefined, toName: peer.name, text: body });
+    // 서버는 상대에게만 보내므로, 보낸 사람은 로컬에 붙여요. 다시 들어오면 저장된 기록이 이어져요.
+    setDms((c) => [
+      ...c.slice(-399),
+      { id: `local-${Date.now()}`, fromId: myId, fromName: profile.name, toId: peer.id ?? "", toName: peer.name, text: body, ts: Date.now() },
+    ]);
+    setDmText("");
+  };
   const myStatus = me ? users[me]?.status : undefined;
   const pomoLeft = pomo.run ? pomo.run.endsAt - Date.now() : pomo.settings.focus * 60_000;
   const pomoTotal = pomo.run
@@ -957,7 +1016,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
                   <div className="section-title">
                     <span className="live-pulse" />
                     <strong>오피스 맵</strong>
-                    <span className="muted-count">{list.length}명 접속 중</span>
+                    <span className="muted-count">{onlineCount}명 접속 중</span>
                   </div>
                   <div className="map-controls">
                     <button type="button" className="square-button" aria-label="축소" onClick={() => stepMapZoom(-0.2)}>
@@ -1108,51 +1167,51 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
                     </div>
                     <div className="right-profile-copy">
                       <strong>{profile.name}</strong>
-                      <button
-                        type="button"
-                        className="profile-status-button"
-                        aria-expanded={statusMenu}
-                        onClick={() => setStatusMenu((v) => !v)}
-                      >
-                        <i className={`status-dot ${myStatus ?? "chat"}`} />
-                        <span>{myStatus ? STATUS_LABEL[myStatus] : "상태"}</span>
-                        <b>⌄</b>
-                      </button>
+                      <div className="profile-status-wrap" ref={profileStatusRef}>
+                        <button
+                          type="button"
+                          className="profile-status-button"
+                          data-testid="profile-status"
+                          aria-haspopup="menu"
+                          aria-expanded={statusMenu}
+                          aria-controls="profile-status-menu"
+                          onClick={() => {
+                            setStatusMenu((v) => !v);
+                            setDockStatusOpen(false);
+                            setEmojiOpen(false);
+                          }}
+                        >
+                          <i className={`status-dot ${myStatus ?? "chat"}`} />
+                          <span>{myStatus ? STATUS_LABEL[myStatus] : "상태"}</span>
+                          <b>⌄</b>
+                        </button>
+                        {statusMenu && (
+                          <ul id="profile-status-menu" className="profile-status-menu" role="menu" aria-label="내 상태" data-testid="profile-status-menu">
+                            {STATUSES.map((s) => (
+                              <li key={s} role="none">
+                                <button
+                                  type="button"
+                                  role="menuitemradio"
+                                  aria-checked={myStatus === s}
+                                  className={myStatus === s ? "on" : undefined}
+                                  title={STATUS_DESC[s]}
+                                  data-testid={"profile-status-" + s}
+                                  onClick={() => {
+                                    setMyStatus(s);
+                                    setStatusMenu(false);
+                                  }}
+                                >
+                                  <i className={`status-dot ${s}`} />
+                                  {STATUS_LABEL[s]}
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
                     </div>
                   </div>
-                  <div className="status-picker" role="radiogroup" aria-label="내 상태">
-                    {STATUSES.map((s) => (
-                      <button
-                        key={s}
-                        role="radio"
-                        aria-checked={myStatus === s}
-                        className={myStatus === s ? `chip on ${s}` : "chip"}
-                        title={STATUS_DESC[s]}
-                        onClick={() => {
-                          setMyStatus(s);
-                          setStatusMenu(false);
-                        }}
-                      >
-                        {STATUS_LABEL[s]}
-                      </button>
-                    ))}
-                  </div>
                   {myStatus && <p className="timer-caption status-desc" data-testid="status-desc">{STATUS_DESC[myStatus]}</p>}
-                  <div className="goal-field">
-                    <label htmlFor="today-goal">오늘 목표</label>
-                    <input
-                      id="today-goal"
-                      value={todayGoal}
-                      maxLength={80}
-                      placeholder="오늘 꼭 하고 싶은 일을 적어 보세요"
-                      onChange={(e) => {
-                        setTodayGoal(e.target.value);
-                        saveTodayGoal(e.target.value);
-                        notesRef.current = { ...notesRef.current, goal: e.target.value };
-                        scheduleNotesSave();
-                      }}
-                    />
-                  </div>
                 </section>
 
                 <section className="panel timer-panel" id="panel-timer" data-testid="pomo-panel" aria-label="집중 타이머">
@@ -1251,19 +1310,19 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
                   <div className="panel-heading">
                     <div>
                       <span className="panel-kicker">RIGHT NOW</span>
-                      <h3>접속 중인 멤버</h3>
+                      <h3>작업실 멤버</h3>
                     </div>
-                    <span className="member-count">{list.length}</span>
+                    <span className="member-count">{memberRows.length}</span>
                   </div>
                   <ul className="users" data-testid="user-list">
-                    {list.map((u) => (
-                      <li key={u.id} className="member-row">
+                    {memberRows.map((u) => (
+                      <li key={u.key} className={u.status === "offline" ? "member-row offline" : "member-row"}>
                         <AvatarPreview avatar={u.avatar} scale={1} walk={false} />
                         <span className="uname">
                           {u.name}
-                          {u.id === me && <em> (나)</em>}
+                          {u.mine && <em> (나)</em>}
                         </span>
-                        {wsSettings.showFriendStatus && <span className={`status ${u.status}`}>{STATUS_LABEL[u.status]}</span>}
+                        <span className={`status ${u.status}`} data-testid={"member-status-" + u.key}>{memberPresenceLabel(u.status)}</span>
                       </li>
                     ))}
                   </ul>
@@ -1282,7 +1341,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
             <FocusPage sessions={focusSessions} />
           </section>
           <section className={view === "members" ? "view active" : "view"}>
-            <MembersPage list={list} me={me} room={room} showStatus={wsSettings.showFriendStatus} onCopy={flash} />
+            <MembersPage rows={memberRows} room={room} onCopy={flash} />
           </section>
           <section className={view === "settings" ? "view active" : "view"}>
             <SettingsPage profile={profile} settings={wsSettings} onSettings={setWsSettings} onEdit={onEdit} onFlash={flash} />
@@ -1461,11 +1520,11 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
             data-testid="tab-board"
             onClick={() => {
               setTab("board");
-              setBoardUnread(false);
+              setBoardUnread(0);
             }}
           >
-            게시판 {board.length > 0 && <span className="count">{board.length}</span>}
-            {boardUnread && <span className="dot" data-testid="board-unread" aria-label="새 글" />}
+            게시판
+            {boardUnread > 0 && <span className="count" data-testid="board-unread" aria-label="새 글">{boardUnread}</span>}
           </button>
         </div>
         <section className="panel chat" hidden={tab !== "chat"}>
@@ -1499,16 +1558,16 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
             {friends.length === 0 && <p className="empty">아직 같이 있는 친구가 없어요.</p>}
             {friends.map((u) => (
               <button
-                key={u.id}
+                key={u.key}
                 type="button"
                 role="option"
-                aria-selected={dmPeer === u.id}
-                className={dmPeer === u.id ? "dm-peer on" : "dm-peer"}
-                data-testid={`dm-peer-${u.id}`}
-                onClick={() => setDmPeer(u.id)}
+                aria-selected={dmPeer === u.key}
+                className={dmPeer === u.key ? "dm-peer on" : "dm-peer"}
+                data-testid={`dm-peer-${u.key}`}
+                onClick={() => setDmPeer(u.key)}
               >
                 <b>{u.name}</b>
-                {wsSettings.showFriendStatus && <span className={`status ${u.status}`}>{STATUS_LABEL[u.status]}</span>}
+                <span className={`status ${u.status}`}>{memberPresenceLabel(u.status)}</span>
               </button>
             ))}
           </div>
@@ -1516,10 +1575,10 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
             {!dmPeer && <li className="empty">왼쪽에서 친구를 고른 뒤 메시지를 보내 보세요.</li>}
             {dmPeer && dmThread.length === 0 && <li className="empty">아직 주고받은 메시지가 없어요.</li>}
             {dmThread.map((c) => (
-              <li key={c.id} className={c.fromId === me ? "mine" : ""}>
+              <li key={c.id} className={nameKey(c.fromName) === meKey ? "mine" : ""}>
                 <b>{c.fromName}</b>
                 <span>{c.text}</span>
-                <time>{new Date(c.ts).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })}</time>
+                <time>{new Date(c.ts).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}</time>
               </li>
             ))}
           </ol>
@@ -1595,9 +1654,9 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
             role="menuitem"
             data-testid="person-dm"
             onClick={() => {
-              const id = personMenu.id;
+              const key = nameKey(personMenu.name);
               setPersonMenu(null);
-              setDmPeer(id);
+              setDmPeer(key);
               setTab("dm");
               setChatUnread(false);
               setDmUnread(false);

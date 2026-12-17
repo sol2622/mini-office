@@ -12,7 +12,7 @@ const PALETTE: Record<string, string> = {
   g: "#c8c8d0",
 };
 
-const MAPS: Record<Exclude<Emote, "clap">, string[]> = {
+const MAPS: Record<Exclude<Emote, "clap" | "anger" | "swear">, string[]> = {
   heart: [
     "..kk...kk..",
     ".krrk.krrk.",
@@ -36,17 +36,6 @@ const MAPS: Record<Exclude<Emote, "clap">, string[]> = {
     ".ksssssssk.",
     "..ksssssk..",
     "...kkkkk..y",
-  ],
-  anger: [
-    "..kkkkkkk..",
-    ".krrrrrrrk.",
-    "krkyk.kykrk",
-    "krrkskskrrk",
-    "krrrrrrrrrk",
-    "krrwkkkrrrk",
-    ".krrrrrrrk.",
-    "..krrrrrk..",
-    "...kkkkk...",
   ],
   coffee: [
     "...g.g.g...",
@@ -145,6 +134,163 @@ function clapFrame(gap: number, tilt: number, burst: boolean): HTMLCanvasElement
   return c;
 }
 
+// ---------- 분노: 노란 얼굴에 찌푸린 눈썹과 입 (😠) ----------
+const ANGER_RES = 3;
+export const ANGER_W = 28;
+export const ANGER_H = 28;
+export const ANGER_SCALE = 1.7 / ANGER_RES;
+
+function angerCanvas(): HTMLCanvasElement {
+  const c = document.createElement("canvas");
+  c.width = ANGER_W * ANGER_RES;
+  c.height = ANGER_H * ANGER_RES;
+  const ctx = c.getContext("2d")!;
+  ctx.scale(ANGER_RES, ANGER_RES);
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.arc(14, 14.2, 12.2, 0, Math.PI * 2);
+  ctx.fillStyle = "#ffcc4d";
+  ctx.fill();
+  ctx.lineWidth = 1.35;
+  ctx.strokeStyle = INK;
+  ctx.stroke();
+  // 눈썹: 바깥은 높고 콧등 쪽은 낮아요
+  ctx.fillStyle = "#6a3d16";
+  for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.translate(14 + side * 5.1, 10.6);
+    ctx.rotate(side * -0.55);
+    ctx.beginPath();
+    ctx.roundRect(-4.8, -1.35, 9.6, 2.7, 1.3);
+    ctx.fill();
+    ctx.restore();
+  }
+  // 눈
+  ctx.fillStyle = "#fff";
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 1;
+  for (const x of [9.2, 18.8]) {
+    ctx.beginPath();
+    ctx.ellipse(x, 14.6, 2.35, 2.55, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = INK;
+    ctx.beginPath();
+    ctx.arc(x, 15.1, 1.15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#fff";
+  }
+  // 찡그린 입
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(14, 21.6, 4.1, Math.PI * 1.18, Math.PI * 1.82);
+  ctx.stroke();
+  return c;
+}
+
+let angerCache: HTMLCanvasElement | null = null;
+export function angerFrame(): HTMLCanvasElement {
+  if (!angerCache) angerCache = angerCanvas();
+  return angerCache;
+}
+
+// ---------- 비속어: 검열 문구 두 개 중 하나 ----------
+const SWEAR_RES = 2;
+export const SWEAR_LINES = ["#%^&$", "ㅅ#%^@"] as const;
+export const SWEAR_SCALE = 1 / SWEAR_RES;
+
+/** 글꼴 없이 검열 기호를 그려요. ㅅ 도 두 획으로 그려서 어디서나 같은 모양이에요. */
+function swearGlyph(ctx: CanvasRenderingContext2D, ch: string) {
+  ctx.beginPath();
+  if (ch === "#") {
+    ctx.moveTo(2.2, 1);
+    ctx.lineTo(2.2, 12);
+    ctx.moveTo(7.4, 1);
+    ctx.lineTo(7.4, 12);
+    ctx.moveTo(0.4, 4);
+    ctx.lineTo(9.2, 4);
+    ctx.moveTo(0.4, 8.4);
+    ctx.lineTo(9.2, 8.4);
+  } else if (ch === "%") {
+    ctx.arc(2.5, 2.8, 1.7, 0, Math.PI * 2);
+    ctx.moveTo(8.4, 1.2);
+    ctx.lineTo(1.2, 11.6);
+    ctx.moveTo(8.2, 9.6);
+    ctx.arc(6.8, 9.8, 1.7, 0, Math.PI * 2);
+  } else if (ch === "^") {
+    ctx.moveTo(1, 10);
+    ctx.lineTo(4.8, 1.4);
+    ctx.lineTo(8.6, 10);
+  } else if (ch === "&") {
+    ctx.moveTo(6.4, 2.6);
+    ctx.bezierCurveTo(6.4, 0.4, 1.8, 0.5, 2.2, 3.4);
+    ctx.bezierCurveTo(2.6, 5.8, 6.2, 6.2, 7.8, 8.6);
+    ctx.bezierCurveTo(9.2, 10.6, 7.4, 12.6, 4.8, 12.2);
+    ctx.bezierCurveTo(2.2, 11.8, 1.2, 9.6, 2.8, 8.2);
+    ctx.moveTo(1.6, 5.6);
+    ctx.lineTo(8.2, 12.4);
+  } else if (ch === "$") {
+    ctx.moveTo(7.2, 2.4);
+    ctx.bezierCurveTo(1, 2.2, 1, 6.2, 4.8, 6.4);
+    ctx.bezierCurveTo(8.8, 6.6, 8.8, 10.6, 2.2, 10.6);
+    ctx.moveTo(4.8, 0.4);
+    ctx.lineTo(4.8, 12.4);
+  } else if (ch === "@") {
+    ctx.font = "800 16px sans-serif";
+    ctx.fillStyle = INK;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("@", 5, 7);
+    return;
+  } else if (ch === "ㅅ") {
+    ctx.font = "800 16px \"Malgun Gothic\", \"Apple SD Gothic Neo\", \"Noto Sans KR\", \"Noto Sans CJK KR\", \"WenQuanYi Micro Hei\", sans-serif";
+    ctx.fillStyle = INK;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("ㅅ", 5, 7);
+    return;
+  }
+  ctx.stroke();
+}
+
+function swearCanvas(line: string): HTMLCanvasElement {
+  const cell = 14;
+  const chars = [...line];
+  const w = chars.length * cell + 12;
+  const h = 26;
+  const c = document.createElement("canvas");
+  c.width = w * SWEAR_RES;
+  c.height = h * SWEAR_RES;
+  const ctx = c.getContext("2d")!;
+  ctx.scale(SWEAR_RES, SWEAR_RES);
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.roundRect(1.2, 1.2, w - 2.4, h - 2.4, 9);
+  ctx.fillStyle = "#fffdfb";
+  ctx.fill();
+  ctx.lineWidth = 1.7;
+  ctx.strokeStyle = "#d94a4a";
+  ctx.stroke();
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 1.7;
+  chars.forEach((ch, i) => {
+    ctx.save();
+    ctx.translate(7 + i * cell, 5);
+    swearGlyph(ctx, ch);
+    ctx.restore();
+  });
+  return c;
+}
+
+let swearCache: HTMLCanvasElement[] | null = null;
+export function swearFrames(): HTMLCanvasElement[] {
+  if (!swearCache) swearCache = SWEAR_LINES.map((line) => swearCanvas(line));
+  return swearCache;
+}
+
 let clapCache: HTMLCanvasElement[] | null = null;
 /** 박수 애니메이션 프레임: [손 벌림, 손 닿음 + 충격선] */
 export function clapFrames(): HTMLCanvasElement[] {
@@ -158,6 +304,8 @@ export const CLAP_SCALE = 1.6 / CLAP_RES;
 const cache = new Map<Emote, HTMLCanvasElement>();
 export function emoteCanvas(e: Emote): HTMLCanvasElement {
   if (e === "clap") return clapFrames()[0];
+  if (e === "anger") return angerFrame();
+  if (e === "swear") return swearFrames()[0];
   const hit = cache.get(e);
   if (hit) return hit;
   const map = MAPS[e];
