@@ -8,7 +8,6 @@ import { AvatarPreview } from "./AvatarPreview";
 import { BoardPanel } from "./Board";
 import { CoffeePicker } from "./CoffeePicker";
 import { FoodPicker } from "./FoodPicker";
-import { HOTBAR_SLOTS, Hotbar, type HotbarSlot } from "./Hotbar";
 import { Joystick, isTouchDevice } from "./Joystick";
 import { QualityMenu } from "./QualityMenu";
 import { ShopPanel } from "./ShopPanel";
@@ -135,8 +134,6 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   const [selected, setSelected] = useState<Furniture | null>(null);
   const selectedRef = useRef<Furniture | null>(null);
   selectedRef.current = selected;
-  const [hotbarSlot, setHotbarSlot] = useState<HotbarSlot>("hands");
-  const [ownedCoffee, setOwnedCoffee] = useState<Set<CoffeeKind>>(() => new Set());
   const [carrying, setCarrying] = useState<HeldItem>(null);
   const carryingRef = useRef<HeldItem>(null);
   const [shifts, setShifts] = useState<Partial<Record<StationId, Shift>>>({});
@@ -420,15 +417,11 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
           setShifts({});
           orderPending.current = false;
           {
-            // 재접속 시 손에 든 물건·핫바·맵 복원. 근무는 이어지는 duty 메시지로 다시 채워요.
+            // 재접속 시 손에 든 물건·맵 복원. 근무는 이어지는 duty 메시지로 다시 채워요.
             const mine = map[m.you];
             const held = isHeldKind(mine?.held) ? mine.held : null;
             carryingRef.current = held;
             setCarrying(held);
-            const owned = new Set<CoffeeKind>();
-            if (isCoffeeKind(held)) owned.add(held);
-            setOwnedCoffee(owned);
-            setHotbarSlot(isCoffeeKind(held) ? held : "hands");
             if (mine?.mapId) scene.setMap(mine.mapId, mine.x, mine.y);
           }
           pomoRef.current?.resend(); // 재접속이면 서버가 모르는 내 타이머를 다시 알려요
@@ -515,10 +508,8 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
           carryingRef.current = item;
           setCarrying(item);
           if (isCoffeeKind(item)) {
-            setHotbarSlot(item);
-            setOwnedCoffee((prev) => new Set(prev).add(item));
             connRef.current?.send({ t: "emote", emote: "coffee" });
-          } else setHotbarSlot("hands");
+          }
           scene.setHeld(meRef.current ?? "", item);
           connRef.current?.send({ t: "hold", item });
           flash(`${itemIcon(item)} 직원에게 ${HELD_LABEL[item]} 받았어요 · ${MENU_PRICE}원`);
@@ -796,22 +787,8 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   const applyCarry = (item: HeldItem) => {
     carryingRef.current = item;
     setCarrying(item);
-    if (isCoffeeKind(item)) {
-      setHotbarSlot(item);
-      setOwnedCoffee((prev) => new Set(prev).add(item));
-    } else setHotbarSlot("hands");
     sceneRef.current?.setHeld(meRef.current ?? "", item);
     connRef.current?.send({ t: "hold", item });
-  };
-
-  const applyHold = (slot: HotbarSlot) => applyCarry(slot === "hands" ? null : slot);
-
-  const selectHotbar = (slot: HotbarSlot) => {
-    if (slot !== "hands" && !ownedCoffee.has(slot)) {
-      flash("커피머신에서 먼저 뽑아 주세요");
-      return;
-    }
-    applyHold(slot);
   };
 
   const otherStaff = (station: StationId): Shift | null => {
@@ -856,11 +833,6 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   const consumeHeld = () => {
     const item = carryingRef.current;
     if (isCoffeeKind(item)) {
-      setOwnedCoffee((prev) => {
-        const n = new Set(prev);
-        n.delete(item);
-        return n;
-      });
       applyCarry(null);
       const until = Date.now() + COFFEE_BUFF_MS;
       coffeeBuffUntilRef.current = until;
@@ -920,37 +892,6 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
     setShopOpen(false);
     flash(`${spec.icon} ${spec.name} 구매! ${spec.desc}`);
   };
-
-  const ownedCoffeeRef = useRef(ownedCoffee);
-  ownedCoffeeRef.current = ownedCoffee;
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement | null;
-      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      // 1–9 / 넘패드 1–9: 핫바 슬롯(지금은 1–3만 물건, 4–9는 빈 칸)
-      const digit = /^Digit([1-9])$/.exec(e.code) ?? /^Numpad([1-9])$/.exec(e.code);
-      if (!digit) return;
-      e.preventDefault();
-      const idx = Number(digit[1]) - 1;
-      const slot = HOTBAR_SLOTS[idx];
-      if (!slot) {
-        flash("아직 비어 있는 칸이에요");
-        return;
-      }
-      if (slot !== "hands" && !ownedCoffeeRef.current.has(slot)) {
-        flash("커피머신에서 먼저 뽑아 주세요");
-        return;
-      }
-      const item = slot === "hands" ? null : slot;
-      setHotbarSlot(slot);
-      const id = meRef.current;
-      if (id) sceneRef.current?.setHeld(id, item);
-      connRef.current?.send({ t: "hold", item });
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
 
   useEffect(() => {
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight });
@@ -1531,7 +1472,6 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
                 {(chatUnread || dmUnread || boardUnread) && <span className="dot" data-testid="sheet-unread" aria-label="새 글" />}
               </button>
             </div>
-            <Hotbar selected={hotbarSlot} owned={ownedCoffee} onSelect={selectHotbar} />
             <button
               type="button"
               className="dock-sound"
