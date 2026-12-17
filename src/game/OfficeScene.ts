@@ -1608,7 +1608,7 @@ export class OfficeScene {
       return;
     }
     const c = this.coffee;
-    // 커피머신 클릭(카운터 위에 올라간 머신 그림 영역). 멀면 앞칸까지 걸어가 도착하면 뽑기 창이 열려요.
+    // 커피머신 클릭. 멀면 앞칸까지 걸어가고, 도착하면 커피를 들거나 내려놓아요.
     const cs = this.coffeeSprite;
     if (c && cs && this.hitOpaque(cs, this.spriteOwner.get(cs)?.canvas, pos)) {
       const fd = FACING_DELTA[c.facing ?? "S"];

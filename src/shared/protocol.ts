@@ -27,8 +27,6 @@ export const EMOTE_LABEL: Record<Emote, string> = { wave: "손 흔들기", heart
 /** 하단 이모지 목록에 들어가는 반응. 커피 들기는 여기 없어요. */
 export const REACTION_EMOTES = ["wave", "heart", "clap", "anger", "swear"] as const;
 export type ReactionEmote = (typeof REACTION_EMOTES)[number];
-/** 바로 누르는 즐겨찾기는 이 개수까지만. */
-export const EMOTE_FAV_MAX = 3;
 /** 비속어 이모지가 번갈아 그리는 검열 문구. 0 또는 1. */
 export const SWEAR_MARKS = ["#%^&$", "ㅅ#%^@"] as const;
 export type SwearMark = 0 | 1;

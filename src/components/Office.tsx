@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { OfficeScene } from "../game/OfficeScene";
 import { DEFAULT_HEARTBEAT, OfficeConnection, type Heartbeat } from "../game/net";
-import { CHAT_MAX_LEN, EMOTE_FAV_MAX, STATUS_DESC, STATUS_MIN_INTERVAL_MS, isRideId, isValidRoomName, memberPresenceLabel, STATUSES, STATUS_LABEL, clampPomoMin, type BoardPost, BOARD_MAX_POSTS, type ChatMessage, type ClientMsg, type DmMessage, type HeldItem, type PersonalNotes, type ReactionEmote, type RideId, type RoomMember, type ServerMsg, type Status, type UserState } from "../shared/protocol";
+import { CHAT_MAX_LEN, STATUS_DESC, STATUS_MIN_INTERVAL_MS, isRideId, isValidRoomName, memberPresenceLabel, STATUSES, STATUS_LABEL, clampPomoMin, type BoardPost, BOARD_MAX_POSTS, type ChatMessage, type ClientMsg, type DmMessage, type HeldItem, type PersonalNotes, type ReactionEmote, type RideId, type RoomMember, type ServerMsg, type Status, type UserState } from "../shared/protocol";
 import { nameKey } from "../shared/text";
 import { LAYOUT_LOCKED, MAP_IDS, MAP_LABEL, TILE, applyFurnitureEdit, defaultFurniture, getMap, type Furniture, type FurnitureKind, type FurnitureOp } from "../shared/map";
 import { VIEW_H } from "../game/iso";
@@ -17,9 +17,7 @@ import { fmt, usePomodoro, type PomodoroApi } from "./Pomodoro";
 import {
   defaultProgress,
   loadAccount,
-  loadEmoteFavs,
   loadTodayGoal,
-  saveEmoteFavs,
   saveProgress,
   saveTodayGoal,
   SHOP_SHOES,
@@ -155,8 +153,10 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   const selectedRef = useRef<Furniture | null>(null);
   selectedRef.current = selected;
   const [carrying, setCarrying] = useState<HeldItem>(null);
+  const carryingRef = useRef<HeldItem>(null);
+  carryingRef.current = carrying;
   const lastCupChange = useRef(-Infinity);
-  // 커피머신과 하단 버튼이 동일한 무료 소지품을 사용해요.
+  // 커피머신을 누르면 커피를 들고, 들고 있을 때 다시 누르면 맨손이 돼요.
   const holdCup = (item: "americano" | null) => {
     const now = performance.now();
     if (!meRef.current || now - lastCupChange.current < 220) return;
@@ -284,9 +284,6 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   const profileStatusRef = useRef<HTMLDivElement>(null);
   const [dockStatusOpen, setDockStatusOpen] = useState(false);
   const dockStatusRef = useRef<HTMLDivElement>(null);
-  const [emojiOpen, setEmojiOpen] = useState(false);
-  const emojiRef = useRef<HTMLDivElement>(null);
-  const [emoteFavs, setEmoteFavs] = useState<ReactionEmote[]>(loadEmoteFavs);
   const [personMenu, setPersonMenu] = useState<{ id: string; name: string; x: number; y: number } | null>(null);
   const [followId, setFollowId] = useState<string | null>(null);
   const todayTodos = todos.filter((t) => t.date === todayISO());
@@ -314,16 +311,14 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   }, []);
 
   useEffect(() => {
-    if (!dockStatusOpen && !emojiOpen && !statusMenu) return;
+    if (!dockStatusOpen && !statusMenu) return;
     const onPointer = (e: PointerEvent) => {
       if (dockStatusOpen && !dockStatusRef.current?.contains(e.target as Node)) setDockStatusOpen(false);
-      if (emojiOpen && !emojiRef.current?.contains(e.target as Node)) setEmojiOpen(false);
       if (statusMenu && !profileStatusRef.current?.contains(e.target as Node)) setStatusMenu(false);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       setDockStatusOpen(false);
-      setEmojiOpen(false);
       setStatusMenu(false);
     };
     window.addEventListener("pointerdown", onPointer);
@@ -332,11 +327,10 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
       window.removeEventListener("pointerdown", onPointer);
       window.removeEventListener("keydown", onKey);
     };
-  }, [dockStatusOpen, emojiOpen, statusMenu]);
+  }, [dockStatusOpen, statusMenu]);
 
   const sendEmote = (emote: ReactionEmote) => {
     connRef.current?.send({ t: "emote", emote });
-    setEmojiOpen(false);
   };
 
   useEffect(() => {
@@ -361,19 +355,6 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
     window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(null), 2500);
   };
-  const toggleEmoteFav = (id: ReactionEmote) => {
-    if (!emoteFavs.includes(id) && emoteFavs.length >= EMOTE_FAV_MAX) {
-      flash(`즐겨찾기는 ${EMOTE_FAV_MAX}개까지예요`);
-      return;
-    }
-    setEmoteFavs((prev) => {
-      const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
-      if (next.length > EMOTE_FAV_MAX) return prev;
-      saveEmoteFavs(next);
-      return REACTIONS.map((r) => r.id).filter((rid) => next.includes(rid));
-    });
-  };
-
   const speedNow = (p: PlayerProgress) => travelMult(p.shoes, p.ride);
 
   useEffect(() => {
@@ -413,8 +394,11 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
       onMove: (x, y, dir, moving) => connRef.current?.send({ t: "move", x, y, dir, moving }),
       onSeat: (kind) => setMyStatus(kind === "focus" ? "focus" : "chat", true),
       onInteract: (kind) => {
-        if (kind === "coffee") holdCup("americano");
-        else if (kind === "shop") setShopOpen(true);
+        if (kind === "coffee") {
+          const holding = carryingRef.current === "americano" || carryingRef.current === "iced";
+          holdCup(holding ? null : "americano");
+          flash(holding ? "맨손이 되었어요" : "☕ 커피를 들었어요");
+        } else if (kind === "shop") setShopOpen(true);
       },
       onWarp: (mapId) => {
         connRef.current?.send({ t: "warp", mapId });
@@ -1178,7 +1162,6 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
                           onClick={() => {
                             setStatusMenu((v) => !v);
                             setDockStatusOpen(false);
-                            setEmojiOpen(false);
                           }}
                         >
                           <i className={`status-dot ${myStatus ?? "chat"}`} />
@@ -1361,7 +1344,6 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
                   aria-controls="dock-status-menu"
                   onClick={() => {
                     setDockStatusOpen((v) => !v);
-                    setEmojiOpen(false);
                   }}
                   aria-label={"상태 변경, 현재 " + (myStatus ? STATUS_LABEL[myStatus] : "상태")}
                 >
@@ -1400,64 +1382,12 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
                   {(users[followId]?.name ?? "상대") + " 따라가는 중"}
                 </button>
               )}
-              <div className="dock-emoji-wrap" ref={emojiRef}>
-                <button
-                  type="button"
-                  className="dock-action"
-                  data-testid="dock-emoji"
-                  aria-haspopup="menu"
-                  aria-expanded={emojiOpen}
-                  aria-controls="dock-emoji-menu"
-                  aria-label="이모지"
-                  onClick={() => {
-                    setEmojiOpen((v) => !v);
-                    setDockStatusOpen(false);
-                  }}
-                >
-                  <span>😊</span>이모지
-                </button>
-                {emojiOpen && (
-                  <ul id="dock-emoji-menu" className="dock-emoji-menu" role="menu" aria-label="이모지" data-testid="dock-emoji-menu">
-                    {REACTIONS.map((e) => {
-                      const fav = emoteFavs.includes(e.id);
-                      return (
-                        <li key={e.id} role="none">
-                          <button type="button" role="menuitem" className="emoji-send" data-emote={e.id} data-testid={"emoji-" + e.id} onClick={() => sendEmote(e.id)}>
-                            <span>{e.icon}</span>
-                            {e.label}
-                          </button>
-                          <button
-                            type="button"
-                            className={fav ? "emoji-fav on" : "emoji-fav"}
-                            aria-pressed={fav}
-                            aria-label={fav ? e.label + " 즐겨찾기 해제" : e.label + " 즐겨찾기"}
-                            data-testid={"emoji-fav-" + e.id}
-                            onClick={() => toggleEmoteFav(e.id)}
-                          >
-                            {fav ? "★" : "☆"}
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </div>
-              {REACTIONS.filter((e) => emoteFavs.includes(e.id)).map((e) => (
+              {REACTIONS.map((e) => (
                 <button key={e.id} type="button" className="dock-action" data-emote={e.id} data-testid={"dock-emote-" + e.id} onClick={() => sendEmote(e.id)}>
                   <span>{e.icon}</span>
                   {e.label}
                 </button>
               ))}
-              <button
-                type="button"
-                className="dock-action"
-                data-testid="dock-coffee"
-                aria-pressed={carrying === "americano"}
-                title={carrying === "americano" ? "아메리카노 내려놓기" : "아메리카노 들기"}
-                onClick={() => holdCup(carrying === "americano" ? null : "americano")}
-              >
-                <span>☕</span>{carrying === "americano" ? "내려놓기" : "커피"}
-              </button>
               <button
                 type="button"
                 className={chatOpen ? "dock-action dock-chat active" : "dock-action dock-chat"}

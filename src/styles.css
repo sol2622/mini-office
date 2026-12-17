@@ -1009,51 +1009,6 @@ h1, h2, h3 { margin: 0; }
 }
 .dock-status-menu button:hover,
 .dock-status-menu button.on { background: #fff0f2; color: #a8455d; }
-.dock-emoji-wrap { position: relative; }
-.dock-emoji-menu {
-  position: absolute;
-  right: 0;
-  bottom: calc(100% + 6px);
-  z-index: 40;
-  min-width: 196px;
-  margin: 0;
-  padding: 6px;
-  list-style: none;
-  border: 1px solid #efdadd;
-  border-radius: 14px;
-  background: #fffdfb;
-  box-shadow: 0 10px 24px rgba(159, 105, 112, 0.18);
-}
-.dock-emoji-menu li { display: flex; align-items: center; gap: 4px; }
-.dock-emoji-menu .emoji-send {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
-  padding: 8px 10px;
-  font-size: 12px;
-  font-weight: 700;
-  color: #5b5150;
-  text-align: left;
-}
-.dock-emoji-menu .emoji-send span { font-size: 16px; }
-.dock-emoji-menu .emoji-send:hover { background: #fff0f2; color: #a8455d; }
-.dock-emoji-menu .emoji-fav {
-  width: 44px;
-  height: 44px;
-  flex: none;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
-  color: #b9a3a6;
-  font-size: 18px;
-}
-.dock-emoji-menu .emoji-fav.on { color: #e0a020; }
-.dock-emoji-menu .emoji-fav:hover { background: #fff0f2; }
 .dock-actions {
   display: flex;
   align-items: center;
@@ -1750,8 +1705,8 @@ h1, h2, h3 { margin: 0; }
   }
   .dock-me, .dock-actions { display: contents; }
   .dock-me > :not(.dock-status):not(.dock-status-wrap) { display: none; }
-  .dock-status-wrap, .dock-emoji-wrap { min-width: 0; }
-  .dock-status-wrap .dock-status, .dock-emoji-wrap > .dock-action { width: 100%; justify-content: center; }
+  .dock-status-wrap { min-width: 0; }
+  .dock-status-wrap .dock-status { width: 100%; justify-content: center; }
   .bottom-dock .hotbar { grid-column: 1 / -1; order: -1; border: 0; padding: 0; width: auto; justify-content: center; gap: 6px; }
   .hotbar-slot { width: 44px; height: 44px; }
   .dock-action, .dock-status, .dock-sound {

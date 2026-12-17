@@ -185,23 +185,19 @@ await A.screenshot({ path: `${SHOTS}/3-office-two-users.png` });
 await B.screenshot({ path: `${SHOTS}/4-office-user-b.png` });
 
 // 이모트
-await B.click('[data-testid="dock-emoji"]');
-await B.click('[data-testid="emoji-heart"]');
+await B.click('[data-testid="dock-emote-heart"]');
 ok(await waitFor(() => A.evaluate((id) => window.__office.scene.avatars.get(id).emotes.length > 0, bId), 2000, 50), "B 하트 이모트가 A 화면에 뜸");
 await sleep(450);
-await B.click('[data-testid="dock-emoji"]');
-await B.click('[data-testid="emoji-clap"]');
+await B.click('[data-testid="dock-emote-clap"]');
 ok(await waitFor(() => A.evaluate((id) => window.__office.scene.avatars.get(id).emotes.some((e) => e.frames?.length === 2), bId), 2000, 50), "B 박수 이모트(짝짝 애니메이션)가 A 화면에 뜸");
 
 // 이모트 텍스처는 종류마다 한 번만 만들어 공유해요(같은 이모트 여러 개 = 같은 텍스처, 스프라이트가 사라져도 텍스처는 살아 있음)
 {
   await sleep(1600);
-  await B.click('[data-testid="dock-emoji"]');
-  await B.click('[data-testid="emoji-heart"]');
+  await B.click('[data-testid="dock-emote-heart"]');
   ok(await waitFor(() => A.evaluate((id) => window.__office.scene.avatars.get(id).emotes.length >= 1, bId), 2000, 50), "하트 #1 표시");
   await sleep(550);
-  await B.click('[data-testid="dock-emoji"]');
-  await B.click('[data-testid="emoji-heart"]');
+  await B.click('[data-testid="dock-emote-heart"]');
   ok(await waitFor(() => A.evaluate((id) => window.__office.scene.avatars.get(id).emotes.length >= 2, bId), 2000, 50), "하트 #2 표시");
   const shared = await A.evaluate((id) => {
     const em = window.__office.scene.avatars.get(id).emotes.filter((e) => !e.frames);
@@ -215,8 +211,7 @@ ok(await waitFor(() => A.evaluate((id) => window.__office.scene.avatars.get(id).
     return { sprites: t.length, stats: window.__office.scene.textureStats() };
   });
   ok(alive.stats.emoteKinds <= 6 && alive.sprites === 0, `이모트 스프라이트가 사라져도 공유 텍스처는 유지, 종류 ${alive.stats.emoteKinds}개 ≤ 6`);
-  await B.click('[data-testid="dock-emoji"]');
-  await B.click('[data-testid="emoji-heart"]');
+  await B.click('[data-testid="dock-emote-heart"]');
   ok(await waitFor(() => A.evaluate((id) => window.__office.scene.avatars.get(id).emotes.some((e) => !e.node.destroyed && !e.node.texture.destroyed), bId), 2000, 50), "스프라이트가 사라진 뒤에도 하트가 다시 정상적으로 그려짐(텍스처 살아 있음)");
 }
 
@@ -271,9 +266,21 @@ if (FULL) {
   const corrCoffee = await B.evaluate(() => window.__office.scene.corrections);
   const arrivedCoffee = await waitFor(async () => { const p = await posOf(B, bId); return p.x === 2 * 32 + 16 && p.y === 4 * 32 + 16; }, 15000, 50);
   ok(arrivedCoffee, `B가 커피머신 앞 타일(2,4)에 도착 (서버 보정 ${(await B.evaluate(() => window.__office.scene.corrections)) - corrCoffee}회, 현재 ${JSON.stringify(await posOf(B, bId))})`);
-  await clickTile(B, 1, 4);
-  ok(await waitFor(async () => (await B.$(".toast")) && (await B.$eval(".toast", (e) => e.innerText)).includes("커피")), "커피머신 클릭 → 반응 토스트");
-  ok(await waitFor(() => A.evaluate((id) => window.__office.scene.avatars.get(id).emotes.length > 0, bId), 2000, 50), "커피 반응이 A 화면에도 보임");
+  const clickCoffee = async (p) => {
+    const r = await p.$eval(".office-canvas", (c) => { const b = c.getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height }; });
+    const t = await p.evaluate(() => {
+      const scene = window.__office.scene;
+      const cs = scene.coffeeSprite;
+      return { x: (cs.x + 64 * cs.scale.x) / scene.app.screen.width, y: (cs.y + 80 * cs.scale.y) / scene.app.screen.height };
+    });
+    await p.mouse.click(r.x + t.x * r.w, r.y + t.y * r.h);
+  };
+  await clickCoffee(B);
+  ok(await waitFor(async () => (await B.$(".toast")) && (await B.$eval(".toast", (e) => e.innerText)).includes("커피")), "커피머신 클릭 → 커피를 들어요");
+  ok(await waitFor(() => A.evaluate((id) => window.__office.scene.avatars.get(id).held === "americano", bId), 4000, 50), "다른 화면에도 커피가 들려요");
+  await sleep(300);
+  await clickCoffee(B);
+  ok(await waitFor(() => B.evaluate((id) => !window.__office.scene.avatars.get(id).held, bId), 4000, 50), "커피머신을 다시 누르면 맨손이 돼요");
 
   // 메시지 길이 제한 & 도배 제한
   await sleep(5200);
