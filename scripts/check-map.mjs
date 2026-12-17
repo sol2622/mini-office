@@ -248,17 +248,7 @@ for (const [mapId, map] of Object.entries(MAPS)) {
   }
   const af = expectOk("소파 추가", applyFurnitureEdit(L, { op: "add", kind: "sofaSet", x: 2, y: 14 }, "office", opts));
   if (af && af.list.filter((o) => o.kind === "sofa").length !== 7) bad("소파를 추가하면 자리 3개가 생겨야 함");
-  // 포탈: 옮기기·돌리기·추가, 마지막 포탈은 못 지움
-  const pm = expectOk("포탈 옮기기", applyFurnitureEdit(L, { op: "move", id: "portal-plaza", x: 8, y: 12 }, "office", opts));
-  if (pm && get(pm.list, "portal-plaza").portalTo !== "plaza") bad("포탈을 옮겨도 목적지는 그대로여야 함");
-  const pr = expectOk("포탈 돌리기", applyFurnitureEdit(L, { op: "rotate", id: "portal-plaza" }, "office", opts));
-  if (pr && (get(pr.list, "portal-plaza").w !== 1 || get(pr.list, "portal-plaza").h !== 2)) bad("포탈 돌리기: 2x1 → 1x2");
-  expectErr("마지막 포탈 지우기", applyFurnitureEdit(L, { op: "delete", id: "portal-plaza" }, "office", opts));
-  const pa = expectOk("포탈 추가", applyFurnitureEdit(L, { op: "add", kind: "portal", x: 12, y: 9 }, "office", opts));
-  if (pa) {
-    if (get(pa.list, pa.id).portalTo !== "plaza") bad("오피스에 추가한 포탈은 광장으로 가야 함");
-    expectOk("포탈 하나 더 있으면 지우기", applyFurnitureEdit(pa.list, { op: "delete", id: "portal-plaza" }, "office", opts));
-  }
+  expectErr("포탈 추가 차단", applyFurnitureEdit(L, { op: "add", kind: "portal", x: 12, y: 9 }, "office", opts));
   // 막힌 스폰은 가까운 빈칸으로
   const blockedDef = buildMapDef("office", [...L, { id: "x", kind: "plant", x: 7, y: 5, w: 1, h: 1, solid: true }]);
   const sp = safeSpawn(blockedDef, [[7 * TILE + 16, 5 * TILE + 16]]);
@@ -320,16 +310,8 @@ for (const [mapId, map] of Object.entries(MAPS)) {
     if (afterDelete.some((o) => o.id === "plant-r")) bad("지운 화분이 다시 나타남");
     if (!afterDelete.some((o) => o.id === "window1")) bad("저장 때문에 벽 장식이 빠짐");
     const opts2 = { occupied: [], newId: () => "e-test" };
-    const spun = applyFurnitureEdit(defaultFurniture("office"), { op: "rotate", id: "portal-plaza" }, "office", opts2);
-    if (!spun.ok) bad("포탈 돌리기 실패");
-    else {
-      const patch = layoutPatchFromList(spun.list, "office");
-      const back = resolveLayout("office", patch);
-      const portal = back.find((o) => o.id === "portal-plaza");
-      if (!portal || portal.w !== 1 || portal.h !== 2 || portal.facing !== "E") bad("돌린 포탈이 저장 뒤에 풀림");
-      const again = layoutPatchFromList(back, "office");
-      if (JSON.stringify(again) !== JSON.stringify(patch)) bad("배치 차이가 왕복하면 달라짐");
-    }
+    const legacyPortal = { id: "legacy", kind: "portal", x: 7, y: 13, w: 2, h: 1, solid: false, interactive: "portal", portalTo: "plaza" };
+    if (resolveLayout("office", { edits: [], deleted: [], added: [legacyPortal] }).some(o => o.kind === "portal")) bad("이전 포탈이 다시 나타남");
     const shifted = applyFurnitureEdit(defaultFurniture("office"), { op: "move", id: "plant-r", x: 14, y: 6 }, "office", opts2);
     if (!shifted.ok) bad("화분 옮기기 실패");
     else {
@@ -337,7 +319,7 @@ for (const [mapId, map] of Object.entries(MAPS)) {
       const back = resolveLayout("office", patch);
       const plantR = back.find((o) => o.id === "plant-r");
       if (!plantR || plantR.x !== 14 || plantR.y !== 6) bad("옮긴 화분이 왕복 뒤에 풀림");
-      if (back.find((o) => o.id === "portal-plaza")?.x !== 7) bad("손대지 않은 포탈 위치가 바뀜");
+      if (JSON.stringify(layoutPatchFromList(back, "office")) !== JSON.stringify(patch)) bad("배치 차이가 왕복하면 달라짐");
       const sofaN = (list) => list.filter((o) => o.kind === "sofa").length;
       if (sofaN(back) !== sofaN(defaultFurniture("office"))) bad("손대지 않은 소파 자리가 저장 뒤에 달라짐");
     }

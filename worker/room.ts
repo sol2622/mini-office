@@ -747,6 +747,7 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
         return;
       }
       case "warp": {
+        if (msg.mapId === "plaza" || user.mapId !== "plaza") return;
         if (!isMapId(msg.mapId)) {
           this.strike(ws, a, STRIKE.malformed, now);
           return;

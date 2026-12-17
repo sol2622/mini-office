@@ -1149,7 +1149,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
                     )}
                   </div>
                   <div className="map-caption">
-                    <span>✦</span> 바닥 클릭=이동 · 의자 클릭=착석 · 포탈로 광장
+                    <span>✦</span> 바닥 클릭=이동 · 의자 클릭=착석
                     <span className="caption-divider">·</span>
                     <span className="spacer" />
                     <span className="map-legend">
