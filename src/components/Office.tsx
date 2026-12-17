@@ -58,7 +58,6 @@ const REACTIONS: { id: ReactionEmote; icon: string; label: string }[] = [
   { id: "heart", icon: "❤️", label: "하트" },
   { id: "clap", icon: "👏", label: "응원" },
   { id: "anger", icon: "😠", label: "분노" },
-  { id: "swear", icon: "#%^", label: "비속어" },
 ];
 
 type MemberRow = {

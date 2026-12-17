@@ -13,19 +13,19 @@ export const STATUS_DESC: Record<Status, string> = {
   away: "잠시 자리를 비웠어요.",
 };
 
-/** 작업실 멤버 목록에 보여 주는 말. 접속 중이면 온라인(대화가능·집중중), 자리비움, 아니면 오프라인. */
+/** 작업실 멤버 목록에 보여 주는 말. 대화가능, 온라인 (집중중), 자리비움 또는 오프라인. */
 export function memberPresenceLabel(status: Status | "offline"): string {
   if (status === "offline") return "오프라인";
   if (status === "away") return "자리비움";
   if (status === "focus") return "온라인 (집중중)";
-  return "온라인 (대화가능)";
+  return "대화가능";
 }
 
 export type Emote = "wave" | "heart" | "clap" | "anger" | "swear" | "coffee";
 export const EMOTES: readonly Emote[] = ["wave", "heart", "clap", "anger", "swear", "coffee"];
-export const EMOTE_LABEL: Record<Emote, string> = { wave: "손 흔들기", heart: "하트", clap: "박수", anger: "분노", swear: "비속어", coffee: "커피" };
+export const EMOTE_LABEL: Record<Emote, string> = { wave: "손 흔들기", heart: "하트", clap: "박수", anger: "분노", swear: "분노", coffee: "커피" };
 /** 하단 이모지 목록에 들어가는 반응. 커피 들기는 여기 없어요. */
-export const REACTION_EMOTES = ["wave", "heart", "clap", "anger", "swear"] as const;
+export const REACTION_EMOTES = ["wave", "heart", "clap", "anger"] as const;
 export type ReactionEmote = (typeof REACTION_EMOTES)[number];
 /** 비속어 이모지가 번갈아 그리는 검열 문구. 0 또는 1. */
 export const SWEAR_MARKS = ["#%^&$", "ㅅ#%^@"] as const;
