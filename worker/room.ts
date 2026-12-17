@@ -57,7 +57,9 @@ import {
   STATUSES,
   cleanChat,
   cleanPost,
+  readNotes,
   type BoardPost,
+  type PersonalNotes,
   type ChatMessage,
   type ClientMsg,
   type DmMessage,
@@ -107,6 +109,8 @@ const SERVER_FOOT_TOLERANCE = 0;
 const EMPTY_AT_KEY = "emptyAt";
 /** 방별 게시판(글 배열). 배포나 빈 방 정리로 글을 고치거나 지우지 않아요. 작성자만 지울 수 있어요. */
 const BOARD_KEY = "board";
+/** 이름별 개인 글. 코드가 바뀌어도 이 값을 다시 쓰지 않아요. */
+const notesKey = (name: string) => "notes:" + nameKey(name);
 /** 맵별 편집된 가구 배치(편집한 적 없으면 키가 없고 기본 배치를 써요). 빈 방 정리에도 지우지 않아요. */
 const layoutKey = (m: MapId) => "layout:" + m;
 
@@ -305,6 +309,11 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
     else await this.ctx.storage.delete(BOARD_KEY);
   }
 
+  /** 이 사람 이름으로 저장된 글을 그대로 읽어요. 없으면 null. 저장값은 건드리지 않아요. */
+  private async loadNotes(name: string): Promise<PersonalNotes | null> {
+    return readNotes(await this.ctx.storage.get(notesKey(name)));
+  }
+
   /** 편집 차이(맵별). 예전 전체 목록은 읽을 때 차이로 바꾸고, 손대지 않은 가구는 기본 배치를 따라요. */
   private async loadLayouts(): Promise<Partial<Record<MapId, LayoutPatch>>> {
     if (!this.layouts) {
@@ -472,10 +481,11 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
       ws.serializeAttachment(a);
       const chat = await this.loadChat();
       const board = await this.loadBoard();
+      const notes = await this.loadNotes(user.name);
       const stored = await this.loadLayouts();
       const layouts: Partial<Record<MapId, Furniture[]>> = {};
       for (const m of MAP_IDS) if (stored[m]) layouts[m] = (await this.mapDef(m)).furniture;
-      this.send(ws, { t: "welcome", you: user.id, users: [user, ...others.map((o) => o.user)], chat: chat.slice(-50), board, layouts });
+      this.send(ws, { t: "welcome", you: user.id, users: [user, ...others.map((o) => o.user)], chat: chat.slice(-50), board, layouts, notes });
       this.broadcast({ t: "joined", user }, ws);
       await this.reschedule(); // 이제 join 타임아웃 대상이 아니에요
       return;
@@ -637,6 +647,15 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
         }
         await this.saveBoard(board.filter((p) => p.id !== msg.id));
         this.broadcast({ t: "board_delete", id: msg.id });
+        return;
+      }
+      case "notes": {
+        const notes = readNotes(msg);
+        if (!notes) {
+          this.send(ws, { t: "error", code: "bad_message", message: "저장할 글 형식이 올바르지 않아요." });
+          return;
+        }
+        await this.ctx.storage.put(notesKey(user.name), notes);
         return;
       }
       case "status": {
