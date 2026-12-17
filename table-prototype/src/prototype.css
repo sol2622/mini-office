@@ -1,0 +1,11 @@
+:root{font-family:system-ui,"Malgun Gothic",sans-serif;color:#514447;background:#f6f0ed}
+*{box-sizing:border-box}
+body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:16px}
+main{width:min(100%,800px)}
+h1{font-size:20px;margin:0 0 5px}
+p{margin:0 0 16px;font-size:14px;color:#776768}
+#viewport{position:relative;overflow:hidden;aspect-ratio:400/270;border:1px solid #ead0c5;border-radius:14px;background:#f8e7d0;touch-action:none}
+#scene{position:absolute;touch-action:none}
+.office-canvas{display:block;width:100%!important;height:100%!important;touch-action:none}
+footer{display:flex;align-items:center;justify-content:space-between;margin-top:10px;font-size:14px}
+button{height:44px;border:1px solid #e4c7c9;border-radius:10px;background:#fffdfb;color:#514447;padding:0 16px;cursor:pointer}
