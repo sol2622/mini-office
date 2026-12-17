@@ -7,8 +7,7 @@ import { FACING_DELTA, OPPOSITE, TILE, applyFurnitureEdit, editTarget, getMap, i
 import { MOVE_MAX_STEP_PX, MOVE_MIN_INTERVAL_MS, MOVE_SPEED, STATUS_LABEL, type Dir, type Emote, type HeldItem, type RideId, type Status, type SwearMark, type TimerState, type UserState } from "../shared/protocol";
 import { MAX_SPEED_MULT, RIDES, rideAnimFrame } from "../shared/rides";
 import { RIDE_COLS, RIDE_GROUND, RIDE_H, RIDE_ROWS, RIDE_W, buildRideSheet } from "./rideArt";
-import { DIR_ROWS, FRAME_H, SIT_FRAME, WALK_CYCLE } from "../avatar/draw";
-import { buildIllustratedSheet, ILLUSTRATION_H, ILLUSTRATION_W, ILLUSTRATION_RES } from "../avatar/drawIllustrated";
+import { DIR_ROWS, FRAME_H, FRAME_W, SIT_FRAME, WALK_CYCLE, buildAvatarSheet } from "../avatar/draw";
 import { FRAME_H_HQ, FRAME_W_HQ, buildAvatarSheetHq } from "../avatar/drawHq";
 import { FURNITURE_ART } from "../assets/manifest";
 import { ART_RES, cachedFurnitureArt, drawBackground, invalidateFurnitureCache, trimFurnitureCache } from "./art";
@@ -899,7 +898,7 @@ export class OfficeScene {
     const row = back ? 2 : 0;
     const frame = rideAnimFrame(a.ride, a.animT, moving);
     const flip = a.dir === "right" || a.dir === "left";
-    const s = this.quality === "high" ? this.avatarScale() : CHAR_SCALE;
+    const s = this.avatarScale();
     const rock = a.ride === "board" ? Math.sin(a.animT * RIDES.board.anim) * 0.08 : 0;
     for (const [sp, r] of [
       [a.rideBack, row],
@@ -979,27 +978,25 @@ export class OfficeScene {
     if (!n) return;
     // 앵커가 발(0.5,1)이라 로컬 y는 음수 = 위
     const fh = this.avatarFrameH();
-    const unit = this.quality === "high" ? 1 : ILLUSTRATION_RES;
-    n.scale.set(unit);
     const handY = -fh * 0.42;
     switch (a.dir) {
       case "down":
-        n.x = 14 * unit;
+        n.x = 14;
         n.y = handY;
         n.zIndex = 2;
         break;
       case "up":
-        n.x = -12 * unit;
-        n.y = handY - 2 * unit;
+        n.x = -12;
+        n.y = handY - 2;
         n.zIndex = -1;
         break;
       case "left":
-        n.x = -16 * unit;
+        n.x = -16;
         n.y = handY;
         n.zIndex = 2;
         break;
       case "right":
-        n.x = 16 * unit;
+        n.x = 16;
         n.y = handY;
         n.zIndex = 2;
         break;
@@ -1007,24 +1004,20 @@ export class OfficeScene {
   }
 
   private avatarScale() {
-    // Smooth 4× illustrations keep the same on-screen size as the original 24×32 sprites.
-    return this.quality === "high" ? CHAR_SCALE * (FRAME_H / FRAME_H_HQ) : CHAR_SCALE / ILLUSTRATION_RES;
+    // HQ 프레임이 커서 스케일만 줄여, 화면上 비율은 중(CHAR_SCALE)과 같게 맞춰요
+    return this.quality === "high" ? CHAR_SCALE * (FRAME_H / FRAME_H_HQ) : CHAR_SCALE;
   }
 
   private avatarFrameH() {
-    return this.quality === "high" ? FRAME_H_HQ : ILLUSTRATION_H;
-  }
-
-  private avatarFrameW() {
-    return this.quality === "high" ? FRAME_W_HQ : ILLUSTRATION_W;
+    return this.quality === "high" ? FRAME_H_HQ : FRAME_H;
   }
 
   private makeFrames(cfg: AvatarConfig): { sheet: Texture; frames: Texture[][] } {
     const hq = this.quality === "high";
-    const fw = hq ? FRAME_W_HQ : ILLUSTRATION_W;
-    const fh = hq ? FRAME_H_HQ : ILLUSTRATION_H;
-    const sheet = ownTex(hq ? buildAvatarSheetHq(cfg) : buildIllustratedSheet(cfg));
-    sheet.source.scaleMode = "linear";
+    const fw = hq ? FRAME_W_HQ : FRAME_W;
+    const fh = hq ? FRAME_H_HQ : FRAME_H;
+    const sheet = ownTex(hq ? buildAvatarSheetHq(cfg) : buildAvatarSheet(cfg));
+    if (hq) sheet.source.scaleMode = "linear";
     this.sheetsMade++;
     const cols = hq ? 3 : SIT_FRAME + 1;
     const frames = DIR_ROWS.map((_, row) =>
@@ -1452,8 +1445,8 @@ export class OfficeScene {
   /** 다른 사람의 그림 위를 눌렀는지 */
   private personAt(pos: { x: number; y: number }): Avatar | null {
     const scale = this.avatarScale();
-    const w = this.avatarFrameW() * scale * 0.72;
-    const h = this.avatarFrameH() * scale * 0.92;
+    const w = FRAME_W * scale * 0.72;
+    const h = FRAME_H * scale * 0.92;
     let best: Avatar | null = null;
     let bestY = -Infinity;
     for (const a of this.avatars.values()) {
