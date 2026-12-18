@@ -13,7 +13,7 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
 
-    if (url.pathname === "/ws") {
+    if (url.pathname === "/ws" || url.pathname === "/test/ws") {
       // 다른 사이트(또는 Origin 없는 클라이언트)가 사용자 브라우저를 통해 방에 붙는 걸 막아요.
       if (!isAllowedOrigin(request.headers.get("Origin"))) {
         return new Response("허용되지 않은 Origin이에요.", { status: 403 });
@@ -21,7 +21,7 @@ export default {
       if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
         return new Response("WebSocket 연결만 받아요.", { status: 426 });
       }
-      const room = url.searchParams.get("room") ?? "main";
+      const room = url.pathname === "/test/ws" ? "asset-test" : url.searchParams.get("room") ?? "main";
       if (!isValidRoomName(room)) return new Response("잘못된 방 이름이에요.", { status: 400 });
       // 오피스 방 하나 = Durable Object 하나
       const stub = env.OFFICE_ROOM.get(env.OFFICE_ROOM.idFromName(room));

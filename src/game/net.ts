@@ -37,7 +37,7 @@ export class OfficeConnection {
   ) {
     this.hb = heartbeat;
     const proto = location.protocol === "https:" ? "wss:" : "ws:";
-    this.url = `${proto}//${location.host}/ws?room=${encodeURIComponent(room)}`;
+    this.url = `${proto}//${location.host}${location.pathname.startsWith("/test") ? "/test/ws" : "/ws"}?room=${encodeURIComponent(room)}`;
     this.join = join;
     this.onMsg = onMsg;
     this.onState = onState;

@@ -12,6 +12,7 @@ import {
 } from "./limits";
 import { parseAvatar, validateName, type AvatarConfig } from "../src/shared/avatar";
 import { nameKey } from "../src/shared/text";
+import { testFurniture } from "../src/shared/testLayout";
 import {
   FOOT_HALF_H,
   FOOT_HALF_W,
@@ -146,6 +147,7 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
   /** 편집된 배치(맵별, 없으면 기본). null = 아직 저장소에서 안 읽음 */
   private layouts: Partial<Record<MapId, LayoutPatch>> | null = null;
   private mapDefs: Partial<Record<MapId, MapDef>> = {};
+  private testRoom: boolean | null = null;
   constructor(ctx: DurableObjectState, env: LimitEnv) {
     super(ctx, env);
     // 하트비트: 클라이언트가 보내는 "ping"에는 런타임이 DO를 깨우지 않고 바로 "pong"으로 답해요.
@@ -154,6 +156,10 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
   }
 
   async fetch(request: Request): Promise<Response> {
+    if (new URL(request.url).pathname === "/test/ws") {
+      this.testRoom = true;
+      await this.ctx.storage.put("assetTestRoom", true);
+    }
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
       return new Response("Expected WebSocket", { status: 426 });
     }
@@ -426,9 +432,10 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
   /** 이 방의 맵 정의(충돌·자리). 편집 차이가 있으면 기본 배치 위에 덮어서 만들어요. */
   private async mapDef(mapId: MapId): Promise<MapDef> {
     const layouts = await this.loadLayouts();
+    if (this.testRoom === null) this.testRoom = (await this.ctx.storage.get<boolean>("assetTestRoom")) === true;
     let d = this.mapDefs[mapId];
     if (!d) {
-      d = layouts[mapId] ? buildMapDef(mapId, resolveLayout(mapId, layouts[mapId]!)) : getMap(mapId);
+      d = this.testRoom && mapId === "office" ? buildMapDef("office", testFurniture()) : layouts[mapId] ? buildMapDef(mapId, resolveLayout(mapId, layouts[mapId]!)) : getMap(mapId);
       this.mapDefs[mapId] = d;
     }
     return d;
@@ -580,7 +587,7 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
       const notes = await this.loadNotes(user.name);
       const stored = await this.loadLayouts();
       const layouts: Partial<Record<MapId, Furniture[]>> = {};
-      for (const m of MAP_IDS) if (stored[m]) layouts[m] = (await this.mapDef(m)).furniture;
+      for (const m of MAP_IDS) if (stored[m] || (this.testRoom && m === "office")) layouts[m] = (await this.mapDef(m)).furniture;
       const present = [user, ...others.map((o) => o.user)];
       const online = new Map(present.map((u) => [nameKey(u.name), u.id]));
       const members = this.membersOf(await this.loadRoster());

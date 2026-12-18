@@ -14,6 +14,9 @@ import {
   drawWarmWindowLight,
 } from "./photoreal";
 import type { FurnitureKey } from "../assets";
+import { referenceBackground, referenceFurniture } from "./testArt/referenceArt";
+
+const testArt = typeof location !== "undefined" && location.pathname.startsWith("/test");
 
 /** 지금 그리고 있는 그림의 디테일 단계(0 기본 = '하', 1 = '중', 2 = '상'). drawBackground/drawFurniture가 정해요. */
 let curLevel = 0;
@@ -252,6 +255,7 @@ const worldProj: Proj = (a, b, z) => toScreen(a * TILE, b * TILE, z);
 
 /** 벽(두 면), 바닥, 러그, 벽걸이(창문·화이트보드)까지 한 장에 그린 배경. level 0=하, 1=중, 2=상 */
 export function drawBackground(level = 0, mapId: MapId = "office"): HTMLCanvasElement {
+  if (testArt && mapId === "office") return referenceBackground();
   curLevel = level;
   if (mapId === "plaza") return drawPlazaBackground(level);
 
@@ -1564,6 +1568,10 @@ function furnitureKey(it: Furniture): string {
   return `${it.kind}:${it.w}x${it.h}${variant}${extra}`;
 }
 export function cachedFurnitureArt(it: Furniture, level = 0): { key: string; art: FurnitureArt } | null {
+  if (testArt) {
+    const art = referenceFurniture(it);
+    return art ? { key: "test-art:" + it.id, art } : null;
+  }
   const key = `${level}|${furnitureKey(it)}`;
   if (!furnitureCache.has(key)) furnitureCache.set(key, drawFurniture(it, level));
   const art = furnitureCache.get(key);
