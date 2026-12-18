@@ -27,6 +27,9 @@ import {
 import { VIEW_H, VIEW_W, depthOf, toFloor, toScreen } from "./iso";
 import { ANGER_SCALE, CLAP_FRAME_SEC, CLAP_SCALE, SWEAR_SCALE, clapFrames, emoteCanvas, swearFrames } from "./emotes";
 import { canvasMeasure, wrapWords } from "./textwrap";
+import { avatars as testAvatars, loadReferenceArt, specs as testSpecs, scale as testScale } from "./testArt/referenceArt";
+
+const isTestArt = typeof location !== "undefined" && location.pathname.startsWith("/test");
 
 const SPEED = MOVE_SPEED; // 바닥 px/s (서버 과속 검증과 같은 값)
 const CHAR_SCALE = 1.5;
@@ -248,6 +251,7 @@ export class OfficeScene {
   }
 
   async init(host: HTMLElement) {
+    if (isTestArt) await loadReferenceArt();
     await this.app.init({
       width: VIEW_W,
       height: VIEW_H,
@@ -1004,15 +1008,26 @@ export class OfficeScene {
   }
 
   private avatarScale() {
+    if (isTestArt) return testScale;
     // HQ 프레임이 커서 스케일만 줄여, 화면上 비율은 중(CHAR_SCALE)과 같게 맞춰요
     return this.quality === "high" ? CHAR_SCALE * (FRAME_H / FRAME_H_HQ) : CHAR_SCALE;
   }
 
   private avatarFrameH() {
+    if (isTestArt) return 144;
     return this.quality === "high" ? FRAME_H_HQ : FRAME_H;
   }
 
   private makeFrames(cfg: AvatarConfig): { sheet: Texture; frames: Texture[][] } {
+    if (isTestArt) {
+      const atlas = testAvatars.get(cfg.accessory === "headphones" ? "phones" : cfg.hair === "bob" ? "rose" : "brown");
+      if (atlas) {
+        const sheet = ownTex(atlas);
+        sheet.source.scaleMode = "linear";
+        this.sheetsMade++;
+        return { sheet, frames: DIR_ROWS.map((_, row) => [0, 1, 2, 3].map(f => new Texture({ source: sheet.source, frame: new Rectangle(f * 112, row * 144, 112, 144) }))) };
+      }
+    }
     const hq = this.quality === "high";
     const fw = hq ? FRAME_W_HQ : FRAME_W;
     const fh = hq ? FRAME_H_HQ : FRAME_H;
@@ -1331,7 +1346,7 @@ export class OfficeScene {
     const sprites = [...this.spriteOwner.keys()].sort((a, b) => b.zIndex - a.zIndex);
     for (const sp of sprites) {
       const own = this.spriteOwner.get(sp)!;
-      if (own.it.kind === "rug") continue;
+      if (own.it.kind === "rug" || (isTestArt && !own.it.seat && !own.it.solid && !testSpecs.get(own.it.id)?.block)) continue;
       if (!this.hitOpaque(sp, own.canvas, pos)) continue;
       if (own.it.seat) return own.it;
       // 소파 세트 그림이 방석 칸을 가리면, 그 아래 누른 방석을 찾아요.
@@ -1589,6 +1604,11 @@ export class OfficeScene {
     const me = this.me();
     if (!me) return;
     const pos = e.getLocalPosition(this.app.stage);
+    if (isTestArt) {
+      const top = [...this.spriteOwner.entries()].sort(([a], [b]) => b.zIndex - a.zIndex)
+        .find(([sp, own]) => own.it.kind !== "rug" && (own.it.seat || own.it.solid || testSpecs.get(own.it.id)?.block) && this.hitOpaque(sp, own.canvas, pos));
+      if (top && (top[1].it.solid || testSpecs.get(top[1].it.id)?.block)) return;
+    }
     if (!this.editMode) {
       const person = this.personAt(pos);
       if (person) {
@@ -1667,6 +1687,12 @@ export class OfficeScene {
     // 의자·벤치·소파: 그림(등받이)이나 자리 칸을 누르면 그 칸으로 걸어가요. 도착해서 멈추면 앉기가 확정돼요.
     const drawnSeat = this.seatSpriteAt(pos);
     if (drawnSeat) {
+      if (isTestArt && drawnSeat.id === "sofa") {
+        const art = testSpecs.get("sofa");
+        const fraction = art ? Math.max(0, Math.min(.999, (pos.x / testScale - art.x - 40) / (art.w - 80))) : .5;
+        this.approachSeat(drawnSeat, drawnSeat.x, drawnSeat.y + 2 - Math.floor(fraction * 3));
+        return;
+      }
       this.approachSeat(drawnSeat, tx, ty);
       return;
     }
@@ -1970,6 +1996,13 @@ export class OfficeScene {
       else if (walking) frame = WALK_CYCLE[Math.floor(a.animT * 8) % WALK_CYCLE.length];
       a.sprite.texture = rowFrames[Math.min(frame, rowFrames.length - 1)];
       const sp = toScreen(a.x, a.y, sitting ? SIT_LIFT : 0);
+      const seatItem = sitting && isTestArt ? this.mapFurniture().find(it => it.seat && Math.floor(a.x / TILE) >= it.x && Math.floor(a.x / TILE) < it.x + it.w && Math.floor(a.y / TILE) >= it.y && Math.floor(a.y / TILE) < it.y + it.h) : undefined;
+      const seatArt = seatItem && testSpecs.get(seatItem.id);
+      if (seatArt?.sit) {
+        const offset = seatItem?.id === "sofa" ? Math.floor(a.y / TILE) - 10 : 0;
+        sp.x = (seatArt.sit[0] - offset * 72) * testScale;
+        sp.y = (seatArt.sit[1] + offset * 23) * testScale - 11;
+      }
       // 중·상: 서 있을 때 숨쉬기, 걸을 때 위아래 통통 + 좌우 기울기
       let bob = 0;
       let tilt = 0;
@@ -2005,7 +2038,7 @@ export class OfficeScene {
         const cz = depthOf((truck.x + truck.w / 2) * TILE, (truck.y + truck.h / 2) * TILE);
         const natural = depthOf(a.x, a.y);
         a.sprite.zIndex = Math.min(Math.max(natural, cz - TILE + 1), cz - 1);
-      } else a.sprite.zIndex = depthOf(a.x, a.y);
+      } else a.sprite.zIndex = seatArt?.sz !== undefined ? seatArt.sz : depthOf(a.x, a.y);
       this.layoutRide(a, Math.round(sp.x), Math.round(sp.y) + 3, !!ride, walking);
       a.overlay.x = Math.round(sp.x);
       a.overlay.y = Math.round(sp.y) - lift;

@@ -5,7 +5,8 @@ import { OfficeScene } from "../game/OfficeScene";
 import { DEFAULT_HEARTBEAT, OfficeConnection, type Heartbeat } from "../game/net";
 import { CHAT_MAX_LEN, STATUS_DESC, STATUS_MIN_INTERVAL_MS, isRideId, isValidRoomName, memberPresenceLabel, STATUSES, STATUS_LABEL, clampPomoMin, type BoardPost, BOARD_MAX_POSTS, type ChatMessage, type ClientMsg, type DmMessage, type HeldItem, type PersonalNotes, type ReactionEmote, type RideId, type RoomMember, type ServerMsg, type Status, type UserState } from "../shared/protocol";
 import { nameKey } from "../shared/text";
-import { LAYOUT_LOCKED, MAP_IDS, MAP_LABEL, TILE, applyFurnitureEdit, defaultFurniture, getMap, type Furniture, type FurnitureKind, type FurnitureOp } from "../shared/map";
+import { LAYOUT_LOCKED, MAP_IDS, MAP_LABEL, TILE, applyFurnitureEdit, defaultFurniture, getMap, setMapFurniture, type Furniture, type FurnitureKind, type FurnitureOp } from "../shared/map";
+import { testFurniture } from "../shared/testLayout";
 import { VIEW_H } from "../game/iso";
 import { EditPanel } from "./EditPanel";
 import { AvatarPreview } from "./AvatarPreview";
@@ -125,6 +126,7 @@ function heartbeatFromQuery(): Heartbeat {
 }
 
 function roomFromUrl() {
+  if (location.pathname.startsWith("/test")) return "asset-test";
   const r = new URLSearchParams(location.search).get("room") ?? "main";
   return isValidRoomName(r) ? r : "main";
 }
@@ -217,6 +219,11 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   chatOpenRef.current = chatOpen;
   const [view, setView] = useState<AppView>("office");
   const [mapView, setMapView] = useState({ z: 1, x: 0, y: 0 });
+  const testPage = location.pathname.startsWith("/test");
+  const [panMode, setPanMode] = useState(false);
+  const panModeRef = useRef(false);
+  panModeRef.current = panMode;
+  const panPointer = useRef<{ id: number; x: number; y: number } | null>(null);
   const mapStageRef = useRef<HTMLDivElement>(null);
   /** 지도를 키워 방이 잘리면, 내 캐릭터가 화면 한가운데에 오도록 보이는 범위를 옮겨요. */
   const followPan = useCallback((z: number) => {
@@ -237,6 +244,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   const stepMapZoom = (d: number) => {
     setMapView((v) => {
       const z = clampZoom(v.z + d);
+      if (z <= 1 && panModeRef.current) { panModeRef.current = false; setPanMode(false); }
       return { z, ...followPan(z) };
     });
   };
@@ -244,6 +252,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
     let raf = 0;
     const tick = () => {
       setMapView((v) => {
+        if (panModeRef.current) return v;
         const pan = followPan(v.z);
         if (Math.abs(pan.x - v.x) < 0.5 && Math.abs(pan.y - v.y) < 0.5) return v;
         return { z: v.z, ...pan };
@@ -251,7 +260,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
-    const onResize = () => setMapView((v) => ({ z: v.z, ...followPan(v.z) }));
+    const onResize = () => setMapView((v) => panModeRef.current ? v : ({ z: v.z, ...followPan(v.z) }));
     window.addEventListener("resize", onResize);
     return () => {
       cancelAnimationFrame(raf);
@@ -397,6 +406,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   }, [profile.name]);
 
   useEffect(() => {
+    if (testPage) setMapFurniture("office", testFurniture());
     const scene = new OfficeScene({
       onMove: (x, y, dir, moving) => connRef.current?.send({ t: "move", x, y, dir, moving }),
       onSeat: (kind) => setMyStatus(kind === "focus" ? "focus" : "chat", true),
@@ -1022,6 +1032,8 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
                     <button type="button" className="square-button" aria-label="확대" onClick={() => stepMapZoom(0.2)}>
                       ＋
                     </button>
+                    {testPage && <button type="button" className="square-button" aria-pressed={panMode} disabled={mapView.z <= 1} onClick={() => setPanMode(v => !v)}>{panMode ? "맵 이동 켜짐 ↔" : "맵 이동 ↔"}</button>}
+                    {testPage && <button type="button" className="square-button" onClick={() => { setPanMode(false); setMapView({ z: 1, x: 0, y: 0 }); }}>화면 초기화</button>}
                     {!isStandalone() && (
                       <button type="button" className="square-button" data-testid="fs-toggle" aria-pressed={fs.active} title={fs.active ? "전체화면 해제" : "전체화면"} onClick={fs.toggle}>
                         ⛶
@@ -1044,7 +1056,27 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
                 )}
 
                 <div className="map-frame" ref={mapFrameRef} id="mapFrame">
-                  <div className="map-stage" ref={mapStageRef}>
+                  <div className="map-stage" ref={mapStageRef}
+                    onPointerDownCapture={e => {
+                      if (!panMode) return;
+                      panPointer.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                      e.preventDefault(); e.stopPropagation();
+                    }}
+                    onPointerMoveCapture={e => {
+                      const p = panPointer.current;
+                      if (!panMode || !p || p.id !== e.pointerId) return;
+                      const stage = mapStageRef.current;
+                      const map = stage?.querySelector(".map");
+                      const mw = map instanceof HTMLElement ? map.clientWidth : 0;
+                      const mh = map instanceof HTMLElement ? map.clientHeight : 0;
+                      if (stage) setMapView(v => ({ ...v, ...clampPan(v.z, { x: v.x + e.clientX - p.x, y: v.y + e.clientY - p.y }, mw, mh, stage.clientWidth, stage.clientHeight) }));
+                      panPointer.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+                      e.preventDefault(); e.stopPropagation();
+                    }}
+                    onPointerUpCapture={e => { if (panMode) { panPointer.current = null; e.preventDefault(); e.stopPropagation(); } }}
+                    onPointerCancelCapture={e => { if (panMode) { panPointer.current = null; e.preventDefault(); e.stopPropagation(); } }}
+                  >
                     <div className="map-zoom" data-testid="map-zoom" style={{ transform: `translate(${mapView.x}px, ${mapView.y}px) scale(${mapView.z})` }}>
                       <div className="map" ref={host} />
                     </div>
