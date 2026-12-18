@@ -28,6 +28,7 @@ import { VIEW_H, VIEW_W, depthOf, toFloor, toScreen } from "./iso";
 import { ANGER_SCALE, CLAP_FRAME_SEC, CLAP_SCALE, SWEAR_SCALE, clapFrames, emoteCanvas, swearFrames } from "./emotes";
 import { canvasMeasure, wrapWords } from "./textwrap";
 import { avatars as testAvatars, loadReferenceArt, specs as testSpecs, scale as testScale } from "./testArt/referenceArt";
+import { testCharacterOf } from "./testArt/characters";
 
 const isTestArt = typeof location !== "undefined" && location.pathname.startsWith("/test");
 
@@ -1020,7 +1021,7 @@ export class OfficeScene {
 
   private makeFrames(cfg: AvatarConfig): { sheet: Texture; frames: Texture[][] } {
     if (isTestArt) {
-      const atlas = testAvatars.get(cfg.accessory === "headphones" ? "phones" : cfg.hair === "bob" ? "rose" : "brown");
+      const atlas = testAvatars.get(testCharacterOf(cfg));
       if (atlas) {
         const sheet = ownTex(atlas);
         sheet.source.scaleMode = "linear";

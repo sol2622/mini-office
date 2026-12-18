@@ -17,6 +17,8 @@ export type ShoeStyle = (typeof SHOE_STYLES)[number];
 export type Accessory = (typeof ACCESSORIES)[number];
 
 export interface AvatarConfig {
+  /** /test에서 사용하는 원본 일러스트 캐릭터. 운영 미니미에는 영향을 주지 않아요. */
+  testCharacter?: "brown" | "rose" | "phones";
   skin: number; // SKIN_TONES 인덱스
   hair: HairStyle;
   hairColor: string;
@@ -45,6 +47,7 @@ export function parseAvatar(input: unknown): AvatarConfig | null {
   if (!oneOf(HAIR_STYLES, a.hair) || !oneOf(EYE_STYLES, a.eyes) || !oneOf(TOP_STYLES, a.top)) return null;
   if (!oneOf(BOTTOM_STYLES, a.bottom) || !oneOf(SHOE_STYLES, a.shoes) || !oneOf(ACCESSORIES, a.accessory)) return null;
   return {
+    ...(a.testCharacter === "brown" || a.testCharacter === "rose" || a.testCharacter === "phones" ? { testCharacter: a.testCharacter } : {}),
     skin: a.skin,
     hair: a.hair,
     hairColor: (a.hairColor as string).toLowerCase(),

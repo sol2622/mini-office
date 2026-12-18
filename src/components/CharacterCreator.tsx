@@ -12,7 +12,10 @@ import {
 import { PRESETS } from "../avatar/presets";
 import { PART_LABELS, SWATCHES } from "../assets/manifest";
 import { AvatarPreview } from "./AvatarPreview";
+import { TEST_CHARACTERS, testCharacterOf } from "../game/testArt/characters";
 import type { GuestProfile } from "../storage";
+
+const isTestArt = typeof location !== "undefined" && location.pathname.startsWith("/test");
 
 function Options<T extends string>({ label, list, labels, value, onChange }: { label: string; list: readonly T[]; labels: Record<T, string>; value: T; onChange: (v: T) => void }) {
   return (
@@ -64,6 +67,44 @@ export function CharacterCreator({
     setAvatar((a) => ({ ...a, [k]: v }));
     setPresetId(null);
   };
+
+  if (isTestArt) {
+    return (
+      <main className="creator">
+        <header className="creator-head">
+          <button className="btn btn-ghost" onClick={onBack}>← 뒤로</button>
+          <h1>{editing ? "캐릭터 바꾸기" : "캐릭터 선택"}</h1>
+          <span className="who">{name}</span>
+        </header>
+        <section className="presets" aria-label="일러스트 캐릭터">
+          <h2>캐릭터 고르기</h2>
+          <div className="preset-grid">
+            {TEST_CHARACTERS.map((character) => (
+              <button
+                key={character.id}
+                type="button"
+                className={testCharacterOf(avatar) === character.id ? "preset on" : "preset"}
+                aria-pressed={testCharacterOf(avatar) === character.id}
+                onClick={() => setAvatar((current) => ({ ...current, testCharacter: character.id }))}
+              >
+                <AvatarPreview avatar={{ ...avatar, testCharacter: character.id }} scale={2} walk={false} />
+                <span>{character.label}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+        <div className="creator-body">
+          <section className="card preview-card" aria-label="미리보기">
+            <div className="stage"><AvatarPreview avatar={avatar} scale={6} /></div>
+            <div className="preview-name">{name}</div>
+            <button className="btn btn-primary" data-testid="save-avatar" onClick={() => onSave({ name, avatar })}>
+              {editing ? "저장하고 돌아가기" : "저장하고 입장하기"}
+            </button>
+          </section>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="creator">

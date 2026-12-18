@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { NAME_MAX, NAME_MIN, validateName, type AvatarConfig } from "../shared/avatar";
 import { loadAccount } from "../storage";
 import { AvatarPreview } from "./AvatarPreview";
+const testPage = typeof location !== "undefined" && location.pathname.startsWith("/test");
 
 /**
  * rename이 있으면 "이름이 겹쳐서 이름만 다시 받는" 화면이에요. 저장된 미니미는 그대로 두고 보여 줘요.
@@ -29,7 +30,7 @@ export function EntryScreen({ onGuest, rename }: { onGuest: (name: string) => vo
           <span className="logo-dot" />
           미니오피스
         </div>
-        <p className="tagline">미니미로 출근해서, 다 같이 일하는 작은 사무실</p>
+        <p className="tagline">{testPage ? "캐릭터를 골라 함께 일하는 작은 사무실" : "미니미로 출근해서, 다 같이 일하는 작은 사무실"}</p>
 
         {rename ? (
           <div className="rename-intro" data-testid="rename-intro">
@@ -37,7 +38,7 @@ export function EntryScreen({ onGuest, rename }: { onGuest: (name: string) => vo
             <p>
               '{rename.taken}' 이름은 이 방에서 이미 쓰고 있어요.
               <br />
-              미니미는 그대로 두고 이름만 다시 정해 주세요.
+              {testPage ? "캐릭터" : "미니미"}는 그대로 두고 이름만 다시 정해 주세요.
             </p>
           </div>
         ) : (
@@ -81,10 +82,10 @@ export function EntryScreen({ onGuest, rename }: { onGuest: (name: string) => vo
                 ? "이 이름으로 바로 입장해요."
                 : existing
                   ? `'${existing.name}' 저장 기록이 있어요. 바로 입장해요.`
-                  : "이름만 정하면 미니미를 만들고, 같은 이름으로 다시 들어오면 이어져요.")}
+                  : testPage ? "이름을 정한 뒤 일러스트 캐릭터를 고를 수 있어요." : "이름만 정하면 미니미를 만들고, 같은 이름으로 다시 들어오면 이어져요.")}
           </p>
           <button className="btn btn-primary" type="submit">
-            {rename ? "이 이름으로 입장하기" : existing ? "로그인" : "다음: 미니미 만들기"}
+            {rename ? "이 이름으로 입장하기" : existing ? "로그인" : testPage ? "다음: 캐릭터 선택" : "다음: 미니미 만들기"}
           </button>
         </form>
       </div>

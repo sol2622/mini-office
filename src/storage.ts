@@ -3,8 +3,9 @@ import { parseAvatar, validateName, type AvatarConfig } from "./shared/avatar";
 export { SHOP_SHOES } from "./shared/rides";
 
 // 게스트 프로필·진행도는 이 브라우저의 localStorage에만 저장돼요(서버 DB 없음).
-const KEY = "mini-office:guest:v1";
-const ACCOUNTS_KEY = "mini-office:accounts:v1";
+const testPage = typeof location !== "undefined" && location.pathname.startsWith("/test");
+const KEY = testPage ? "mini-office:test:guest:v1" : "mini-office:guest:v1";
+const ACCOUNTS_KEY = testPage ? "mini-office:test:accounts:v1" : "mini-office:accounts:v1";
 
 export interface GuestProfile {
   name: string;
