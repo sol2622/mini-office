@@ -972,7 +972,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
           <button className="icon-button" type="button" onClick={() => setView("settings")} title="설정" aria-label="설정">
             ⚙
           </button>
-          <button className="icon-button" type="button" onClick={onEdit} data-testid="edit-avatar" title="미니미 꾸미기">
+          <button className="icon-button" type="button" onClick={onEdit} data-testid="edit-avatar" title={testPage ? "캐릭터 바꾸기" : "미니미 꾸미기"}>
             ✎
           </button>
           <button className="icon-button" type="button" onClick={onLogout} title="나가기">
