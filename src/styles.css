@@ -370,6 +370,14 @@ h1, h2, h3 { margin: 0; }
   place-items: center;
 }
 .square-button:hover { background: #fdebed; color: #b9667b; }
+/* Illustration test: the pan/reset labels must not wrap or overlap adjacent buttons. */
+.office.test-art .map-controls { flex-wrap: wrap; justify-content: flex-end; align-items: center; }
+.office.test-art .map-controls .square-button { flex: 0 0 auto; }
+.office.test-art .map-controls .square-button:nth-child(3),
+.office.test-art .map-controls .square-button:nth-child(4) { width: auto; min-width: 94px; padding: 0 10px; font-size: 12px; white-space: nowrap; }
+/* Profile previews are smooth illustration sprites in /test, not pixel mini-me art. */
+.office.test-art .right-profile-avatar canvas { width: 40px; height: 54px; image-rendering: auto; }
+.office.test-art .dock-me canvas, .office.test-art .member-row canvas { image-rendering: auto; }
 
 .map-frame {
   position: relative;

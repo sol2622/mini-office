@@ -410,6 +410,9 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
     const scene = new OfficeScene({
       onMove: (x, y, dir, moving) => connRef.current?.send({ t: "move", x, y, dir, moving }),
       onSeat: (kind) => setMyStatus(kind === "focus" ? "focus" : "chat", true),
+      onLeaveSeat: (kind) => {
+        if (testPage && kind === "focus" && !pomoRef.current?.run && meRef.current && usersRef.current[meRef.current]?.status === "focus") setMyStatus("chat");
+      },
       onInteract: (kind) => {
         if (kind === "coffee") {
           const holding = carryingRef.current === "americano" || carryingRef.current === "iced";
@@ -462,7 +465,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
             connRef.current?.send({ t: "notes", ...notesRef.current });
           }
           // 이 방에서 편집된 배치(없으면 처음 배치)로 맞춰요
-          for (const id of MAP_IDS) scene.applyLayout(id, m.layouts?.[id] ?? defaultFurniture(id));
+          for (const id of MAP_IDS) scene.applyLayout(id, testPage && id === "office" ? testFurniture() : (m.layouts?.[id] ?? defaultFurniture(id)));
           {
             const mine = map[m.you];
             const held = mine?.held === "americano" ? "americano" : null;
@@ -945,7 +948,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   };
 
   return (
-    <main ref={rootRef} style={{ "--chat-width": panel.width + "px" } as React.CSSProperties} className={`office view-${view}${chatOpen ? " with-chat" : ""}${editMode ? " editing" : ""}${fs.fake ? " fake-fs" : ""}${fs.active ? " is-fs" : ""}`} data-testid="office-root" data-quality={quality} data-fs={fs.real ? "real" : fs.fake ? "fake" : "off"}>
+    <main ref={rootRef} style={{ "--chat-width": panel.width + "px" } as React.CSSProperties} className={`office${testPage ? " test-art" : ""} view-${view}${chatOpen ? " with-chat" : ""}${editMode ? " editing" : ""}${fs.fake ? " fake-fs" : ""}${fs.active ? " is-fs" : ""}`} data-testid="office-root" data-quality={quality} data-fs={fs.real ? "real" : fs.fake ? "fake" : "off"}>
       <header className="topbar">
         <div className="brand-crumb">
           <div className="brand-mark" aria-hidden>
