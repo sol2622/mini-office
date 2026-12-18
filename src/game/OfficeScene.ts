@@ -1608,6 +1608,19 @@ export class OfficeScene {
     const me = this.me();
     if (!me) return;
     const pos = e.getLocalPosition(this.app.stage);
+    // Three clickable couch cushion zones. Handle before front arm/cushion overlays that are marked blocking.
+    if (isTestArt && !this.editMode) {
+      const couch = this.mapFurniture().find(it => it.id === "sofa" && it.seat);
+      const art = testSpecs.get("sofa");
+      if (couch && art) {
+        const px = pos.x / testScale, py = pos.y / testScale;
+        if (px >= art.x + 38 && px <= art.x + art.w - 24 && py >= art.y + 58 && py <= art.y + art.h - 12) {
+          const fraction = Math.max(0, Math.min(.999, (px - art.x - 38) / (art.w - 62)));
+          this.approachSeat(couch, couch.x, couch.y + 2 - Math.floor(fraction * 3));
+          return;
+        }
+      }
+    }
     if (isTestArt) {
       const top = [...this.spriteOwner.entries()].sort(([a], [b]) => b.zIndex - a.zIndex)
         .find(([sp, own]) => own.it.kind !== "rug" && (own.it.seat || own.it.solid || testSpecs.get(own.it.id)?.block) && this.hitOpaque(sp, own.canvas, pos));
