@@ -136,6 +136,7 @@ type PendingUse = {
 export interface SceneCallbacks {
   onMove(x: number, y: number, dir: Dir, moving: boolean): void;
   onSeat(kind: "focus" | "chat"): void;
+  onLeaveSeat?(kind: "focus" | "chat"): void;
   onInteract(kind: "coffee" | "food" | "shop", detail?: "icecream" | "hotdog"): void;
   onWarp(mapId: MapId): void;
   /** 편집 모드에서 가구를 골랐을 때(null = 선택 해제). 배치가 바뀌면 바뀐 모습으로 다시 불러요. */
@@ -163,6 +164,7 @@ export class OfficeScene {
   private path: [number, number][] = [];
   private lastSent = { x: -1, y: -1, dir: "down" as Dir, moving: false, at: 0 };
   private lastSeatKey = "";
+  private lastSeatKind: "focus" | "chat" | null = null;
   private steam: { node: Graphics; t: number }[] = [];
   private destroyed = false;
   private mapId: MapId = "office";
@@ -402,6 +404,7 @@ export class OfficeScene {
     this.pendingUse = null;
     this.lastPortalKey = "";
     this.lastSeatKey = "";
+    this.lastSeatKind = null;
     this.artEpoch++;
     this.teardownArt();
     this.refreshInteractables();
@@ -1605,10 +1608,23 @@ export class OfficeScene {
     const me = this.me();
     if (!me) return;
     const pos = e.getLocalPosition(this.app.stage);
+    // Three clickable couch cushion zones. Handle before front arm/cushion overlays that are marked blocking.
+    if (isTestArt && !this.editMode) {
+      const couch = this.mapFurniture().find(it => it.id === "sofa" && it.seat);
+      const art = testSpecs.get("sofa");
+      if (couch && art) {
+        const px = pos.x / testScale, py = pos.y / testScale;
+        if (px >= art.x + 38 && px <= art.x + art.w - 24 && py >= art.y + 58 && py <= art.y + art.h - 12) {
+          const fraction = Math.max(0, Math.min(.999, (px - art.x - 38) / (art.w - 62)));
+          this.approachSeat(couch, couch.x, couch.y + 2 - Math.floor(fraction * 3));
+          return;
+        }
+      }
+    }
     if (isTestArt) {
       const top = [...this.spriteOwner.entries()].sort(([a], [b]) => b.zIndex - a.zIndex)
         .find(([sp, own]) => own.it.kind !== "rug" && (own.it.seat || own.it.solid || testSpecs.get(own.it.id)?.block) && this.hitOpaque(sp, own.canvas, pos));
-      if (top && (top[1].it.solid || testSpecs.get(top[1].it.id)?.block)) return;
+      if (top && top[1].it.id !== "coffee-machine" && (top[1].it.solid || testSpecs.get(top[1].it.id)?.block)) return;
     }
     if (!this.editMode) {
       const person = this.personAt(pos);
@@ -1633,10 +1649,13 @@ export class OfficeScene {
     const cs = this.coffeeSprite;
     if (c && cs && this.hitOpaque(cs, this.spriteOwner.get(cs)?.canvas, pos)) {
       const fd = FACING_DELTA[c.facing ?? "S"];
-      this.beginUse(c.x + fd[0], c.y + fd[1], {
+      // The illustration machine sits on the solid cafe counter. Approach from the aisle, never the counter tile.
+      const targetX = isTestArt ? c.x + 1 : c.x + fd[0];
+      const targetY = isTestArt ? c.y : c.y + fd[1];
+      this.beginUse(targetX, targetY, {
         cx: c.x * TILE + TILE / 2,
         cy: c.y * TILE + TILE / 2,
-        reach: TILE * 2.6,
+        reach: TILE * (isTestArt ? 3.4 : 2.6),
         face: FACING_DIR[OPPOSITE[c.facing ?? "S"]],
         kind: "coffee",
       });
@@ -1690,6 +1709,7 @@ export class OfficeScene {
     if (drawnSeat) {
       if (isTestArt && drawnSeat.id === "sofa") {
         const art = testSpecs.get("sofa");
+        // This couch has three seats along its long screen-space axis, not a single center hotspot.
         const fraction = art ? Math.max(0, Math.min(.999, (pos.x / testScale - art.x - 40) / (art.w - 80))) : .5;
         this.approachSeat(drawnSeat, drawnSeat.x, drawnSeat.y + 2 - Math.floor(fraction * 3));
         return;
@@ -2212,7 +2232,9 @@ export class OfficeScene {
         me.dir = FACING_DIR[sf ?? "N"];
         this.cb.onSeat(seat);
       }
+      if (!seat && this.lastSeatKind) this.cb.onLeaveSeat?.(this.lastSeatKind);
       this.lastSeatKey = seatKey;
+      this.lastSeatKind = seat ?? null;
 
       // 포탈 위에 서 있으면 자동 워프
       const tx = Math.floor(me.x / TILE);
