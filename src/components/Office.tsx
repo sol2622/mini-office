@@ -507,7 +507,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
             .map((post) => post.id));
           setUnreadPeers([...new Set((m.dms ?? [])
             .filter((msg) => nameKey(msg.toName) === nameKey(profile.name) && !seen.dms.includes(msg.id))
-            .map((msg) => nameKey(msg.fromName)))];
+            .map((msg) => nameKey(msg.fromName)))]);
           notesReady.current = true;
           if (notesDirty.current) scheduleNotesSave();
           else if (m.notes) applyServerNotes(m.notes);
