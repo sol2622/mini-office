@@ -803,8 +803,8 @@ h1, h2, h3 { margin: 0; }
 .status-guide-row strong { font-size: 10px; color: #625558; }
 .status-guide-row span { font-size: 9px; line-height: 1.35; color: #a18f90; }
 .status-guide-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
-.status-guide-dot.focus-dot { background: #80b377; }
-.status-guide-dot.chat-dot { background: #79a9e0; }
+.status-guide-dot.focus-dot { background: #c94d5c; }
+.status-guide-dot.chat-dot { background: #3b985c; }
 .status-guide-dot.away-dot { background: #aaa5a5; }
 .status-picker { display: flex; gap: 6px; flex-wrap: wrap; }
 .chip.on.focus { background: #edf5e9; border-color: #c5d8bf; }
