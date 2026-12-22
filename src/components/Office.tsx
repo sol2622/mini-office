@@ -39,7 +39,7 @@ import {
   persistEvents,
   persistTodos,
 } from "./WorkspacePages";
-import { appendFocusSession, todayISO, type CalendarEvent, type DatedTodo, type FocusSession, type WorkspaceSettings } from "../workspaceData";
+import { appendFocusSession, saveTodoCategories, todayISO, type CalendarEvent, type DatedTodo, type FocusSession, type TodoCategory, type WorkspaceSettings } from "../workspaceData";
 
 /** 지도 확대 범위: 0.8배(조금 작게) ~ 2.5배. ＋/− 버튼만 이 범위를 써요. */
 const ZOOM_MIN = 0.8;
@@ -307,9 +307,10 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   const [todayGoal, setTodayGoal] = useState(loadTodayGoal);
   const [boot] = useState(bootstrapWorkspace);
   const [todos, setTodos] = useState<DatedTodo[]>(boot.todos);
+  const [categories, setCategories] = useState<TodoCategory[]>(boot.categories);
   const [events, setEvents] = useState<CalendarEvent[]>(boot.events);
-  const notesRef = useRef<PersonalNotes>({ goal: todayGoal, todos, events });
-  notesRef.current = { goal: todayGoal, todos, events };
+  const notesRef = useRef<PersonalNotes>({ goal: todayGoal, todos, categories, events });
+  notesRef.current = { goal: todayGoal, todos, categories, events };
   const notesReady = useRef(false);
   const notesDirty = useRef(false);
   const notesTimer = useRef(0);
@@ -328,6 +329,8 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
     saveTodayGoal(n.goal);
     setTodos(n.todos);
     persistTodos(n.todos);
+    setCategories(n.categories);
+    saveTodoCategories(n.categories);
     setEvents(n.events);
     persistEvents(n.events);
   };
@@ -946,6 +949,12 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
     notesRef.current = { ...notesRef.current, todos: next };
     scheduleNotesSave();
   };
+  const updateCategories = (next: TodoCategory[]) => {
+    setCategories(next);
+    saveTodoCategories(next);
+    notesRef.current = { ...notesRef.current, categories: next };
+    scheduleNotesSave();
+  };
   const addTodo = (text: string) => {
     updateTodos([...todos, { id: `t${Date.now()}`, text, done: false, date: todayISO() }]);
     setTodoPrompt(false);
@@ -1429,7 +1438,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
           </section>
 
           <section className={view === "tasks" ? "view active" : "view"}>
-            <TasksPage todos={todos} onChange={updateTodos} />
+            <TasksPage todos={todos} onChange={updateTodos} categories={categories} onCategoriesChange={updateCategories} />
           </section>
           <section className={view === "calendar" ? "view active" : "view"}>
             <CalendarPage todos={todos} events={events} onEvents={updateEvents} />
