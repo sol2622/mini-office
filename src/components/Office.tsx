@@ -264,13 +264,27 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
     const raw = n && z > 1 && mw > 0 && mh > 0 ? { x: (0.5 - n.x) * mw * z, y: (0.5 - n.y) * mh * z } : { x: 0, y: 0 };
     return clampPan(z, raw, mw || vw, mh || vh, vw || mw, vh || mh);
   }, []);
-  const stepMapZoom = (d: number) => {
+  const stepMapZoom = useCallback((d: number) => {
     setMapView((v) => {
       const z = clampZoom(v.z + d);
       if (z <= 1 && panModeRef.current) { panModeRef.current = false; setPanMode(false); }
       return { z, ...followPan(z) };
     });
-  };
+  }, [followPan]);
+  useEffect(() => {
+    const stage = mapStageRef.current;
+    if (!stage) return;
+    const onWheel = (event: WheelEvent) => {
+      if (!(event.target instanceof Element) || !event.target.closest(".map-zoom") || !event.deltaY) return;
+      event.preventDefault();
+      // 마우스 휠과 터치패드의 스크롤 양을 모두 적당한 확대 단계로 바꿔요.
+      const pixels = event.deltaMode === 1 ? event.deltaY * 16 : event.deltaMode === 2 ? event.deltaY * stage.clientHeight : event.deltaY;
+      const amount = Math.min(0.2, Math.max(0.02, Math.abs(pixels) * 0.002));
+      stepMapZoom(pixels < 0 ? amount : -amount);
+    };
+    stage.addEventListener("wheel", onWheel, { passive: false });
+    return () => stage.removeEventListener("wheel", onWheel);
+  }, [stepMapZoom]);
   useEffect(() => {
     let raf = 0;
     const tick = () => {
