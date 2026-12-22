@@ -1,11 +1,10 @@
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { AvatarPreview } from "./AvatarPreview";
 import { TextPrompt } from "./TextPrompt";
 import type { GuestProfile } from "../storage";
 import { memberPresenceLabel, type Status } from "../shared/protocol";
 import type { AvatarConfig } from "../shared/avatar";
 import {
-  DEFAULT_TODO_CATEGORY,
   formatTodoDate,
   loadDatedTodos,
   loadTodoCategories,
@@ -44,16 +43,19 @@ export function TasksPage({
   const [date, setDate] = useState(todayISO);
   const [asking, setAsking] = useState(false);
   const [addingCategory, setAddingCategory] = useState(false);
-  const [activeCategory, setActiveCategory] = useState(DEFAULT_TODO_CATEGORY.id);
+  const [activeCategory, setActiveCategory] = useState("");
+  const dragging = useRef<{ kind: "category" | "todo"; id: string; pointerId: number } | null>(null);
+  const dropTarget = useRef<{ id: string; categoryId: string; after: boolean } | null>(null);
+  const [dropHint, setDropHint] = useState<{ kind: "category" | "todo"; id: string; after: boolean } | null>(null);
   const dateInput = useRef<HTMLInputElement>(null);
   const dayTodos = todos.filter((t) => t.date === date);
   const categoryIdOf = (todo: DatedTodo) =>
-    categories.some((category) => category.id === todo.categoryId) ? todo.categoryId : DEFAULT_TODO_CATEGORY.id;
-  const selectedCategory = categories.find((category) => category.id === activeCategory) ?? DEFAULT_TODO_CATEGORY;
+    categories.some((category) => category.id === todo.categoryId) ? todo.categoryId! : "";
+  const selectedCategory = categories.find((category) => category.id === activeCategory);
   const add = (text: string) => {
     onChange([...todos, {
       id: `t${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      text, done: false, date, categoryId: selectedCategory.id,
+      text, done: false, date, categoryId: selectedCategory?.id,
     }]);
     setAsking(false);
   };
@@ -61,24 +63,21 @@ export function TasksPage({
     const name = text.trim().slice(0, 24);
     if (!name) return;
     const existing = categories.find((category) => category.name.toLocaleLowerCase("ko") === name.toLocaleLowerCase("ko"));
-    if (existing) setActiveCategory(existing.id);
-    else if (categories.length < 20) {
+    if (!existing && categories.length < 20) {
       const next = { id: `c${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, name };
       onCategoriesChange([...categories, next]);
-      setActiveCategory(next.id);
     }
     setAddingCategory(false);
   };
   const deleteCategory = (id: string) => {
-    if (id === DEFAULT_TODO_CATEGORY.id) return;
-    onChange(todos.map((todo) => categoryIdOf(todo) === id ? { ...todo, categoryId: DEFAULT_TODO_CATEGORY.id } : todo));
+    onChange(todos.map((todo) => todo.categoryId === id ? { ...todo, categoryId: undefined } : todo));
     onCategoriesChange(categories.filter((category) => category.id !== id));
-    if (activeCategory === id) setActiveCategory(DEFAULT_TODO_CATEGORY.id);
+    if (activeCategory === id) setActiveCategory("");
   };
   const moveCategory = (id: string, direction: -1 | 1) => {
     const index = categories.findIndex((category) => category.id === id);
     const other = index + direction;
-    if (index <= 0 || other <= 0 || other >= categories.length) return;
+    if (index < 0 || other < 0 || other >= categories.length) return;
     const next = [...categories];
     [next[index], next[other]] = [next[other], next[index]];
     onCategoriesChange(next);
@@ -93,6 +92,79 @@ export function TasksPage({
     [next[from], next[to]] = [next[to], next[from]];
     onChange(next);
   };
+  const startDrag = (kind: "category" | "todo", id: string, e: ReactPointerEvent<HTMLButtonElement>) => {
+    if (e.button !== 0) return;
+    dragging.current = { kind, id, pointerId: e.pointerId };
+    dropTarget.current = null;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  };
+  const moveDrag = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    const active = dragging.current;
+    if (!active || active.pointerId !== e.pointerId) return;
+    const hit = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
+    const section = hit?.closest<HTMLElement>("[data-category-id]");
+    if (!section) {
+      dropTarget.current = null;
+      setDropHint(null);
+      return;
+    }
+    const categoryId = section.dataset.categoryId === "uncategorized" ? "" : section.dataset.categoryId ?? "";
+    if (active.kind === "category" && !categoryId) {
+      dropTarget.current = null;
+      setDropHint(null);
+      return;
+    }
+    const card = active.kind === "todo" ? hit?.closest<HTMLElement>("[data-todo-id]") : null;
+    const target = active.kind === "category" ? section : card ?? section;
+    const id = active.kind === "category" ? categoryId : card?.dataset.todoId ?? "";
+    if (id === active.id) {
+      dropTarget.current = null;
+      setDropHint(null);
+      return;
+    }
+    const rect = target.getBoundingClientRect();
+    const after = e.clientY >= rect.top + rect.height / 2;
+    dropTarget.current = { id, categoryId, after };
+    setDropHint({ kind: active.kind, id: id || categoryId || "uncategorized", after });
+  };
+  const finishDrag = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    const active = dragging.current;
+    if (!active || active.pointerId !== e.pointerId) return;
+    const target = dropTarget.current;
+    dragging.current = null;
+    dropTarget.current = null;
+    setDropHint(null);
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+    if (e.type === "pointercancel" || !target) return;
+    if (active.kind === "category") {
+      const moved = categories.find((category) => category.id === active.id);
+      if (!moved) return;
+      const next = categories.filter((category) => category.id !== active.id);
+      const index = next.findIndex((category) => category.id === target.categoryId);
+      if (index < 0) return;
+      next.splice(index + (target.after ? 1 : 0), 0, moved);
+      onCategoriesChange(next);
+    } else {
+      const moved = todos.find((todo) => todo.id === active.id);
+      if (!moved) return;
+      const next = todos.filter((todo) => todo.id !== active.id);
+      const index = target.id
+        ? next.findIndex((todo) => todo.id === target.id)
+        : next.reduce((last, todo, i) => todo.date === date && categoryIdOf(todo) === target.categoryId ? i : last, -1) + 1;
+      if (index < 0) return;
+      next.splice(index + (target.id && target.after ? 1 : 0), 0, {
+        ...moved, categoryId: target.categoryId || undefined,
+      });
+      onChange(next);
+    }
+  };
+  const dragKey = (kind: "category" | "todo", id: string, group: DatedTodo[], e: ReactKeyboardEvent<HTMLButtonElement>) => {
+    if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+    e.preventDefault();
+    if (kind === "category") moveCategory(id, e.key === "ArrowUp" ? -1 : 1);
+    else moveTodo(id, group, e.key === "ArrowUp" ? -1 : 1);
+  };
 
   return (
     <>
@@ -100,16 +172,10 @@ export function TasksPage({
         <div>
           <div className="eyebrow">MY TO-DO</div>
           <h1>할 일 <span className="heading-sparkle">✦</span></h1>
-          <p>날짜와 카테고리별로 할 일을 모아 둬요. 홈 화면에도 오늘 할 일이 보여요.</p>
+          <p>날짜별로 할 일을 모아 둬요. 필요할 때 카테고리를 추가할 수 있어요.</p>
         </div>
         <div className="task-add-actions">
-          <label>
-            추가할 카테고리
-            <select aria-label="추가할 카테고리" value={selectedCategory.id} onChange={(e) => setActiveCategory(e.target.value)}>
-              {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
-            </select>
-          </label>
-          <button type="button" className="btn btn-primary" data-testid="add-task" onClick={() => setAsking(true)}>
+          <button type="button" className="btn btn-primary" data-testid="add-task" onClick={() => { setActiveCategory(""); setAsking(true); }}>
             ＋ 새 할 일
           </button>
         </div>
@@ -117,7 +183,7 @@ export function TasksPage({
       <TextPrompt
         open={asking}
         title="새 할 일"
-        hint={`${formatTodoDate(date)} · ${selectedCategory.name} 카테고리에 저장돼요.`}
+        hint={`${formatTodoDate(date)} · ${selectedCategory ? selectedCategory.name : "할 일 목록"}에 저장돼요.`}
         placeholder="할 일을 적어 주세요"
         confirm="추가"
         testId="task-prompt"
@@ -158,43 +224,50 @@ export function TasksPage({
         <span>체크하면 저장돼요{onGoto ? " · 캘린더에서도 확인할 수 있어요" : ""}</span>
       </div>
       <div className="task-category-toolbar">
-        <strong>카테고리</strong>
         <button type="button" className="btn" data-testid="add-category" disabled={categories.length >= 20} onClick={() => setAddingCategory(true)}>
           ＋ 카테고리 추가
         </button>
       </div>
       <div className="task-page-list">
-        {categories.map((category, categoryIndex) => {
+        {[{ id: "", name: "" }, ...categories].map((category, categoryIndex) => {
           const group = dayTodos.filter((todo) => categoryIdOf(todo) === category.id);
           return (
-            <section key={category.id} className="task-category" data-testid="task-category">
-              <div className="task-category-head">
+            <section key={category.id || "uncategorized"}
+              className={`task-category${categoryIndex === 0 ? " uncategorized" : ""}${dropHint?.kind === "category" && dropHint.id === category.id ? dropHint.after ? " drop-after" : " drop-before" : ""}${dropHint?.kind === "todo" && dropHint.id === (category.id || "uncategorized") ? " drop-into" : ""}`}
+              data-category-id={category.id || "uncategorized"} data-testid={categoryIndex === 0 ? "task-uncategorized" : "task-category"}>
+              {categoryIndex > 0 && <div className="task-category-head">
                 <h3>{category.name} <span>{group.length}</span></h3>
                 <div className="task-order-actions">
-                  <button type="button" aria-label={`${category.name} 카테고리 위로`} disabled={categoryIndex <= 1} onClick={() => moveCategory(category.id, -1)}>↑</button>
-                  <button type="button" aria-label={`${category.name} 카테고리 아래로`} disabled={categoryIndex === 0 || categoryIndex === categories.length - 1} onClick={() => moveCategory(category.id, 1)}>↓</button>
-                  {categoryIndex > 0 && <button type="button" aria-label={`${category.name} 카테고리 삭제`} title="이 카테고리의 할 일은 기본으로 옮겨요" onClick={() => deleteCategory(category.id)}>삭제</button>}
+                  <button type="button" className="task-drag-handle" aria-label={`${category.name} 카테고리 드래그하여 순서 변경 (방향키도 가능)`}
+                    onPointerDown={(e) => startDrag("category", category.id, e)} onPointerMove={moveDrag}
+                    onPointerUp={finishDrag} onPointerCancel={finishDrag}
+                    onKeyDown={(e) => dragKey("category", category.id, group, e)}>⠿</button>
+                  <button type="button" aria-label={`${category.name} 카테고리 삭제`} title="이 카테고리의 할 일은 일반 목록으로 옮겨요" onClick={() => deleteCategory(category.id)}>삭제</button>
                   <button type="button" aria-label={`${category.name}에 할 일 추가`} onClick={() => { setActiveCategory(category.id); setAsking(true); }}>＋ 할 일</button>
                 </div>
-              </div>
-              {group.length === 0 && <p className="task-category-empty">이 날짜에는 할 일이 없어요.</p>}
-              {group.map((todo, index) => (
-                <div key={todo.id} className={todo.done ? "panel task-card done" : "panel task-card"}>
+              </div>}
+              {group.length === 0 && (categoryIndex > 0 || categories.length === 0) && <p className="task-category-empty">이 날짜에는 할 일이 없어요.</p>}
+              {group.map((todo) => (
+                <div key={todo.id} data-todo-id={todo.id}
+                  className={`panel task-card${todo.done ? " done" : ""}${dropHint?.kind === "todo" && dropHint.id === todo.id ? dropHint.after ? " drop-after" : " drop-before" : ""}`}>
                   <input className="task-check" type="checkbox" aria-label={`${todo.text} 완료`} checked={todo.done}
                     onChange={() => onChange(todos.map((item) => item.id === todo.id ? { ...item, done: !item.done } : item))} />
                   <div className="task-main">
                     <strong>{todo.text}</strong>
                     <span>{formatTodoDate(todo.date)}</span>
                   </div>
-                  <label className="task-card-category">카테고리
+                  {categories.length > 0 && <label className="task-card-category">
                     <select aria-label={`${todo.text} 카테고리`} value={category.id}
                       onChange={(e) => onChange(todos.map((item) => item.id === todo.id ? { ...item, categoryId: e.target.value } : item))}>
+                      <option value="">할 일 목록</option>
                       {categories.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
                     </select>
-                  </label>
+                  </label>}
                   <div className="task-order-actions">
-                    <button type="button" aria-label={`${todo.text} 위로`} disabled={index === 0} onClick={() => moveTodo(todo.id, group, -1)}>↑</button>
-                    <button type="button" aria-label={`${todo.text} 아래로`} disabled={index === group.length - 1} onClick={() => moveTodo(todo.id, group, 1)}>↓</button>
+                    <button type="button" className="task-drag-handle" aria-label={`${todo.text} 드래그하여 순서 변경 (방향키도 가능)`}
+                      onPointerDown={(e) => startDrag("todo", todo.id, e)} onPointerMove={moveDrag}
+                      onPointerUp={finishDrag} onPointerCancel={finishDrag}
+                      onKeyDown={(e) => dragKey("todo", todo.id, group, e)}>⠿</button>
                   </div>
                   <div className="task-move-label">
                     <button type="button" aria-label={`${todo.text} 날짜 변경`} onClick={(e) => {

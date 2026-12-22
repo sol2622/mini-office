@@ -5,7 +5,7 @@ export interface DatedTodo {
   text: string;
   done: boolean;
   date: string; // YYYY-MM-DD
-  categoryId?: string; // 기존 할 일에는 없으므로 기본 카테고리로 취급
+  categoryId?: string; // 비어 있거나 예전 기본 카테고리면 일반 할 일 목록
 }
 
 export interface TodoCategory {
@@ -115,7 +115,7 @@ export function saveDatedTodos(list: DatedTodo[]) {
 export function loadTodoCategories(): TodoCategory[] {
   const raw = readJson<unknown>(TODO_CATEGORIES_KEY, []);
   const seen = new Set([DEFAULT_TODO_CATEGORY.id]);
-  const categories: TodoCategory[] = [DEFAULT_TODO_CATEGORY];
+  const categories: TodoCategory[] = [];
   if (Array.isArray(raw)) for (const item of raw) {
     if (!item || typeof item !== "object") continue;
     const row = item as Partial<TodoCategory>;
@@ -130,7 +130,7 @@ export function loadTodoCategories(): TodoCategory[] {
 }
 
 export function saveTodoCategories(list: TodoCategory[]) {
-  localStorage.setItem(TODO_CATEGORIES_KEY, JSON.stringify(list.slice(0, 20)));
+  localStorage.setItem(TODO_CATEGORIES_KEY, JSON.stringify(list.filter((category) => category.id !== DEFAULT_TODO_CATEGORY.id).slice(0, 20)));
 }
 
 export function loadEvents(): CalendarEvent[] {
