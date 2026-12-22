@@ -13,7 +13,6 @@ import {
   loadFocusSessions,
   loadWorkspaceSettings,
   saveDatedTodos,
-  saveTodoCategories,
   saveEvents,
   saveWorkspaceSettings,
   shiftISO,
