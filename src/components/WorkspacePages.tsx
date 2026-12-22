@@ -1,21 +1,26 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { AvatarPreview } from "./AvatarPreview";
 import { TextPrompt } from "./TextPrompt";
 import type { GuestProfile } from "../storage";
 import { memberPresenceLabel, type Status } from "../shared/protocol";
 import type { AvatarConfig } from "../shared/avatar";
 import {
+  DEFAULT_TODO_CATEGORY,
+  formatTodoDate,
   loadDatedTodos,
+  loadTodoCategories,
   loadEvents,
   loadFocusSessions,
   loadWorkspaceSettings,
   saveDatedTodos,
+  saveTodoCategories,
   saveEvents,
   saveWorkspaceSettings,
   shiftISO,
   todayISO,
   type CalendarEvent,
   type DatedTodo,
+  type TodoCategory,
   type FocusSession,
   type WorkspaceSettings,
 } from "../workspaceData";
@@ -27,104 +32,186 @@ function monthLabel(y: number, m: number) {
 export function TasksPage({
   todos,
   onChange,
+  categories,
+  onCategoriesChange,
   onGoto,
 }: {
   todos: DatedTodo[];
   onChange: (list: DatedTodo[]) => void;
+  categories: TodoCategory[];
+  onCategoriesChange: (list: TodoCategory[]) => void;
   onGoto?: (view: "calendar") => void;
 }) {
   const [date, setDate] = useState(todayISO);
   const [asking, setAsking] = useState(false);
+  const [addingCategory, setAddingCategory] = useState(false);
+  const [activeCategory, setActiveCategory] = useState(DEFAULT_TODO_CATEGORY.id);
+  const dateInput = useRef<HTMLInputElement>(null);
   const dayTodos = todos.filter((t) => t.date === date);
+  const categoryIdOf = (todo: DatedTodo) =>
+    categories.some((category) => category.id === todo.categoryId) ? todo.categoryId : DEFAULT_TODO_CATEGORY.id;
+  const selectedCategory = categories.find((category) => category.id === activeCategory) ?? DEFAULT_TODO_CATEGORY;
   const add = (text: string) => {
-    onChange([...todos, { id: `t${Date.now()}`, text, done: false, date }]);
+    onChange([...todos, {
+      id: `t${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      text, done: false, date, categoryId: selectedCategory.id,
+    }]);
     setAsking(false);
   };
+  const addCategory = (text: string) => {
+    const name = text.trim().slice(0, 24);
+    if (!name) return;
+    const existing = categories.find((category) => category.name.toLocaleLowerCase("ko") === name.toLocaleLowerCase("ko"));
+    if (existing) setActiveCategory(existing.id);
+    else if (categories.length < 20) {
+      const next = { id: `c${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, name };
+      onCategoriesChange([...categories, next]);
+      setActiveCategory(next.id);
+    }
+    setAddingCategory(false);
+  };
+  const deleteCategory = (id: string) => {
+    if (id === DEFAULT_TODO_CATEGORY.id) return;
+    onChange(todos.map((todo) => categoryIdOf(todo) === id ? { ...todo, categoryId: DEFAULT_TODO_CATEGORY.id } : todo));
+    onCategoriesChange(categories.filter((category) => category.id !== id));
+    if (activeCategory === id) setActiveCategory(DEFAULT_TODO_CATEGORY.id);
+  };
+  const moveCategory = (id: string, direction: -1 | 1) => {
+    const index = categories.findIndex((category) => category.id === id);
+    const other = index + direction;
+    if (index <= 0 || other <= 0 || other >= categories.length) return;
+    const next = [...categories];
+    [next[index], next[other]] = [next[other], next[index]];
+    onCategoriesChange(next);
+  };
+  const moveTodo = (id: string, group: DatedTodo[], direction: -1 | 1) => {
+    const index = group.findIndex((todo) => todo.id === id);
+    const other = index + direction;
+    if (other < 0 || other >= group.length) return;
+    const next = [...todos];
+    const from = next.findIndex((todo) => todo.id === group[index].id);
+    const to = next.findIndex((todo) => todo.id === group[other].id);
+    [next[from], next[to]] = [next[to], next[from]];
+    onChange(next);
+  };
+
   return (
     <>
       <div className="page-heading">
         <div>
           <div className="eyebrow">MY TO-DO</div>
-          <h1>
-            할 일 <span className="heading-sparkle">✦</span>
-          </h1>
-          <p>날짜별로 할 일을 모아 둬요. 홈 화면에도 오늘 할 일이 보여요.</p>
+          <h1>할 일 <span className="heading-sparkle">✦</span></h1>
+          <p>날짜와 카테고리별로 할 일을 모아 둬요. 홈 화면에도 오늘 할 일이 보여요.</p>
         </div>
-        <button type="button" className="btn btn-primary" data-testid="add-task" onClick={() => setAsking(true)}>
-          ＋ 새 할 일
-        </button>
+        <div className="task-add-actions">
+          <label>
+            추가할 카테고리
+            <select aria-label="추가할 카테고리" value={selectedCategory.id} onChange={(e) => setActiveCategory(e.target.value)}>
+              {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+            </select>
+          </label>
+          <button type="button" className="btn btn-primary" data-testid="add-task" onClick={() => setAsking(true)}>
+            ＋ 새 할 일
+          </button>
+        </div>
       </div>
       <TextPrompt
         open={asking}
         title="새 할 일"
-        hint={date === todayISO() ? "오늘 할 일로 저장돼요." : `${date} 할 일로 저장돼요.`}
+        hint={`${formatTodoDate(date)} · ${selectedCategory.name} 카테고리에 저장돼요.`}
         placeholder="할 일을 적어 주세요"
         confirm="추가"
         testId="task-prompt"
         onConfirm={add}
         onClose={() => setAsking(false)}
       />
+      <TextPrompt
+        open={addingCategory}
+        title="새 카테고리"
+        hint="할 일을 종류별로 묶어 보세요. 최대 20개까지 만들 수 있어요."
+        placeholder="카테고리 이름"
+        confirm="추가"
+        testId="category-prompt"
+        onConfirm={addCategory}
+        onClose={() => setAddingCategory(false)}
+      />
       <div className="panel task-date-panel">
         <div className="task-date-copy">
           <span className="panel-kicker">DAILY TO-DO</span>
-          <h2>{date === todayISO() ? "오늘" : date}</h2>
-          <p>
-            {dayTodos.length}개 · 완료 {dayTodos.filter((t) => t.done).length}개
-          </p>
+          <h2>{formatTodoDate(date)}{date === todayISO() ? " · 오늘" : ""}</h2>
+          <p>{dayTodos.length}개 · 완료 {dayTodos.filter((todo) => todo.done).length}개</p>
         </div>
         <div className="task-date-controls">
-          <button type="button" className="date-arrow" aria-label="이전 날짜" onClick={() => setDate(shiftISO(date, -1))}>
-            ‹
-          </button>
-          <input type="date" value={date} aria-label="작업 날짜" onChange={(e) => setDate(e.target.value || todayISO())} />
-          <button type="button" className="date-arrow" aria-label="다음 날짜" onClick={() => setDate(shiftISO(date, 1))}>
-            ›
-          </button>
-          <button type="button" className="btn" onClick={() => setDate(todayISO())}>
-            오늘
-          </button>
+          <button type="button" className="date-arrow" aria-label="이전 날짜" onClick={() => setDate(shiftISO(date, -1))}>‹</button>
+          <div className="task-date-picker">
+            <button type="button" aria-label="날짜 선택" onClick={() => {
+              if (typeof dateInput.current?.showPicker === "function") dateInput.current.showPicker();
+              else dateInput.current?.focus();
+            }}>{formatTodoDate(date)} ▾</button>
+            <input ref={dateInput} type="date" value={date} aria-label="작업 날짜" onChange={(e) => setDate(e.target.value || todayISO())} />
+          </div>
+          <button type="button" className="date-arrow" aria-label="다음 날짜" onClick={() => setDate(shiftISO(date, 1))}>›</button>
+          <button type="button" className="btn" onClick={() => setDate(todayISO())}>오늘</button>
         </div>
       </div>
       <div className="task-list-heading">
         <strong>할 일 목록</strong>
         <span>체크하면 저장돼요{onGoto ? " · 캘린더에서도 확인할 수 있어요" : ""}</span>
       </div>
+      <div className="task-category-toolbar">
+        <strong>카테고리</strong>
+        <button type="button" className="btn" data-testid="add-category" disabled={categories.length >= 20} onClick={() => setAddingCategory(true)}>
+          ＋ 카테고리 추가
+        </button>
+      </div>
       <div className="task-page-list">
-        {dayTodos.length === 0 && (
-          <div className="page-stub">
-            <strong>이 날짜에는 할 일이 없어요</strong>
-            ＋ 새 할 일로 추가해 보세요.
-          </div>
-        )}
-        {dayTodos.map((t) => (
-          <div key={t.id} className={t.done ? "panel task-card done" : "panel task-card"}>
-            <input
-              className="task-check"
-              type="checkbox"
-              checked={t.done}
-              onChange={() => onChange(todos.map((x) => (x.id === t.id ? { ...x, done: !x.done } : x)))}
-            />
-            <div className="task-main">
-              <strong>{t.text}</strong>
-              <span>{t.date}</span>
-            </div>
-            <label className="task-move-label">
-              날짜
-              <input
-                className="task-move-date"
-                type="date"
-                value={t.date}
-                onChange={(e) => {
-                  const next = e.target.value || t.date;
-                  onChange(todos.map((x) => (x.id === t.id ? { ...x, date: next } : x)));
-                }}
-              />
-            </label>
-            <button type="button" className="btn btn-ghost" aria-label="삭제" onClick={() => onChange(todos.filter((x) => x.id !== t.id))}>
-              ✕
-            </button>
-          </div>
-        ))}
+        {categories.map((category, categoryIndex) => {
+          const group = dayTodos.filter((todo) => categoryIdOf(todo) === category.id);
+          return (
+            <section key={category.id} className="task-category" data-testid="task-category">
+              <div className="task-category-head">
+                <h3>{category.name} <span>{group.length}</span></h3>
+                <div className="task-order-actions">
+                  <button type="button" aria-label={`${category.name} 카테고리 위로`} disabled={categoryIndex <= 1} onClick={() => moveCategory(category.id, -1)}>↑</button>
+                  <button type="button" aria-label={`${category.name} 카테고리 아래로`} disabled={categoryIndex === 0 || categoryIndex === categories.length - 1} onClick={() => moveCategory(category.id, 1)}>↓</button>
+                  {categoryIndex > 0 && <button type="button" aria-label={`${category.name} 카테고리 삭제`} title="이 카테고리의 할 일은 기본으로 옮겨요" onClick={() => deleteCategory(category.id)}>삭제</button>}
+                  <button type="button" aria-label={`${category.name}에 할 일 추가`} onClick={() => { setActiveCategory(category.id); setAsking(true); }}>＋ 할 일</button>
+                </div>
+              </div>
+              {group.length === 0 && <p className="task-category-empty">이 날짜에는 할 일이 없어요.</p>}
+              {group.map((todo, index) => (
+                <div key={todo.id} className={todo.done ? "panel task-card done" : "panel task-card"}>
+                  <input className="task-check" type="checkbox" aria-label={`${todo.text} 완료`} checked={todo.done}
+                    onChange={() => onChange(todos.map((item) => item.id === todo.id ? { ...item, done: !item.done } : item))} />
+                  <div className="task-main">
+                    <strong>{todo.text}</strong>
+                    <span>{formatTodoDate(todo.date)}</span>
+                  </div>
+                  <label className="task-card-category">카테고리
+                    <select aria-label={`${todo.text} 카테고리`} value={category.id}
+                      onChange={(e) => onChange(todos.map((item) => item.id === todo.id ? { ...item, categoryId: e.target.value } : item))}>
+                      {categories.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
+                    </select>
+                  </label>
+                  <div className="task-order-actions">
+                    <button type="button" aria-label={`${todo.text} 위로`} disabled={index === 0} onClick={() => moveTodo(todo.id, group, -1)}>↑</button>
+                    <button type="button" aria-label={`${todo.text} 아래로`} disabled={index === group.length - 1} onClick={() => moveTodo(todo.id, group, 1)}>↓</button>
+                  </div>
+                  <div className="task-move-label">
+                    <button type="button" aria-label={`${todo.text} 날짜 변경`} onClick={(e) => {
+                      const input = e.currentTarget.nextElementSibling as HTMLInputElement;
+                      if (typeof input.showPicker === "function") input.showPicker();
+                      else input.focus();
+                    }}>{formatTodoDate(todo.date)} ▾</button>
+                    <input className="task-move-date" type="date" value={todo.date} aria-label={`${todo.text} 날짜 입력`}
+                      onChange={(e) => onChange(todos.map((item) => item.id === todo.id ? { ...item, date: e.target.value || todo.date } : item))} />
+                  </div>
+                  <button type="button" className="btn btn-ghost" aria-label={`${todo.text} 삭제`} onClick={() => onChange(todos.filter((item) => item.id !== todo.id))}>✕</button>
+                </div>
+              ))}
+            </section>
+          );
+        })}
       </div>
     </>
   );
@@ -495,6 +582,7 @@ export function SettingsPage({
 export function bootstrapWorkspace() {
   return {
     todos: loadDatedTodos(),
+    categories: loadTodoCategories(),
     events: loadEvents(),
     sessions: loadFocusSessions(),
     settings: loadWorkspaceSettings(),
