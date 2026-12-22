@@ -1505,7 +1505,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
         </div>
       </div>
 
-      <div ref={panel.drawer} className={chatOpen ? "chat-drawer open" : "chat-drawer"} role={panel.compact ? "dialog" : "region"} aria-modal={panel.compact || undefined} aria-label="채팅">
+      <div ref={panel.drawer} className={chatOpen ? "chat-drawer open" : "chat-drawer"} role="dialog" aria-modal={panel.compact || undefined} aria-label="채팅 팝업">
         <div role="separator" className="chat-resizer" aria-label="채팅 폭 조절" aria-orientation="vertical"
           aria-valuemin={320} aria-valuemax={panel.limit()} aria-valuenow={Math.min(panel.width, panel.limit())}
           tabIndex={0} onKeyDown={panel.arrows} onPointerDown={e => e.currentTarget.setPointerCapture(e.pointerId)}
