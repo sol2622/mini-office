@@ -1329,6 +1329,46 @@ h1, h2, h3 { margin: 0; }
   background: #fffafa;
   font-size: 11px;
 }
+.task-add-actions { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; }
+.task-add-actions label, .task-card-category { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 11px; }
+.task-add-actions select, .task-card-category select {
+  min-height: 36px; max-width: 160px; padding: 6px 9px;
+  border: 1px solid var(--line); border-radius: 9px; background: #fffafa; color: var(--ink); font: inherit;
+}
+.task-date-picker { position: relative; }
+.task-date-picker button, .task-move-label button {
+  min-height: 36px; padding: 6px 10px; border: 1px solid var(--line);
+  border-radius: 9px; background: #fffafa; color: var(--ink); font: inherit;
+}
+.task-date-picker input, .task-move-label .task-move-date {
+  position: absolute; width: 1px; height: 1px; padding: 0; border: 0;
+  opacity: 0; pointer-events: none;
+}
+.task-date-picker:focus-within, .task-move-label:focus-within { outline: 2px solid var(--pink-d); border-radius: 9px; }
+.task-category-toolbar, .task-category-head {
+  display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+}
+.task-category-toolbar { margin: 0 2px 10px; font-size: 12px; }
+.task-category-head { margin: 0 0 8px; }
+.task-category-head h3 { font-size: 14px; }
+.task-category-head h3 span { font-size: 11px; color: var(--muted); font-weight: 500; }
+.task-category { border: 1px solid var(--line); border-radius: 14px; background: #fffaf9; padding: 12px; }
+.task-category + .task-category { margin-top: 6px; }
+.task-category .task-card + .task-card { margin-top: 8px; }
+.task-category-empty { font-size: 12px; color: var(--muted); margin: 8px 0 0; }
+.task-order-actions { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.task-order-actions button {
+  min-width: 32px; min-height: 32px; padding: 4px 8px; border: 1px solid var(--line);
+  border-radius: 8px; background: white; font-size: 12px;
+}
+.task-order-actions button:disabled { opacity: .4; }
+.task-move-label { position: relative; }
+@media (max-width: 700px) {
+  .task-card { flex-wrap: wrap; gap: 8px; }
+  .task-card .task-main { flex-basis: calc(100% - 48px); }
+  .task-card-category { min-width: 105px; }
+}
+
 
 .calendar-panel { padding: 18px; margin-bottom: 12px; }
 .calendar-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
