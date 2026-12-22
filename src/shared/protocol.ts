@@ -170,7 +170,8 @@ export interface UserState {
 /** 개인 글(오늘 목표·할 일·일정). 서버는 저장본을 고치지 않고 그대로 돌려줘요. */
 export interface PersonalNotes {
   goal: string;
-  todos: { id: string; text: string; done: boolean; date: string }[];
+  todos: { id: string; text: string; done: boolean; date: string; categoryId?: string }[];
+  categories: { id: string; name: string }[];
   events: { id: string; date: string; title: string; time?: string }[];
 }
 
@@ -191,6 +192,21 @@ export function readNotes(raw: unknown): PersonalNotes | null {
   const goal = noteText(o.goal, 200);
   if (goal === null || !Array.isArray(o.todos) || !Array.isArray(o.events)) return null;
   if (o.todos.length > 200 || o.events.length > 200) return null;
+  const categories: PersonalNotes["categories"] = [{ id: "default", name: "기본" }];
+  const categoryIds = new Set(["default"]);
+  if (o.categories != null) {
+    if (!Array.isArray(o.categories) || o.categories.length > 20) return null;
+    for (const item of o.categories) {
+      if (!item || typeof item !== "object") return null;
+      const row = item as PersonalNotes["categories"][number];
+      const id = noteText(row.id, 40);
+      const name = noteText(row.name, 24);
+      if (!id || !name?.trim()) return null;
+      if (categoryIds.has(id)) continue;
+      categoryIds.add(id);
+      categories.push({ id, name: name.trim() });
+    }
+  }
   const todos: PersonalNotes["todos"] = [];
   for (const t of o.todos) {
     if (!t || typeof t !== "object") return null;
@@ -199,7 +215,8 @@ export function readNotes(raw: unknown): PersonalNotes | null {
     const text = noteText(row.text, 200);
     const date = noteText(row.date, 10);
     if (!id || text === null || !date || !NOTE_DATE.test(date) || typeof row.done !== "boolean") return null;
-    todos.push({ id, text, done: row.done, date });
+    const categoryId = typeof row.categoryId === "string" && categoryIds.has(row.categoryId) ? row.categoryId : "default";
+    todos.push({ id, text, done: row.done, date, categoryId });
   }
   const events: PersonalNotes["events"] = [];
   for (const e of o.events) {
@@ -217,7 +234,7 @@ export function readNotes(raw: unknown): PersonalNotes | null {
     }
     events.push(ev);
   }
-  return { goal, todos, events };
+  return { goal, todos, categories, events };
 }
 
 export interface BoardPost {
