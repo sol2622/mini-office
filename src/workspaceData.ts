@@ -5,7 +5,15 @@ export interface DatedTodo {
   text: string;
   done: boolean;
   date: string; // YYYY-MM-DD
+  categoryId?: string; // 기존 할 일에는 없으므로 기본 카테고리로 취급
 }
+
+export interface TodoCategory {
+  id: string;
+  name: string;
+}
+
+export const DEFAULT_TODO_CATEGORY: TodoCategory = { id: "default", name: "기본" };
 
 export interface CalendarEvent {
   id: string;
@@ -28,6 +36,7 @@ export interface WorkspaceSettings {
 }
 
 const TODO_KEY = "mini-office:dated-todos:v1";
+const TODO_CATEGORIES_KEY = "mini-office:todo-categories:v1";
 const EVENT_KEY = "mini-office:calendar:v1";
 const FOCUS_KEY = "mini-office:focus-sessions:v1";
 const SETTINGS_KEY = "mini-office:workspace-settings:v1";
@@ -38,6 +47,13 @@ export function todayISO(d = new Date()) {
   const m = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
   return `${y}-${m}-${day}`;
+}
+
+export function formatTodoDate(iso: string) {
+  const [year, month, day] = iso.split("-").map(Number);
+  if (!year || !month || !day) return iso;
+  const weekday = ["일", "월", "화", "수", "목", "금", "토"][new Date(year, month - 1, day).getDay()];
+  return `${month}월 ${day}일(${weekday})`;
 }
 
 export function shiftISO(iso: string, days: number) {
@@ -66,6 +82,7 @@ export function loadDatedTodos(): DatedTodo[] {
         text: String(t.text).slice(0, 80),
         done: !!t.done,
         date: t.date.slice(0, 10),
+        categoryId: typeof t.categoryId === "string" ? t.categoryId : DEFAULT_TODO_CATEGORY.id,
       }));
   }
   // PR1 퀵 할 일 마이그레이션
@@ -80,6 +97,7 @@ export function loadDatedTodos(): DatedTodo[] {
           text: String(t.text).slice(0, 80),
           done: !!t.done,
           date: today,
+          categoryId: DEFAULT_TODO_CATEGORY.id,
         }));
       saveDatedTodos(migrated);
       return migrated;
@@ -92,6 +110,27 @@ export function loadDatedTodos(): DatedTodo[] {
 
 export function saveDatedTodos(list: DatedTodo[]) {
   localStorage.setItem(TODO_KEY, JSON.stringify(list.slice(0, 200)));
+}
+
+export function loadTodoCategories(): TodoCategory[] {
+  const raw = readJson<unknown>(TODO_CATEGORIES_KEY, []);
+  const seen = new Set([DEFAULT_TODO_CATEGORY.id]);
+  const categories: TodoCategory[] = [DEFAULT_TODO_CATEGORY];
+  if (Array.isArray(raw)) for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const row = item as Partial<TodoCategory>;
+    if (typeof row.id !== "string" || typeof row.name !== "string") continue;
+    const name = row.name.trim().slice(0, 24);
+    if (!name || !row.id || seen.has(row.id)) continue;
+    seen.add(row.id);
+    categories.push({ id: row.id.slice(0, 40), name });
+    if (categories.length >= 20) break;
+  }
+  return categories;
+}
+
+export function saveTodoCategories(list: TodoCategory[]) {
+  localStorage.setItem(TODO_CATEGORIES_KEY, JSON.stringify(list.slice(0, 20)));
 }
 
 export function loadEvents(): CalendarEvent[] {
