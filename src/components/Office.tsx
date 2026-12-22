@@ -131,6 +131,27 @@ function roomFromUrl() {
   return isValidRoomName(r) ? r : "main";
 }
 
+type ReadReceipts = { board: string[]; dms: string[] };
+function receiptsKey(room: string, name: string) {
+  return `mini-office:read:v1:${encodeURIComponent(room)}:${encodeURIComponent(nameKey(name))}`;
+}
+function loadReceipts(key: string): ReadReceipts | null {
+  try {
+    const value = localStorage.getItem(key);
+    if (!value) return null;
+    const parsed: unknown = JSON.parse(value);
+    if (!parsed || typeof parsed !== "object") return null;
+    const record = parsed as Partial<ReadReceipts>;
+    return {
+      board: Array.isArray(record.board) ? record.board.filter((id): id is string => typeof id === "string") : [],
+      dms: Array.isArray(record.dms) ? record.dms.filter((id): id is string => typeof id === "string") : [],
+    };
+  } catch { return null; }
+}
+function saveReceipts(key: string, receipts: ReadReceipts) {
+  try { localStorage.setItem(key, JSON.stringify(receipts)); } catch { /* private browsing / full storage */ }
+}
+
 export function Office({ profile, onEdit, onLogout, onRename }: { profile: GuestProfile; onEdit: () => void; onLogout: () => void; onRename: (taken: string) => void }) {
   const host = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<OfficeScene | null>(null);
@@ -144,6 +165,8 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   const [board, setBoard] = useState<BoardPost[]>([]);
   const [tab, setTab] = useState<"chat" | "dm" | "board">("chat");
   const [unreadPosts, setUnreadPosts] = useState<string[]>([]);
+  const readKey = receiptsKey(roomFromUrl(), profile.name);
+  const readReceipts = useRef<ReadReceipts | null>(loadReceipts(readKey));
   const boardUnread = board.filter(p => unreadPosts.includes(p.id)).length;
   const [directory, setDirectory] = useState<RoomMember[]>([]);
   const [unreadPeers, setUnreadPeers] = useState<string[]>([]);
@@ -241,13 +264,27 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
     const raw = n && z > 1 && mw > 0 && mh > 0 ? { x: (0.5 - n.x) * mw * z, y: (0.5 - n.y) * mh * z } : { x: 0, y: 0 };
     return clampPan(z, raw, mw || vw, mh || vh, vw || mw, vh || mh);
   }, []);
-  const stepMapZoom = (d: number) => {
+  const stepMapZoom = useCallback((d: number) => {
     setMapView((v) => {
       const z = clampZoom(v.z + d);
       if (z <= 1 && panModeRef.current) { panModeRef.current = false; setPanMode(false); }
       return { z, ...followPan(z) };
     });
-  };
+  }, [followPan]);
+  useEffect(() => {
+    const stage = mapStageRef.current;
+    if (!stage) return;
+    const onWheel = (event: WheelEvent) => {
+      if (!(event.target instanceof Element) || !event.target.closest(".map-zoom") || !event.deltaY) return;
+      event.preventDefault();
+      // 마우스 휠과 터치패드의 스크롤 양을 모두 적당한 확대 단계로 바꿔요.
+      const pixels = event.deltaMode === 1 ? event.deltaY * 16 : event.deltaMode === 2 ? event.deltaY * stage.clientHeight : event.deltaY;
+      const amount = Math.min(0.2, Math.max(0.02, Math.abs(pixels) * 0.002));
+      stepMapZoom(pixels < 0 ? amount : -amount);
+    };
+    stage.addEventListener("wheel", onWheel, { passive: false });
+    return () => stage.removeEventListener("wheel", onWheel);
+  }, [stepMapZoom]);
   useEffect(() => {
     let raf = 0;
     const tick = () => {
@@ -458,6 +495,19 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
           setDms(m.dms ?? []);
           setDmPeer(null);
           setBoard(m.board ?? []);
+          // 처음 입장할 때 기존 글은 읽은 것으로 시작하고, 이후 재접속에서는 놓친 새 글을 알려요.
+          const seen = readReceipts.current ?? {
+            board: (m.board ?? []).map((post) => post.id),
+            dms: (m.dms ?? []).map((msg) => msg.id),
+          };
+          readReceipts.current = seen;
+          saveReceipts(readKey, seen);
+          setUnreadPosts((m.board ?? [])
+            .filter((post) => nameKey(post.name) !== nameKey(profile.name) && !seen.board.includes(post.id))
+            .map((post) => post.id));
+          setUnreadPeers([...new Set((m.dms ?? [])
+            .filter((msg) => nameKey(msg.toName) === nameKey(profile.name) && !seen.dms.includes(msg.id))
+            .map((msg) => nameKey(msg.fromName)))];
           notesReady.current = true;
           if (notesDirty.current) scheduleNotesSave();
           else if (m.notes) applyServerNotes(m.notes);
@@ -505,7 +555,9 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
           break;
         case "board_post":
           setBoard((b) => [...b.filter((p) => p.id !== m.post.id), m.post].slice(-BOARD_MAX_POSTS));
-          if (!(chatOpenRef.current && tabRef.current === "board")) setUnreadPosts(ids => [...ids.slice(-BOARD_MAX_POSTS + 1), m.post.id]);
+          if (nameKey(m.post.name) !== nameKey(profile.name) && !(chatOpenRef.current && tabRef.current === "board")) {
+            setUnreadPosts(ids => [...ids.filter(id => id !== m.post.id).slice(-BOARD_MAX_POSTS + 1), m.post.id]);
+          }
           break;
         case "board_delete":
           setBoard((b) => b.filter((p) => p.id !== m.id));
@@ -829,9 +881,23 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   useEffect(() => {
     if (!chatOpen) return;
     if (tab === "chat") setChatUnread(false);
-    if (tab === "board") setUnreadPosts([]);
-    if (tab === "dm" && dmPeer) setUnreadPeers(old => old.filter(key => key !== dmPeer));
-  }, [chatOpen, tab, dmPeer]);
+    const seen = readReceipts.current;
+    if (!seen) return;
+    if (tab === "board") {
+      setUnreadPosts([]);
+      seen.board = [...new Set([...seen.board, ...board.map((post) => post.id)])].slice(-BOARD_MAX_POSTS);
+      saveReceipts(readKey, seen);
+    }
+    if (tab === "dm" && dmPeer) {
+      setUnreadPeers(old => old.filter(key => key !== dmPeer));
+      const threadIds = dms.filter((msg) =>
+        (nameKey(msg.fromName) === dmPeer && nameKey(msg.toName) === nameKey(profile.name)) ||
+        (nameKey(msg.toName) === dmPeer && nameKey(msg.fromName) === nameKey(profile.name))
+      ).map((msg) => msg.id);
+      seen.dms = [...new Set([...seen.dms, ...threadIds])].slice(-400);
+      saveReceipts(readKey, seen);
+    }
+  }, [chatOpen, tab, dmPeer, board, dms, readKey, profile.name]);
 
   const [, forceTick] = useState(0);
   useEffect(() => {
@@ -1453,7 +1519,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
         </div>
       </div>
 
-      <div ref={panel.drawer} className={chatOpen ? "chat-drawer open" : "chat-drawer"} role={panel.compact ? "dialog" : "region"} aria-modal={panel.compact || undefined} aria-label="채팅">
+      <div ref={panel.drawer} className={chatOpen ? "chat-drawer open" : "chat-drawer"} role="dialog" aria-modal={panel.compact || undefined} aria-label="채팅 팝업">
         <div role="separator" className="chat-resizer" aria-label="채팅 폭 조절" aria-orientation="vertical"
           aria-valuemin={320} aria-valuemax={panel.limit()} aria-valuenow={Math.min(panel.width, panel.limit())}
           tabIndex={0} onKeyDown={panel.arrows} onPointerDown={e => e.currentTarget.setPointerCapture(e.pointerId)}

@@ -13,11 +13,11 @@ export const STATUS_DESC: Record<Status, string> = {
   away: "잠시 자리를 비웠어요.",
 };
 
-/** 작업실 멤버 목록에 보여 주는 말. 대화가능, 온라인 (집중중), 자리비움 또는 오프라인. */
+/** 작업실 멤버 목록에 보여 주는 말. 대화가능, 집중중, 자리비움 또는 오프라인. */
 export function memberPresenceLabel(status: Status | "offline"): string {
   if (status === "offline") return "오프라인";
   if (status === "away") return "자리비움";
-  if (status === "focus") return "온라인 (집중중)";
+  if (status === "focus") return "집중중";
   return "대화가능";
 }
 
