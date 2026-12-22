@@ -1023,7 +1023,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   };
 
   return (
-    <main ref={rootRef} style={{ "--chat-width": panel.width + "px" } as React.CSSProperties} className={`office${testPage ? " test-art" : ""} view-${view}${chatOpen ? " with-chat" : ""}${editMode ? " editing" : ""}${fs.fake ? " fake-fs" : ""}${fs.active ? " is-fs" : ""}`} data-testid="office-root" data-quality={quality} data-fs={fs.real ? "real" : fs.fake ? "fake" : "off"}>
+    <main ref={rootRef} className={`office${testPage ? " test-art" : ""} view-${view}${chatOpen ? " with-chat" : ""}${editMode ? " editing" : ""}${fs.fake ? " fake-fs" : ""}${fs.active ? " is-fs" : ""}`} data-testid="office-root" data-quality={quality} data-fs={fs.real ? "real" : fs.fake ? "fake" : "off"}>
       <header className="topbar">
         <div className="brand-crumb">
           <div className="brand-mark" aria-hidden>
@@ -1528,12 +1528,16 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
         </div>
       </div>
 
-      <div ref={panel.drawer} className={chatOpen ? "chat-drawer open" : "chat-drawer"} role="dialog" aria-modal={panel.compact || undefined} aria-label="채팅 팝업">
-        <div role="separator" className="chat-resizer" aria-label="채팅 폭 조절" aria-orientation="vertical"
-          aria-valuemin={320} aria-valuemax={panel.limit()} aria-valuenow={Math.min(panel.width, panel.limit())}
-          tabIndex={0} onKeyDown={panel.arrows} onPointerDown={e => e.currentTarget.setPointerCapture(e.pointerId)}
-          onPointerMove={panel.drag} />
-        <div className="chat-drawer-head">
+      <div ref={panel.drawer} className={chatOpen ? "chat-drawer open" : "chat-drawer"}
+        style={panel.compact ? undefined : panel.popupStyle} role="dialog" aria-modal={panel.compact || undefined} aria-label="채팅 팝업">
+        <div role="separator" className="chat-resizer" aria-label="채팅창 크기 조절" title="끌어서 채팅창 크기 조절"
+          aria-valuemin={320} aria-valuemax={panel.limit()} aria-valuenow={panel.geometry.width}
+          aria-valuetext={`${panel.geometry.width} × ${panel.geometry.height} 픽셀`}
+          tabIndex={panel.compact ? -1 : 0} onKeyDown={panel.arrows}
+          onPointerDown={panel.startResize} onPointerMove={panel.resize}
+          onPointerUp={panel.finishResize} onPointerCancel={panel.finishResize} />
+        <div className="chat-drawer-head" onPointerDown={panel.startMove} onPointerMove={panel.move}
+          onPointerUp={panel.finishMove} onPointerCancel={panel.finishMove}>
           <button type="button" className="chat-back" aria-label="뒤로가기" onClick={panel.back}>←</button>
           <h3>{tab === "board" ? "공지 게시판" : tab === "dm" ? friends.find(u => u.key === dmPeer)?.name ?? "친구 DM" : "전체 채팅"}</h3>
           <button type="button" className="chat-close" aria-label="채팅 닫기" onClick={() => setChatOpen(false)}>×</button>
