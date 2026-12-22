@@ -2181,3 +2181,35 @@ h1, h2, h3 { margin: 0; }
   /* 채팅은 바로 위 행동 바에서 열 수 있으므로 첫 화면의 중복 탭만 숨겨요. */
   .office.view-office .tab-bar [data-testid="bottom-tab-chat"] { display: none; }
 }
+
+/* 가로로 든 휴대폰에서도 같은 행동 바를 유지하고 좁은 공간은 가로 스크롤해요. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .office.view-office .bottom-dock {
+    width: max-content;
+    max-width: calc(100vw - 2 * (var(--joy) + 28px));
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+  .office.view-office .dock-me {
+    display: flex;
+    flex: none;
+    gap: 4px;
+    padding-right: 6px;
+  }
+  .office.view-office .dock-me canvas { width: 24px; height: 24px; }
+  .office.view-office .dock-me strong { font-size: 11px; }
+  .office.view-office .dock-actions {
+    flex: 1;
+    min-width: 0;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+  }
+  .office.view-office .dock-action {
+    flex: none;
+    font-size: 10px;
+    gap: 3px;
+  }
+  .office.view-office .dock-action span { font-size: 14px; }
+  .office.view-office .dock-chat { display: inline-flex; }
+}
