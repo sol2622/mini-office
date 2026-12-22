@@ -765,8 +765,8 @@ h1, h2, h3 { margin: 0; }
   background: var(--sage);
   display: inline-block;
 }
-.status-dot.focus { background: var(--sage); }
-.status-dot.chat { background: var(--blue); }
+.status-dot.focus { background: #c94d5c; }
+.status-dot.chat { background: #3b985c; }
 .status-dot.away { background: var(--away); }
 .goal-field {
   display: grid;
@@ -930,9 +930,9 @@ h1, h2, h3 { margin: 0; }
   color: #fff;
   white-space: nowrap;
 }
-.status.focus { background: var(--sage); }
+.status.focus { background: #c94d5c; }
 .status.away { background: var(--away); }
-.status.chat { background: var(--blue); }
+.status.chat { background: #3b985c; }
 .status.offline { background: #b7b1ae; }
 .member-row.offline,
 .member-card.offline { opacity: 0.72; }
