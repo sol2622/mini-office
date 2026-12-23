@@ -1,8 +1,8 @@
 // 맵 정의. 클라이언트(그리기, 충돌, 길찾기)와 서버(위치 검증)가 같이 써요.
 // 가구 그림은 src/assets/manifest.ts 에서 kind 별로 바꿔 끼울 수 있어요.
 
-/** 최종 배치가 확정되어 일반 사용자는 가구를 옮기거나 되돌릴 수 없어요. */
-export const LAYOUT_LOCKED = true;
+/** 작업실의 가구 배치를 편집할 수 있어요. 변경은 같은 방에 공유돼요. */
+export const LAYOUT_LOCKED = false;
 
 export const TILE = 32;
 export const COLS = 17;
