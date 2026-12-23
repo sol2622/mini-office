@@ -250,7 +250,18 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   const panModeRef = useRef(false);
   panModeRef.current = panMode;
   const panPointer = useRef<{ id: number; x: number; y: number } | null>(null);
+  // 확대했을 때(z > 1) 스페이스를 누른 채 끌면 캐릭터 대신 지도를 옮겨요(화면 이동).
+  const spaceHeld = useRef(false);
+  const spacePan = useRef(false);
+  const mapZoomRef = useRef(1);
+  const editModeRef = useRef(false);
+  // 스페이스+드래그로 옮긴 뒤에는 확대가 바뀌거나 내가 움직일 때까지 그 화면을 유지해요(따라가기로 되돌아가지 않게).
+  const [spacePanned, setSpacePanned] = useState(false);
+  const spacePannedRef = useRef(false);
+  spacePannedRef.current = spacePanned;
+  mapZoomRef.current = mapView.z;
   const mapStageRef = useRef<HTMLDivElement>(null);
+  editModeRef.current = editMode;
   /** 지도를 키워 방이 잘리면, 내 캐릭터가 화면 한가운데에 오도록 보이는 범위를 옮겨요. */
   const followPan = useCallback((z: number) => {
     const stage = mapStageRef.current;
@@ -271,6 +282,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
     setMapView((v) => {
       const z = clampZoom(v.z + d);
       if (z <= 1 && panModeRef.current) { panModeRef.current = false; setPanMode(false); }
+      if (spacePannedRef.current) { spacePannedRef.current = false; setSpacePanned(false); }
       return { z, ...followPan(z) };
     });
   }, [followPan]);
@@ -292,7 +304,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
     let raf = 0;
     const tick = () => {
       setMapView((v) => {
-        if (panModeRef.current) return v;
+        if (panModeRef.current || spacePannedRef.current) return v;
         const pan = followPan(v.z);
         if (Math.abs(pan.x - v.x) < 0.5 && Math.abs(pan.y - v.y) < 0.5) return v;
         return { z: v.z, ...pan };
@@ -300,13 +312,53 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
-    const onResize = () => setMapView((v) => panModeRef.current ? v : ({ z: v.z, ...followPan(v.z) }));
+    const onResize = () => setMapView((v) => panModeRef.current || spacePannedRef.current ? v : ({ z: v.z, ...followPan(v.z) }));
     window.addEventListener("resize", onResize);
     return () => {
       cancelAnimationFrame(raf);
       window.removeEventListener("resize", onResize);
     };
   }, [followPan]);
+  useEffect(() => {
+    const typing = (t: EventTarget | null) => {
+      const el = t instanceof HTMLElement ? t : null;
+      return !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable);
+    };
+    const down = (e: KeyboardEvent) => {
+      if (e.code !== "Space" && e.key !== " ") return;
+      if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (mapZoomRef.current <= 1 || editModeRef.current) return;
+      spaceHeld.current = true;
+      // 버튼·링크에 포커스가 있으면 스페이스로 누르는 기본 동작은 그대로 둬요.
+      const el = e.target instanceof HTMLElement ? e.target : null;
+      if (!(el && el.closest("button, a, [role=button]"))) e.preventDefault();
+    };
+    const up = (e: KeyboardEvent) => {
+      if (e.code === "Space" || e.key === " ") spaceHeld.current = false;
+    };
+    const blur = () => { spaceHeld.current = false; };
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    window.addEventListener("blur", blur);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", blur);
+    };
+  }, []);
+  // 내가 움직이기 시작하면(걷기·앉기 등 위치가 바뀌면) 다시 내 캐릭터를 따라가요.
+  useEffect(() => {
+    if (!spacePanned) return;
+    const id = meRef.current;
+    const start = id ? sceneRef.current?.getPosition(id) : null;
+    const timer = window.setInterval(() => {
+      const me = meRef.current;
+      const pos = me ? sceneRef.current?.getPosition(me) : null;
+      if (!start || !pos) return;
+      if (Math.hypot(pos.x - start.x, pos.y - start.y) > 1) { spacePannedRef.current = false; setSpacePanned(false); }
+    }, 150);
+    return () => window.clearInterval(timer);
+  }, [spacePanned]);
   const [todayGoal, setTodayGoal] = useState(loadTodayGoal);
   const [boot] = useState(bootstrapWorkspace);
   const [todos, setTodos] = useState<DatedTodo[]>(boot.todos);
@@ -1162,14 +1214,17 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
                 <div className="map-frame" ref={mapFrameRef} id="mapFrame">
                   <div className="map-stage" ref={mapStageRef}
                     onPointerDownCapture={e => {
-                      if (!panMode) return;
+                      const spaceDrag = !panMode && spaceHeld.current && mapView.z > 1 && !editMode && e.pointerType !== "touch" && e.button === 0;
+                      if (spaceDrag) spacePan.current = true;
+                      if (!panMode && !spaceDrag) return;
                       panPointer.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
                       e.currentTarget.setPointerCapture(e.pointerId);
                       e.preventDefault(); e.stopPropagation();
                     }}
                     onPointerMoveCapture={e => {
                       const p = panPointer.current;
-                      if (!panMode || !p || p.id !== e.pointerId) return;
+                      if (!(panMode || spacePan.current) || !p || p.id !== e.pointerId) return;
+                      if (spacePan.current && !spacePannedRef.current) { spacePannedRef.current = true; setSpacePanned(true); }
                       const stage = mapStageRef.current;
                       const map = stage?.querySelector(".map");
                       const mw = map instanceof HTMLElement ? map.clientWidth : 0;
@@ -1178,8 +1233,8 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
                       panPointer.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
                       e.preventDefault(); e.stopPropagation();
                     }}
-                    onPointerUpCapture={e => { if (panMode) { panPointer.current = null; e.preventDefault(); e.stopPropagation(); } }}
-                    onPointerCancelCapture={e => { if (panMode) { panPointer.current = null; e.preventDefault(); e.stopPropagation(); } }}
+                    onPointerUpCapture={e => { const wasSpace = spacePan.current; spacePan.current = false; if (panMode || wasSpace) { panPointer.current = null; e.preventDefault(); e.stopPropagation(); } }}
+                    onPointerCancelCapture={e => { const wasSpace = spacePan.current; spacePan.current = false; if (panMode || wasSpace) { panPointer.current = null; e.preventDefault(); e.stopPropagation(); } }}
                   >
                     <div className="map-zoom" data-testid="map-zoom" style={{ transform: `translate(${mapView.x}px, ${mapView.y}px) scale(${mapView.z})` }}>
                       <div className="map" ref={host} />
