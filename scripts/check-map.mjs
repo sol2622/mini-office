@@ -349,7 +349,7 @@ for (const [mapId, map] of Object.entries(MAPS)) {
   if (Math.abs(travelMult(true, "board") - RIDES.board.mult) > 1e-9) bad("탈것은 신발 속도와 겹치지 않음");
   if (Math.abs(travelMult(false, "cybertruck") - 2) > 1e-9) bad("사이버트럭은 신발 없이 2배");
 }
-if (!LAYOUT_LOCKED) bad("확정된 배치는 일반 사용자 편집이 잠겨 있어야 함");
+if (LAYOUT_LOCKED) bad("가구 편집을 다시 사용할 수 있어야 함");
 if (fails) {
   console.log("실패 " + fails + "건");
   process.exit(1);
