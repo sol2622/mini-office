@@ -15,7 +15,8 @@
     "deploy": "npm run typecheck && npm run build && wrangler deploy",
     "typecheck:tests": "tsc -p tsconfig.tests.json",
     "test:visual": "playwright test",
-    "check:map": "node scripts/check-map.mjs"
+    "check:map": "node scripts/check-map.mjs",
+    "test:admin": "node scripts/e2e-admin.mjs"
   },
   "license": "UNLICENSED",
   "type": "module",

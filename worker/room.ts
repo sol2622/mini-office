@@ -138,6 +138,8 @@ const layoutKey = (m: MapId) => "layout:" + m;
 
 const MAX_MSG_BYTES = 4096;
 const CLOSE_REPLACED = 4004;
+/** 관리자 모드에서 강퇴·삭제되어 끊긴 연결. 클라이언트는 다시 붙지 않아요. */
+const CLOSE_KICKED = 4005;
 const SID_RE = /^[A-Za-z0-9-]{8,64}$/;
 
 export class OfficeRoom extends DurableObject<LimitEnv> {
@@ -961,6 +963,39 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
         a.lastResetAt = now;
         ws.serializeAttachment(a);
         await this.setLayout(msg.mapId, null, user.id);
+        return;
+      }
+      case "kick":
+      case "member_delete": {
+        if (typeof msg.name !== "string" || !msg.name || msg.name.length > 40) {
+          this.strike(ws, a, STRIKE.malformed, now);
+          return;
+        }
+        const want = nameKey(msg.name);
+        if (want === nameKey(user.name)) {
+          this.send(ws, { t: "error", code: "admin_rejected", message: "자기 자신은 강퇴하거나 삭제할 수 없어요." });
+          return;
+        }
+        const targets = this.joinedSockets().filter((o) => nameKey(o.user.name) === want);
+        if (msg.t === "member_delete") {
+          const roster = await this.loadRoster();
+          const next = roster.filter((m) => nameKey(m.name) !== want);
+          if (next.length === roster.length && targets.length === 0) {
+            this.send(ws, { t: "error", code: "admin_rejected", message: "그 멤버를 찾을 수 없어요." });
+            return;
+          }
+          // 명단에서 이 사람 한 줄만 빼고 다시 적어요. 다른 저장 값은 건드리지 않아요.
+          this.roster = next;
+          await this.ctx.storage.put(ROSTER_KEY, next);
+          this.broadcast({ t: "members", members: this.membersOf(next) });
+        } else if (targets.length === 0) {
+          this.send(ws, { t: "error", code: "admin_rejected", message: "그 사람은 지금 접속해 있지 않아요." });
+          return;
+        }
+        for (const o of targets) {
+          this.send(o.ws, { t: "error", code: "admin_rejected", message: msg.t === "kick" ? "관리자에 의해 강퇴되었어요." : "관리자에 의해 멤버에서 삭제되었어요." });
+          this.closeSocket(o.ws, CLOSE_KICKED, msg.t === "kick" ? "kicked" : "deleted");
+        }
         return;
       }
       case "leave": {

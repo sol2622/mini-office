@@ -304,6 +304,10 @@ export type ClientMsg =
   | { t: "duty"; station: StationId; on: boolean }
   /** 직원이 있을 때 그 직원에게 주문 */
   | { t: "order"; station: StationId; item: HeldKind }
+  /** 관리자 모드: 이 이름의 지금 연결을 끊어요(자기 자신은 안 돼요). 비밀번호는 없고, 방에 들어온 사람이면 보낼 수 있어요. */
+  | { t: "kick"; name: string }
+  /** 관리자 모드: 이 이름을 방 멤버 명단(roster)에서 지우고, 접속 중이면 연결도 끊어요(자기 자신은 안 돼요). */
+  | { t: "member_delete"; name: string }
   | { t: "leave" };
 
 // 서버 → 클라이언트
@@ -311,6 +315,8 @@ export type ServerMsg =
   | { t: "welcome"; you: string; users: UserState[]; chat: ChatMessage[]; board: BoardPost[]; layouts?: Partial<Record<MapId, Furniture[]>>; notes: PersonalNotes | null; members: RoomMember[]; dms: DmMessage[] }
   /** 맵 배치가 바뀌었어요(전체 목록). custom=false 면 처음 배치. by = 바꾼 사람 id, changed = 바뀐 가구 id */
   | { t: "layout"; mapId: MapId; furniture: Furniture[]; custom: boolean; by?: string; changed?: string }
+  /** 멤버 명단이 바뀌었어요(삭제 뒤). 같은 방 모두에게. */
+  | { t: "members"; members: RoomMember[] }
   | { t: "joined"; user: UserState }
   | { t: "moved"; id: string; x: number; y: number; dir: Dir; moving: boolean }
   /** 서버가 이동을 거절했을 때(과속·벽 통과) 보낸 사람에게만: 서버가 아는 마지막 위치로 되돌려요 */
@@ -333,7 +339,7 @@ export type ServerMsg =
   | { t: "served"; station: StationId; item: HeldKind; price: number; staffId?: string }
   /** 전달한 직원에게만: 수당 */
   | { t: "wage"; station: StationId; amount: number; item: HeldKind }
-  | { t: "error"; code: "full" | "bad_join" | "name_taken" | "rate_limited" | "bad_message" | "join_timeout" | "edit_rejected" | "order_rejected"; message: string };
+  | { t: "error"; code: "full" | "bad_join" | "name_taken" | "rate_limited" | "bad_message" | "join_timeout" | "edit_rejected" | "order_rejected" | "admin_rejected"; message: string };
 
 /**
  * 게시판 글 정리: 보이지 않는 문자·제어문자(줄바꿈 제외) 제거, 줄바꿈 통일, NFC 정규화, 줄 끝 공백 제거,
