@@ -73,7 +73,7 @@ export class OfficeConnection {
       this.ws = null;
       this.onState("closed");
       // 방이 가득 찼거나(4001) 입장 정보가 잘못됐거나(4000) 이름이 겹치거나(4003) 다른 연결이 대신했으면(4004) 다시 붙지 않아요.
-      if (this.closedByUser || ev.code === 4000 || ev.code === 4001 || ev.code === 4003 || ev.code === 4004) return;
+      if (this.closedByUser || ev.code === 4000 || ev.code === 4001 || ev.code === 4003 || ev.code === 4004 || ev.code === 4005) return;
       this.scheduleReconnect();
     };
   }

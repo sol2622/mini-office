@@ -1,3 +1,4 @@
+import { MemberAdminActions } from "./MemberAdminActions";
 import { useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { AvatarPreview } from "./AvatarPreview";
 import { TextPrompt } from "./TextPrompt";
@@ -497,10 +498,17 @@ export function MembersPage({
   rows,
   room,
   onCopy,
+  admin = false,
+  onKick,
+  onDelete,
 }: {
   rows: { key: string; name: string; avatar: AvatarConfig; status: Status | "offline"; mine: boolean }[];
   room: string;
   onCopy: (msg: string) => void;
+  /** 관리자 모드면 다른 멤버마다 삭제·강퇴 버튼을 보여 줘요 */
+  admin?: boolean;
+  onKick?: (name: string) => void;
+  onDelete?: (name: string) => void;
 }) {
   const inviteUrl = `${location.origin}${location.pathname}?room=${encodeURIComponent(room)}`;
   const inviteCode = room.toUpperCase();
@@ -540,6 +548,7 @@ export function MembersPage({
               <span>{memberPresenceLabel(u.status)}</span>
             </div>
             <span className={`status ${u.status}`}>{memberPresenceLabel(u.status)}</span>
+            {admin && !u.mine && onKick && onDelete && <MemberAdminActions name={u.name} online={u.status !== "offline"} onKick={onKick} onDelete={onDelete} />}
           </div>
         ))}
       </div>

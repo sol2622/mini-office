@@ -1,3 +1,4 @@
+import { MemberAdminActions } from "./MemberAdminActions";
 import { useChatPanel, useMessageList } from "./useChatPanel";
 import "./chat.css";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -199,6 +200,8 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
   progressRef.current = progress;
   const workEarnAcc = useRef(0);
   const [fatal, setFatal] = useState<string | null>(null);
+  // 관리자 모드: 왼쪽 위 꽃 표시(✿)를 누르면 켜지고 다시 누르면 꺼져요(비밀번호 없음). 켜져 있을 때만 멤버 목록에 삭제·강퇴가 보여요.
+  const [adminMode, setAdminMode] = useState(false);
   const [nameTaken, setNameTaken] = useState(false);
   const [text, setText] = useState("");
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -530,6 +533,9 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
           connRef.current?.send({ t: "ride", ride: progressRef.current.ride });
           break;
         }
+        case "members":
+          setDirectory(m.members ?? []);
+          break;
         case "joined":
           scene.upsertUser(m.user);
           updateUsers((u) => ({ ...u, [m.user.id]: m.user }));
@@ -626,7 +632,8 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
           } else if (m.code === "full" || m.code === "bad_join") setFatal(m.message);
           else {
             if (m.code === "edit_rejected" || m.code === "rate_limited") sceneRef.current?.revertEditPreview();
-            flash(m.message);
+            if (m.code === "admin_rejected" && /강퇴되었어요|삭제되었어요/.test(m.message)) setFatal(m.message);
+            else flash(m.message);
           }
           break;
       }
@@ -910,6 +917,14 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
 
   const onlineCount = Object.values(users).length;
   const memberRows = memberRowsOf(directory, users, me);
+  const kickMember = (name: string) => {
+    if (!window.confirm(name + " 님을 강퇴할까요? 지금 연결이 끊겨요.")) return;
+    connRef.current?.send({ t: "kick", name });
+  };
+  const deleteMember = (name: string) => {
+    if (!window.confirm(name + " 님을 멤버 명단에서 삭제할까요? 접속 중이면 연결도 끊겨요.")) return;
+    connRef.current?.send({ t: "member_delete", name });
+  };
   const friends = memberRows.filter((u) => !u.mine);
   const meKey = nameKey(profile.name);
   const dmThread = dmPeer
@@ -1026,9 +1041,20 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
     <main ref={rootRef} className={`office${testPage ? " test-art" : ""} view-${view}${chatOpen ? " with-chat" : ""}${editMode ? " editing" : ""}${fs.fake ? " fake-fs" : ""}${fs.active ? " is-fs" : ""}`} data-testid="office-root" data-quality={quality} data-fs={fs.real ? "real" : fs.fake ? "fake" : "off"}>
       <header className="topbar">
         <div className="brand-crumb">
-          <div className="brand-mark" aria-hidden>
+          <button
+            type="button"
+            className={adminMode ? "brand-mark admin-on" : "brand-mark"}
+            data-testid="admin-toggle"
+            aria-pressed={adminMode}
+            aria-label={adminMode ? "관리자 모드 끄기" : "관리자 모드 켜기"}
+            title={adminMode ? "관리자 모드 끄기" : "관리자 모드 켜기"}
+            onClick={() => {
+              setAdminMode((v) => !v);
+              flash(adminMode ? "관리자 모드를 껐어요" : "🛡️ 관리자 모드를 켰어요");
+            }}
+          >
             ✿
-          </div>
+          </button>
           <div className="brand-copy">
             <strong>MOYEO STUDIO</strong>
             <span>우리들의 온라인 작업실 · #{room}</span>
@@ -1429,6 +1455,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
                           {u.mine && <em> (나)</em>}
                         </span>
                         <span className={`status ${u.status}`} data-testid={"member-status-" + u.key}>{memberPresenceLabel(u.status)}</span>
+                        {adminMode && !u.mine && <MemberAdminActions name={u.name} online={u.status !== "offline"} onKick={kickMember} onDelete={deleteMember} />}
                       </li>
                     ))}
                   </ul>
@@ -1447,7 +1474,7 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
             <FocusPage sessions={focusSessions} />
           </section>
           <section className={view === "members" ? "view active" : "view"}>
-            <MembersPage rows={memberRows} room={room} onCopy={flash} />
+            <MembersPage rows={memberRows} room={room} onCopy={flash} admin={adminMode} onKick={kickMember} onDelete={deleteMember} />
           </section>
           <section className={view === "settings" ? "view active" : "view"}>
             <SettingsPage profile={profile} settings={wsSettings} onSettings={setWsSettings} onEdit={onEdit} onFlash={flash} />
@@ -1755,3 +1782,4 @@ export function Office({ profile, onEdit, onLogout, onRename }: { profile: Guest
     </main>
   );
 }
+
