@@ -10,19 +10,28 @@ export const layers=manifest as unknown as Layer[];
 for (const layer of layers) if (!layer.source) specs.set(layer.id, layer);
 const images=new Map<string,HTMLImageElement>();
 export const avatars=new Map<string,HTMLCanvasElement>();
+const pendingAvatars=new Map<string,Promise<void>>();
+export function loadTestAvatar(name:string):Promise<void>{
+ if(avatars.has(name))return Promise.resolve();
+ const pending=pendingAvatars.get(name);if(pending)return pending;
+ const work=(async()=>{
+   const im=new Image();im.src=`/test/characters/${name}.png`;await im.decode();
+   const c=document.createElement('canvas');c.width=448;c.height=576;c.getContext('2d')!.drawImage(im,0,0);
+   avatars.set(name,c);
+ })().finally(()=>pendingAvatars.delete(name));
+ pendingAvatars.set(name,work);return work;
+}
 export async function loadReferenceArt(){
  const paths=await fetch('/test/art-index.json').then(r=>{if(!r.ok)throw new Error('테스트 에셋 목록을 불러올 수 없어요');return r.json() as Promise<string[]>});
  const parts=await Promise.all(paths.map(path=>fetch('/test/'+path).then(r=>{if(!r.ok)throw new Error('테스트 에셋을 불러올 수 없어요');return r.json() as Promise<Record<string,string>>})));
  const assets=Object.assign({},...parts) as Record<string,string>;
- await Promise.all([...specs.keys(),...['brown','rose','phones'].filter(n=>available.includes(n))].map(async name=>{
+ await Promise.all([...specs.keys()].filter(name=>!!assets[name]).map(async name=>{
  const im=new Image();im.src=assets[name];await im.decode();images.set(name,im);
- if(!specs.has(name)){const c=document.createElement('canvas');c.width=448;c.height=576;c.getContext('2d')!.drawImage(im,0,0);avatars.set(name,c);}
  }));
 }
-export const available=['brown','rose','phones'];
 export function referenceBackground(){
  const c=document.createElement('canvas');c.width=VIEW_W*2;c.height=VIEW_H*2;
- const ctx=c.getContext('2d')!;ctx.fillStyle='#fceff4';ctx.fillRect(0,0,c.width,c.height);return c;
+ const ctx=c.getContext('2d')!;ctx.fillStyle='#fff4f6';ctx.fillRect(0,0,c.width,c.height);return c;
 }
 export function referenceFurniture(it:Furniture):FurnitureArt|null{
  const s=specs.get(it.id);if(!s)return null;

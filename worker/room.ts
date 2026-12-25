@@ -12,12 +12,11 @@ import {
 } from "./limits";
 import { parseAvatar, validateName, type AvatarConfig } from "../src/shared/avatar";
 import { nameKey } from "../src/shared/text";
-import { testFurniture } from "../src/shared/testLayout";
+import { studioTestMap } from "../src/shared/testLayout";
 import {
   FOOT_HALF_H,
   FOOT_HALF_W,
   MAP_IDS,
-  SPAWN_POINTS,
   TILE,
   WORLD_H,
   WORLD_W,
@@ -437,7 +436,7 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
     if (this.testRoom === null) this.testRoom = (await this.ctx.storage.get<boolean>("assetTestRoom")) === true;
     let d = this.mapDefs[mapId];
     if (!d) {
-      d = this.testRoom && mapId === "office" ? buildMapDef("office", testFurniture()) : layouts[mapId] ? buildMapDef(mapId, resolveLayout(mapId, layouts[mapId]!)) : getMap(mapId);
+      d = this.testRoom && mapId === "office" ? studioTestMap() : layouts[mapId] ? buildMapDef(mapId, resolveLayout(mapId, layouts[mapId]!)) : getMap(mapId);
       this.mapDefs[mapId] = d;
     }
     return d;
@@ -568,7 +567,7 @@ export class OfficeRoom extends DurableObject<LimitEnv> {
         return;
       }
       const officeDef = await this.mapDef("office");
-      const [sx, sy] = safeSpawn(officeDef, [SPAWN_POINTS[Math.floor(Math.random() * SPAWN_POINTS.length)], ...SPAWN_POINTS]);
+      const [sx, sy] = safeSpawn(officeDef, [officeDef.spawns[Math.floor(Math.random() * officeDef.spawns.length)], ...officeDef.spawns]);
       const user: UserState = {
         id: crypto.randomUUID().slice(0, 8),
         name: name.name,

@@ -1,0 +1,1848 @@
+{
+  "frame": {
+    "w": 32,
+    "h": 32,
+    "foot": [
+      16,
+      30
+    ]
+  },
+  "order": [
+    "body",
+    "outfit",
+    "shoes",
+    "hair"
+  ],
+  "parts": {
+    "m": {
+      "body": [
+        {
+          "id": 0,
+          "name": "얼굴과 몸",
+          "url": "parts/m/body-0.png"
+        }
+      ],
+      "outfit": [
+        {
+          "id": 0,
+          "name": "기본 티셔츠",
+          "url": "parts/m/outfit-0.png"
+        },
+        {
+          "id": 1,
+          "name": "바리스타 앞치마",
+          "url": "parts/m/outfit-1.png"
+        },
+        {
+          "id": 2,
+          "name": "데님 재킷",
+          "url": "parts/m/outfit-2.png"
+        },
+        {
+          "id": 3,
+          "name": "세이지 후디",
+          "url": "parts/m/outfit-3.png"
+        }
+      ],
+      "shoes": [
+        {
+          "id": 0,
+          "name": "기본 운동화",
+          "url": "parts/m/shoes-0.png"
+        },
+        {
+          "id": 1,
+          "name": "브라운 워커",
+          "url": "parts/m/shoes-1.png"
+        },
+        {
+          "id": 2,
+          "name": "네이비 스니커즈",
+          "url": "parts/m/shoes-2.png"
+        }
+      ],
+      "hair": [
+        {
+          "id": 0,
+          "name": "기본 가르마",
+          "url": "parts/m/hair-0.png"
+        },
+        {
+          "id": 1,
+          "name": "내추럴 펌",
+          "url": "parts/m/hair-1.png"
+        },
+        {
+          "id": 2,
+          "name": "애쉬 투블럭",
+          "url": "parts/m/hair-2.png"
+        },
+        {
+          "id": 3,
+          "name": "허니 포마드",
+          "url": "parts/m/hair-3.png"
+        }
+      ]
+    },
+    "f": {
+      "body": [
+        {
+          "id": 0,
+          "name": "얼굴과 몸",
+          "url": "parts/f/body-0.png"
+        }
+      ],
+      "outfit": [
+        {
+          "id": 0,
+          "name": "기본 블라우스",
+          "url": "parts/f/outfit-0.png"
+        },
+        {
+          "id": 1,
+          "name": "로즈 앞치마",
+          "url": "parts/f/outfit-1.png"
+        },
+        {
+          "id": 2,
+          "name": "민트 카디건",
+          "url": "parts/f/outfit-2.png"
+        },
+        {
+          "id": 3,
+          "name": "라일락 니트",
+          "url": "parts/f/outfit-3.png"
+        }
+      ],
+      "shoes": [
+        {
+          "id": 0,
+          "name": "기본 운동화",
+          "url": "parts/f/shoes-0.png"
+        },
+        {
+          "id": 1,
+          "name": "메리 제인",
+          "url": "parts/f/shoes-1.png"
+        },
+        {
+          "id": 2,
+          "name": "카멜 부츠",
+          "url": "parts/f/shoes-2.png"
+        }
+      ],
+      "hair": [
+        {
+          "id": 0,
+          "name": "기본 단발",
+          "url": "parts/f/hair-0.png"
+        },
+        {
+          "id": 1,
+          "name": "롱 웨이브",
+          "url": "parts/f/hair-1.png"
+        },
+        {
+          "id": 2,
+          "name": "포니테일",
+          "url": "parts/f/hair-2.png"
+        },
+        {
+          "id": 3,
+          "name": "일자 뱅 보브",
+          "url": "parts/f/hair-3.png"
+        }
+      ]
+    }
+  },
+  "presets": [
+    "m-h0-c0-s0",
+    "f-h0-c0-s0"
+  ],
+  "variants": [
+    {
+      "id": "m-h0-c0-s0",
+      "sex": "m",
+      "hair": 0,
+      "outfit": 0,
+      "shoes": 0,
+      "front": "front/m-h0-c0-s0.png",
+      "pixel": "pixel/m-h0-c0-s0.png",
+      "high": "high/m-h0-c0-s0.png",
+      "test": "test/m-h0-c0-s0.png",
+      "atlas": [
+        0,
+        0,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "m-h0-c0-s1",
+      "sex": "m",
+      "hair": 0,
+      "outfit": 0,
+      "shoes": 1,
+      "front": "front/m-h0-c0-s1.png",
+      "pixel": "pixel/m-h0-c0-s1.png",
+      "high": "high/m-h0-c0-s1.png",
+      "test": "test/m-h0-c0-s1.png",
+      "atlas": [
+        32,
+        0,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "m-h0-c0-s2",
+      "sex": "m",
+      "hair": 0,
+      "outfit": 0,
+      "shoes": 2,
+      "front": "front/m-h0-c0-s2.png",
+      "pixel": "pixel/m-h0-c0-s2.png",
+      "high": "high/m-h0-c0-s2.png",
+      "test": "test/m-h0-c0-s2.png",
+      "atlas": [
+        64,
+        0,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "m-h0-c1-s0",
+      "sex": "m",
+      "hair": 0,
+      "outfit": 1,
+      "shoes": 0,
+      "front": "front/m-h0-c1-s0.png",
+      "pixel": "pixel/m-h0-c1-s0.png",
+      "high": "high/m-h0-c1-s0.png",
+      "test": "test/m-h0-c1-s0.png",
+      "atlas": [
+        96,
+        0,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "m-h0-c1-s1",
+      "sex": "m",
+      "hair": 0,
+      "outfit": 1,
+      "shoes": 1,
+      "front": "front/m-h0-c1-s1.png",
+      "pixel": "pixel/m-h0-c1-s1.png",
+      "high": "high/m-h0-c1-s1.png",
+      "test": "test/m-h0-c1-s1.png",
+      "atlas": [
+        128,
+        0,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "m-h0-c1-s2",
+      "sex": "m",
+      "hair": 0,
+      "outfit": 1,
+      "shoes": 2,
+      "front": "front/m-h0-c1-s2.png",
+      "pixel": "pixel/m-h0-c1-s2.png",
+      "high": "high/m-h0-c1-s2.png",
+      "test": "test/m-h0-c1-s2.png",
+      "atlas": [
+        160,
+        0,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "m-h0-c2-s0",
+      "sex": "m",
+      "hair": 0,
+      "outfit": 2,
+      "shoes": 0,
+      "front": "front/m-h0-c2-s0.png",
+      "pixel": "pixel/m-h0-c2-s0.png",
+      "high": "high/m-h0-c2-s0.png",
+      "test": "test/m-h0-c2-s0.png",
+      "atlas": [
+        192,
+        0,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "m-h0-c2-s1",
+      "sex": "m",
+      "hair": 0,
+      "outfit": 2,
+      "shoes": 1,
+      "front": "front/m-h0-c2-s1.png",
+      "pixel": "pixel/m-h0-c2-s1.png",
+      "high": "high/m-h0-c2-s1.png",
+      "test": "test/m-h0-c2-s1.png",
+      "atlas": [
+        224,
+        0,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "m-h0-c2-s2",
+      "sex": "m",
+      "hair": 0,
+      "outfit": 2,
+      "shoes": 2,
+      "front": "front/m-h0-c2-s2.png",
+      "pixel": "pixel/m-h0-c2-s2.png",
+      "high": "high/m-h0-c2-s2.png",
+      "test": "test/m-h0-c2-s2.png",
+      "atlas": [
+        256,
+        0,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "m-h0-c3-s0",
+      "sex": "m",
+      "hair": 0,
+      "outfit": 3,
+      "shoes": 0,
+      "front": "front/m-h0-c3-s0.png",
+      "pixel": "pixel/m-h0-c3-s0.png",
+      "high": "high/m-h0-c3-s0.png",
+      "test": "test/m-h0-c3-s0.png",
+      "atlas": [
+        288,
+        0,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "m-h0-c3-s1",
+      "sex": "m",
+      "hair": 0,
+      "outfit": 3,
+      "shoes": 1,
+      "front": "front/m-h0-c3-s1.png",
+      "pixel": "pixel/m-h0-c3-s1.png",
+      "high": "high/m-h0-c3-s1.png",
+      "test": "test/m-h0-c3-s1.png",
+      "atlas": [
+        320,
+        0,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "m-h0-c3-s2",
+      "sex": "m",
+      "hair": 0,
+      "outfit": 3,
+      "shoes": 2,
+      "front": "front/m-h0-c3-s2.png",
+      "pixel": "pixel/m-h0-c3-s2.png",
+      "high": "high/m-h0-c3-s2.png",
+      "test": "test/m-h0-c3-s2.png",
+      "atlas": [
+        352,
+        0,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "m-h1-c0-s0",
+      "sex": "m",
+      "hair": 1,
+      "outfit": 0,
+      "shoes": 0,
+      "front": "front/m-h1-c0-s0.png",
+      "pixel": "pixel/m-h1-c0-s0.png",
+      "high": "high/m-h1-c0-s0.png",
+      "test": "test/m-h1-c0-s0.png",
+      "atlas": [
+        0,
+        32,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "m-h1-c0-s1",
+      "sex": "m",
+      "hair": 1,
+      "outfit": 0,
+      "shoes": 1,
+      "front": "front/m-h1-c0-s1.png",
+      "pixel": "pixel/m-h1-c0-s1.png",
+      "high": "high/m-h1-c0-s1.png",
+      "test": "test/m-h1-c0-s1.png",
+      "atlas": [
+        32,
+        32,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "m-h1-c0-s2",
+      "sex": "m",
+      "hair": 1,
+      "outfit": 0,
+      "shoes": 2,
+      "front": "front/m-h1-c0-s2.png",
+      "pixel": "pixel/m-h1-c0-s2.png",
+      "high": "high/m-h1-c0-s2.png",
+      "test": "test/m-h1-c0-s2.png",
+      "atlas": [
+        64,
+        32,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "m-h1-c1-s0",
+      "sex": "m",
+      "hair": 1,
+      "outfit": 1,
+      "shoes": 0,
+      "front": "front/m-h1-c1-s0.png",
+      "pixel": "pixel/m-h1-c1-s0.png",
+      "high": "high/m-h1-c1-s0.png",
+      "test": "test/m-h1-c1-s0.png",
+      "atlas": [
+        96,
+        32,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "m-h1-c1-s1",
+      "sex": "m",
+      "hair": 1,
+      "outfit": 1,
+      "shoes": 1,
+      "front": "front/m-h1-c1-s1.png",
+      "pixel": "pixel/m-h1-c1-s1.png",
+      "high": "high/m-h1-c1-s1.png",
+      "test": "test/m-h1-c1-s1.png",
+      "atlas": [
+        128,
+        32,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "m-h1-c1-s2",
+      "sex": "m",
+      "hair": 1,
+      "outfit": 1,
+      "shoes": 2,
+      "front": "front/m-h1-c1-s2.png",
+      "pixel": "pixel/m-h1-c1-s2.png",
+      "high": "high/m-h1-c1-s2.png",
+      "test": "test/m-h1-c1-s2.png",
+      "atlas": [
+        160,
+        32,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "m-h1-c2-s0",
+      "sex": "m",
+      "hair": 1,
+      "outfit": 2,
+      "shoes": 0,
+      "front": "front/m-h1-c2-s0.png",
+      "pixel": "pixel/m-h1-c2-s0.png",
+      "high": "high/m-h1-c2-s0.png",
+      "test": "test/m-h1-c2-s0.png",
+      "atlas": [
+        192,
+        32,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "m-h1-c2-s1",
+      "sex": "m",
+      "hair": 1,
+      "outfit": 2,
+      "shoes": 1,
+      "front": "front/m-h1-c2-s1.png",
+      "pixel": "pixel/m-h1-c2-s1.png",
+      "high": "high/m-h1-c2-s1.png",
+      "test": "test/m-h1-c2-s1.png",
+      "atlas": [
+        224,
+        32,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "m-h1-c2-s2",
+      "sex": "m",
+      "hair": 1,
+      "outfit": 2,
+      "shoes": 2,
+      "front": "front/m-h1-c2-s2.png",
+      "pixel": "pixel/m-h1-c2-s2.png",
+      "high": "high/m-h1-c2-s2.png",
+      "test": "test/m-h1-c2-s2.png",
+      "atlas": [
+        256,
+        32,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "m-h1-c3-s0",
+      "sex": "m",
+      "hair": 1,
+      "outfit": 3,
+      "shoes": 0,
+      "front": "front/m-h1-c3-s0.png",
+      "pixel": "pixel/m-h1-c3-s0.png",
+      "high": "high/m-h1-c3-s0.png",
+      "test": "test/m-h1-c3-s0.png",
+      "atlas": [
+        288,
+        32,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "m-h1-c3-s1",
+      "sex": "m",
+      "hair": 1,
+      "outfit": 3,
+      "shoes": 1,
+      "front": "front/m-h1-c3-s1.png",
+      "pixel": "pixel/m-h1-c3-s1.png",
+      "high": "high/m-h1-c3-s1.png",
+      "test": "test/m-h1-c3-s1.png",
+      "atlas": [
+        320,
+        32,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "m-h1-c3-s2",
+      "sex": "m",
+      "hair": 1,
+      "outfit": 3,
+      "shoes": 2,
+      "front": "front/m-h1-c3-s2.png",
+      "pixel": "pixel/m-h1-c3-s2.png",
+      "high": "high/m-h1-c3-s2.png",
+      "test": "test/m-h1-c3-s2.png",
+      "atlas": [
+        352,
+        32,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "m-h2-c0-s0",
+      "sex": "m",
+      "hair": 2,
+      "outfit": 0,
+      "shoes": 0,
+      "front": "front/m-h2-c0-s0.png",
+      "pixel": "pixel/m-h2-c0-s0.png",
+      "high": "high/m-h2-c0-s0.png",
+      "test": "test/m-h2-c0-s0.png",
+      "atlas": [
+        0,
+        64,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "m-h2-c0-s1",
+      "sex": "m",
+      "hair": 2,
+      "outfit": 0,
+      "shoes": 1,
+      "front": "front/m-h2-c0-s1.png",
+      "pixel": "pixel/m-h2-c0-s1.png",
+      "high": "high/m-h2-c0-s1.png",
+      "test": "test/m-h2-c0-s1.png",
+      "atlas": [
+        32,
+        64,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "m-h2-c0-s2",
+      "sex": "m",
+      "hair": 2,
+      "outfit": 0,
+      "shoes": 2,
+      "front": "front/m-h2-c0-s2.png",
+      "pixel": "pixel/m-h2-c0-s2.png",
+      "high": "high/m-h2-c0-s2.png",
+      "test": "test/m-h2-c0-s2.png",
+      "atlas": [
+        64,
+        64,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "m-h2-c1-s0",
+      "sex": "m",
+      "hair": 2,
+      "outfit": 1,
+      "shoes": 0,
+      "front": "front/m-h2-c1-s0.png",
+      "pixel": "pixel/m-h2-c1-s0.png",
+      "high": "high/m-h2-c1-s0.png",
+      "test": "test/m-h2-c1-s0.png",
+      "atlas": [
+        96,
+        64,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "m-h2-c1-s1",
+      "sex": "m",
+      "hair": 2,
+      "outfit": 1,
+      "shoes": 1,
+      "front": "front/m-h2-c1-s1.png",
+      "pixel": "pixel/m-h2-c1-s1.png",
+      "high": "high/m-h2-c1-s1.png",
+      "test": "test/m-h2-c1-s1.png",
+      "atlas": [
+        128,
+        64,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "m-h2-c1-s2",
+      "sex": "m",
+      "hair": 2,
+      "outfit": 1,
+      "shoes": 2,
+      "front": "front/m-h2-c1-s2.png",
+      "pixel": "pixel/m-h2-c1-s2.png",
+      "high": "high/m-h2-c1-s2.png",
+      "test": "test/m-h2-c1-s2.png",
+      "atlas": [
+        160,
+        64,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "m-h2-c2-s0",
+      "sex": "m",
+      "hair": 2,
+      "outfit": 2,
+      "shoes": 0,
+      "front": "front/m-h2-c2-s0.png",
+      "pixel": "pixel/m-h2-c2-s0.png",
+      "high": "high/m-h2-c2-s0.png",
+      "test": "test/m-h2-c2-s0.png",
+      "atlas": [
+        192,
+        64,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "m-h2-c2-s1",
+      "sex": "m",
+      "hair": 2,
+      "outfit": 2,
+      "shoes": 1,
+      "front": "front/m-h2-c2-s1.png",
+      "pixel": "pixel/m-h2-c2-s1.png",
+      "high": "high/m-h2-c2-s1.png",
+      "test": "test/m-h2-c2-s1.png",
+      "atlas": [
+        224,
+        64,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "m-h2-c2-s2",
+      "sex": "m",
+      "hair": 2,
+      "outfit": 2,
+      "shoes": 2,
+      "front": "front/m-h2-c2-s2.png",
+      "pixel": "pixel/m-h2-c2-s2.png",
+      "high": "high/m-h2-c2-s2.png",
+      "test": "test/m-h2-c2-s2.png",
+      "atlas": [
+        256,
+        64,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "m-h2-c3-s0",
+      "sex": "m",
+      "hair": 2,
+      "outfit": 3,
+      "shoes": 0,
+      "front": "front/m-h2-c3-s0.png",
+      "pixel": "pixel/m-h2-c3-s0.png",
+      "high": "high/m-h2-c3-s0.png",
+      "test": "test/m-h2-c3-s0.png",
+      "atlas": [
+        288,
+        64,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "m-h2-c3-s1",
+      "sex": "m",
+      "hair": 2,
+      "outfit": 3,
+      "shoes": 1,
+      "front": "front/m-h2-c3-s1.png",
+      "pixel": "pixel/m-h2-c3-s1.png",
+      "high": "high/m-h2-c3-s1.png",
+      "test": "test/m-h2-c3-s1.png",
+      "atlas": [
+        320,
+        64,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "m-h2-c3-s2",
+      "sex": "m",
+      "hair": 2,
+      "outfit": 3,
+      "shoes": 2,
+      "front": "front/m-h2-c3-s2.png",
+      "pixel": "pixel/m-h2-c3-s2.png",
+      "high": "high/m-h2-c3-s2.png",
+      "test": "test/m-h2-c3-s2.png",
+      "atlas": [
+        352,
+        64,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "m-h3-c0-s0",
+      "sex": "m",
+      "hair": 3,
+      "outfit": 0,
+      "shoes": 0,
+      "front": "front/m-h3-c0-s0.png",
+      "pixel": "pixel/m-h3-c0-s0.png",
+      "high": "high/m-h3-c0-s0.png",
+      "test": "test/m-h3-c0-s0.png",
+      "atlas": [
+        0,
+        96,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "m-h3-c0-s1",
+      "sex": "m",
+      "hair": 3,
+      "outfit": 0,
+      "shoes": 1,
+      "front": "front/m-h3-c0-s1.png",
+      "pixel": "pixel/m-h3-c0-s1.png",
+      "high": "high/m-h3-c0-s1.png",
+      "test": "test/m-h3-c0-s1.png",
+      "atlas": [
+        32,
+        96,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "m-h3-c0-s2",
+      "sex": "m",
+      "hair": 3,
+      "outfit": 0,
+      "shoes": 2,
+      "front": "front/m-h3-c0-s2.png",
+      "pixel": "pixel/m-h3-c0-s2.png",
+      "high": "high/m-h3-c0-s2.png",
+      "test": "test/m-h3-c0-s2.png",
+      "atlas": [
+        64,
+        96,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "m-h3-c1-s0",
+      "sex": "m",
+      "hair": 3,
+      "outfit": 1,
+      "shoes": 0,
+      "front": "front/m-h3-c1-s0.png",
+      "pixel": "pixel/m-h3-c1-s0.png",
+      "high": "high/m-h3-c1-s0.png",
+      "test": "test/m-h3-c1-s0.png",
+      "atlas": [
+        96,
+        96,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "m-h3-c1-s1",
+      "sex": "m",
+      "hair": 3,
+      "outfit": 1,
+      "shoes": 1,
+      "front": "front/m-h3-c1-s1.png",
+      "pixel": "pixel/m-h3-c1-s1.png",
+      "high": "high/m-h3-c1-s1.png",
+      "test": "test/m-h3-c1-s1.png",
+      "atlas": [
+        128,
+        96,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "m-h3-c1-s2",
+      "sex": "m",
+      "hair": 3,
+      "outfit": 1,
+      "shoes": 2,
+      "front": "front/m-h3-c1-s2.png",
+      "pixel": "pixel/m-h3-c1-s2.png",
+      "high": "high/m-h3-c1-s2.png",
+      "test": "test/m-h3-c1-s2.png",
+      "atlas": [
+        160,
+        96,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "m-h3-c2-s0",
+      "sex": "m",
+      "hair": 3,
+      "outfit": 2,
+      "shoes": 0,
+      "front": "front/m-h3-c2-s0.png",
+      "pixel": "pixel/m-h3-c2-s0.png",
+      "high": "high/m-h3-c2-s0.png",
+      "test": "test/m-h3-c2-s0.png",
+      "atlas": [
+        192,
+        96,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "m-h3-c2-s1",
+      "sex": "m",
+      "hair": 3,
+      "outfit": 2,
+      "shoes": 1,
+      "front": "front/m-h3-c2-s1.png",
+      "pixel": "pixel/m-h3-c2-s1.png",
+      "high": "high/m-h3-c2-s1.png",
+      "test": "test/m-h3-c2-s1.png",
+      "atlas": [
+        224,
+        96,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "m-h3-c2-s2",
+      "sex": "m",
+      "hair": 3,
+      "outfit": 2,
+      "shoes": 2,
+      "front": "front/m-h3-c2-s2.png",
+      "pixel": "pixel/m-h3-c2-s2.png",
+      "high": "high/m-h3-c2-s2.png",
+      "test": "test/m-h3-c2-s2.png",
+      "atlas": [
+        256,
+        96,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "m-h3-c3-s0",
+      "sex": "m",
+      "hair": 3,
+      "outfit": 3,
+      "shoes": 0,
+      "front": "front/m-h3-c3-s0.png",
+      "pixel": "pixel/m-h3-c3-s0.png",
+      "high": "high/m-h3-c3-s0.png",
+      "test": "test/m-h3-c3-s0.png",
+      "atlas": [
+        288,
+        96,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "m-h3-c3-s1",
+      "sex": "m",
+      "hair": 3,
+      "outfit": 3,
+      "shoes": 1,
+      "front": "front/m-h3-c3-s1.png",
+      "pixel": "pixel/m-h3-c3-s1.png",
+      "high": "high/m-h3-c3-s1.png",
+      "test": "test/m-h3-c3-s1.png",
+      "atlas": [
+        320,
+        96,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "m-h3-c3-s2",
+      "sex": "m",
+      "hair": 3,
+      "outfit": 3,
+      "shoes": 2,
+      "front": "front/m-h3-c3-s2.png",
+      "pixel": "pixel/m-h3-c3-s2.png",
+      "high": "high/m-h3-c3-s2.png",
+      "test": "test/m-h3-c3-s2.png",
+      "atlas": [
+        352,
+        96,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "f-h0-c0-s0",
+      "sex": "f",
+      "hair": 0,
+      "outfit": 0,
+      "shoes": 0,
+      "front": "front/f-h0-c0-s0.png",
+      "pixel": "pixel/f-h0-c0-s0.png",
+      "high": "high/f-h0-c0-s0.png",
+      "test": "test/f-h0-c0-s0.png",
+      "atlas": [
+        0,
+        128,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "f-h0-c0-s1",
+      "sex": "f",
+      "hair": 0,
+      "outfit": 0,
+      "shoes": 1,
+      "front": "front/f-h0-c0-s1.png",
+      "pixel": "pixel/f-h0-c0-s1.png",
+      "high": "high/f-h0-c0-s1.png",
+      "test": "test/f-h0-c0-s1.png",
+      "atlas": [
+        32,
+        128,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "f-h0-c0-s2",
+      "sex": "f",
+      "hair": 0,
+      "outfit": 0,
+      "shoes": 2,
+      "front": "front/f-h0-c0-s2.png",
+      "pixel": "pixel/f-h0-c0-s2.png",
+      "high": "high/f-h0-c0-s2.png",
+      "test": "test/f-h0-c0-s2.png",
+      "atlas": [
+        64,
+        128,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "f-h0-c1-s0",
+      "sex": "f",
+      "hair": 0,
+      "outfit": 1,
+      "shoes": 0,
+      "front": "front/f-h0-c1-s0.png",
+      "pixel": "pixel/f-h0-c1-s0.png",
+      "high": "high/f-h0-c1-s0.png",
+      "test": "test/f-h0-c1-s0.png",
+      "atlas": [
+        96,
+        128,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "f-h0-c1-s1",
+      "sex": "f",
+      "hair": 0,
+      "outfit": 1,
+      "shoes": 1,
+      "front": "front/f-h0-c1-s1.png",
+      "pixel": "pixel/f-h0-c1-s1.png",
+      "high": "high/f-h0-c1-s1.png",
+      "test": "test/f-h0-c1-s1.png",
+      "atlas": [
+        128,
+        128,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "f-h0-c1-s2",
+      "sex": "f",
+      "hair": 0,
+      "outfit": 1,
+      "shoes": 2,
+      "front": "front/f-h0-c1-s2.png",
+      "pixel": "pixel/f-h0-c1-s2.png",
+      "high": "high/f-h0-c1-s2.png",
+      "test": "test/f-h0-c1-s2.png",
+      "atlas": [
+        160,
+        128,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "f-h0-c2-s0",
+      "sex": "f",
+      "hair": 0,
+      "outfit": 2,
+      "shoes": 0,
+      "front": "front/f-h0-c2-s0.png",
+      "pixel": "pixel/f-h0-c2-s0.png",
+      "high": "high/f-h0-c2-s0.png",
+      "test": "test/f-h0-c2-s0.png",
+      "atlas": [
+        192,
+        128,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "f-h0-c2-s1",
+      "sex": "f",
+      "hair": 0,
+      "outfit": 2,
+      "shoes": 1,
+      "front": "front/f-h0-c2-s1.png",
+      "pixel": "pixel/f-h0-c2-s1.png",
+      "high": "high/f-h0-c2-s1.png",
+      "test": "test/f-h0-c2-s1.png",
+      "atlas": [
+        224,
+        128,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "f-h0-c2-s2",
+      "sex": "f",
+      "hair": 0,
+      "outfit": 2,
+      "shoes": 2,
+      "front": "front/f-h0-c2-s2.png",
+      "pixel": "pixel/f-h0-c2-s2.png",
+      "high": "high/f-h0-c2-s2.png",
+      "test": "test/f-h0-c2-s2.png",
+      "atlas": [
+        256,
+        128,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "f-h0-c3-s0",
+      "sex": "f",
+      "hair": 0,
+      "outfit": 3,
+      "shoes": 0,
+      "front": "front/f-h0-c3-s0.png",
+      "pixel": "pixel/f-h0-c3-s0.png",
+      "high": "high/f-h0-c3-s0.png",
+      "test": "test/f-h0-c3-s0.png",
+      "atlas": [
+        288,
+        128,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "f-h0-c3-s1",
+      "sex": "f",
+      "hair": 0,
+      "outfit": 3,
+      "shoes": 1,
+      "front": "front/f-h0-c3-s1.png",
+      "pixel": "pixel/f-h0-c3-s1.png",
+      "high": "high/f-h0-c3-s1.png",
+      "test": "test/f-h0-c3-s1.png",
+      "atlas": [
+        320,
+        128,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "f-h0-c3-s2",
+      "sex": "f",
+      "hair": 0,
+      "outfit": 3,
+      "shoes": 2,
+      "front": "front/f-h0-c3-s2.png",
+      "pixel": "pixel/f-h0-c3-s2.png",
+      "high": "high/f-h0-c3-s2.png",
+      "test": "test/f-h0-c3-s2.png",
+      "atlas": [
+        352,
+        128,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "f-h1-c0-s0",
+      "sex": "f",
+      "hair": 1,
+      "outfit": 0,
+      "shoes": 0,
+      "front": "front/f-h1-c0-s0.png",
+      "pixel": "pixel/f-h1-c0-s0.png",
+      "high": "high/f-h1-c0-s0.png",
+      "test": "test/f-h1-c0-s0.png",
+      "atlas": [
+        0,
+        160,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "f-h1-c0-s1",
+      "sex": "f",
+      "hair": 1,
+      "outfit": 0,
+      "shoes": 1,
+      "front": "front/f-h1-c0-s1.png",
+      "pixel": "pixel/f-h1-c0-s1.png",
+      "high": "high/f-h1-c0-s1.png",
+      "test": "test/f-h1-c0-s1.png",
+      "atlas": [
+        32,
+        160,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "f-h1-c0-s2",
+      "sex": "f",
+      "hair": 1,
+      "outfit": 0,
+      "shoes": 2,
+      "front": "front/f-h1-c0-s2.png",
+      "pixel": "pixel/f-h1-c0-s2.png",
+      "high": "high/f-h1-c0-s2.png",
+      "test": "test/f-h1-c0-s2.png",
+      "atlas": [
+        64,
+        160,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "f-h1-c1-s0",
+      "sex": "f",
+      "hair": 1,
+      "outfit": 1,
+      "shoes": 0,
+      "front": "front/f-h1-c1-s0.png",
+      "pixel": "pixel/f-h1-c1-s0.png",
+      "high": "high/f-h1-c1-s0.png",
+      "test": "test/f-h1-c1-s0.png",
+      "atlas": [
+        96,
+        160,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "f-h1-c1-s1",
+      "sex": "f",
+      "hair": 1,
+      "outfit": 1,
+      "shoes": 1,
+      "front": "front/f-h1-c1-s1.png",
+      "pixel": "pixel/f-h1-c1-s1.png",
+      "high": "high/f-h1-c1-s1.png",
+      "test": "test/f-h1-c1-s1.png",
+      "atlas": [
+        128,
+        160,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "f-h1-c1-s2",
+      "sex": "f",
+      "hair": 1,
+      "outfit": 1,
+      "shoes": 2,
+      "front": "front/f-h1-c1-s2.png",
+      "pixel": "pixel/f-h1-c1-s2.png",
+      "high": "high/f-h1-c1-s2.png",
+      "test": "test/f-h1-c1-s2.png",
+      "atlas": [
+        160,
+        160,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "f-h1-c2-s0",
+      "sex": "f",
+      "hair": 1,
+      "outfit": 2,
+      "shoes": 0,
+      "front": "front/f-h1-c2-s0.png",
+      "pixel": "pixel/f-h1-c2-s0.png",
+      "high": "high/f-h1-c2-s0.png",
+      "test": "test/f-h1-c2-s0.png",
+      "atlas": [
+        192,
+        160,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "f-h1-c2-s1",
+      "sex": "f",
+      "hair": 1,
+      "outfit": 2,
+      "shoes": 1,
+      "front": "front/f-h1-c2-s1.png",
+      "pixel": "pixel/f-h1-c2-s1.png",
+      "high": "high/f-h1-c2-s1.png",
+      "test": "test/f-h1-c2-s1.png",
+      "atlas": [
+        224,
+        160,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "f-h1-c2-s2",
+      "sex": "f",
+      "hair": 1,
+      "outfit": 2,
+      "shoes": 2,
+      "front": "front/f-h1-c2-s2.png",
+      "pixel": "pixel/f-h1-c2-s2.png",
+      "high": "high/f-h1-c2-s2.png",
+      "test": "test/f-h1-c2-s2.png",
+      "atlas": [
+        256,
+        160,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "f-h1-c3-s0",
+      "sex": "f",
+      "hair": 1,
+      "outfit": 3,
+      "shoes": 0,
+      "front": "front/f-h1-c3-s0.png",
+      "pixel": "pixel/f-h1-c3-s0.png",
+      "high": "high/f-h1-c3-s0.png",
+      "test": "test/f-h1-c3-s0.png",
+      "atlas": [
+        288,
+        160,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "f-h1-c3-s1",
+      "sex": "f",
+      "hair": 1,
+      "outfit": 3,
+      "shoes": 1,
+      "front": "front/f-h1-c3-s1.png",
+      "pixel": "pixel/f-h1-c3-s1.png",
+      "high": "high/f-h1-c3-s1.png",
+      "test": "test/f-h1-c3-s1.png",
+      "atlas": [
+        320,
+        160,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "f-h1-c3-s2",
+      "sex": "f",
+      "hair": 1,
+      "outfit": 3,
+      "shoes": 2,
+      "front": "front/f-h1-c3-s2.png",
+      "pixel": "pixel/f-h1-c3-s2.png",
+      "high": "high/f-h1-c3-s2.png",
+      "test": "test/f-h1-c3-s2.png",
+      "atlas": [
+        352,
+        160,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "f-h2-c0-s0",
+      "sex": "f",
+      "hair": 2,
+      "outfit": 0,
+      "shoes": 0,
+      "front": "front/f-h2-c0-s0.png",
+      "pixel": "pixel/f-h2-c0-s0.png",
+      "high": "high/f-h2-c0-s0.png",
+      "test": "test/f-h2-c0-s0.png",
+      "atlas": [
+        0,
+        192,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "f-h2-c0-s1",
+      "sex": "f",
+      "hair": 2,
+      "outfit": 0,
+      "shoes": 1,
+      "front": "front/f-h2-c0-s1.png",
+      "pixel": "pixel/f-h2-c0-s1.png",
+      "high": "high/f-h2-c0-s1.png",
+      "test": "test/f-h2-c0-s1.png",
+      "atlas": [
+        32,
+        192,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "f-h2-c0-s2",
+      "sex": "f",
+      "hair": 2,
+      "outfit": 0,
+      "shoes": 2,
+      "front": "front/f-h2-c0-s2.png",
+      "pixel": "pixel/f-h2-c0-s2.png",
+      "high": "high/f-h2-c0-s2.png",
+      "test": "test/f-h2-c0-s2.png",
+      "atlas": [
+        64,
+        192,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "f-h2-c1-s0",
+      "sex": "f",
+      "hair": 2,
+      "outfit": 1,
+      "shoes": 0,
+      "front": "front/f-h2-c1-s0.png",
+      "pixel": "pixel/f-h2-c1-s0.png",
+      "high": "high/f-h2-c1-s0.png",
+      "test": "test/f-h2-c1-s0.png",
+      "atlas": [
+        96,
+        192,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "f-h2-c1-s1",
+      "sex": "f",
+      "hair": 2,
+      "outfit": 1,
+      "shoes": 1,
+      "front": "front/f-h2-c1-s1.png",
+      "pixel": "pixel/f-h2-c1-s1.png",
+      "high": "high/f-h2-c1-s1.png",
+      "test": "test/f-h2-c1-s1.png",
+      "atlas": [
+        128,
+        192,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "f-h2-c1-s2",
+      "sex": "f",
+      "hair": 2,
+      "outfit": 1,
+      "shoes": 2,
+      "front": "front/f-h2-c1-s2.png",
+      "pixel": "pixel/f-h2-c1-s2.png",
+      "high": "high/f-h2-c1-s2.png",
+      "test": "test/f-h2-c1-s2.png",
+      "atlas": [
+        160,
+        192,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "f-h2-c2-s0",
+      "sex": "f",
+      "hair": 2,
+      "outfit": 2,
+      "shoes": 0,
+      "front": "front/f-h2-c2-s0.png",
+      "pixel": "pixel/f-h2-c2-s0.png",
+      "high": "high/f-h2-c2-s0.png",
+      "test": "test/f-h2-c2-s0.png",
+      "atlas": [
+        192,
+        192,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "f-h2-c2-s1",
+      "sex": "f",
+      "hair": 2,
+      "outfit": 2,
+      "shoes": 1,
+      "front": "front/f-h2-c2-s1.png",
+      "pixel": "pixel/f-h2-c2-s1.png",
+      "high": "high/f-h2-c2-s1.png",
+      "test": "test/f-h2-c2-s1.png",
+      "atlas": [
+        224,
+        192,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "f-h2-c2-s2",
+      "sex": "f",
+      "hair": 2,
+      "outfit": 2,
+      "shoes": 2,
+      "front": "front/f-h2-c2-s2.png",
+      "pixel": "pixel/f-h2-c2-s2.png",
+      "high": "high/f-h2-c2-s2.png",
+      "test": "test/f-h2-c2-s2.png",
+      "atlas": [
+        256,
+        192,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "f-h2-c3-s0",
+      "sex": "f",
+      "hair": 2,
+      "outfit": 3,
+      "shoes": 0,
+      "front": "front/f-h2-c3-s0.png",
+      "pixel": "pixel/f-h2-c3-s0.png",
+      "high": "high/f-h2-c3-s0.png",
+      "test": "test/f-h2-c3-s0.png",
+      "atlas": [
+        288,
+        192,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "f-h2-c3-s1",
+      "sex": "f",
+      "hair": 2,
+      "outfit": 3,
+      "shoes": 1,
+      "front": "front/f-h2-c3-s1.png",
+      "pixel": "pixel/f-h2-c3-s1.png",
+      "high": "high/f-h2-c3-s1.png",
+      "test": "test/f-h2-c3-s1.png",
+      "atlas": [
+        320,
+        192,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "f-h2-c3-s2",
+      "sex": "f",
+      "hair": 2,
+      "outfit": 3,
+      "shoes": 2,
+      "front": "front/f-h2-c3-s2.png",
+      "pixel": "pixel/f-h2-c3-s2.png",
+      "high": "high/f-h2-c3-s2.png",
+      "test": "test/f-h2-c3-s2.png",
+      "atlas": [
+        352,
+        192,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "f-h3-c0-s0",
+      "sex": "f",
+      "hair": 3,
+      "outfit": 0,
+      "shoes": 0,
+      "front": "front/f-h3-c0-s0.png",
+      "pixel": "pixel/f-h3-c0-s0.png",
+      "high": "high/f-h3-c0-s0.png",
+      "test": "test/f-h3-c0-s0.png",
+      "atlas": [
+        0,
+        224,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "f-h3-c0-s1",
+      "sex": "f",
+      "hair": 3,
+      "outfit": 0,
+      "shoes": 1,
+      "front": "front/f-h3-c0-s1.png",
+      "pixel": "pixel/f-h3-c0-s1.png",
+      "high": "high/f-h3-c0-s1.png",
+      "test": "test/f-h3-c0-s1.png",
+      "atlas": [
+        32,
+        224,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "f-h3-c0-s2",
+      "sex": "f",
+      "hair": 3,
+      "outfit": 0,
+      "shoes": 2,
+      "front": "front/f-h3-c0-s2.png",
+      "pixel": "pixel/f-h3-c0-s2.png",
+      "high": "high/f-h3-c0-s2.png",
+      "test": "test/f-h3-c0-s2.png",
+      "atlas": [
+        64,
+        224,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "f-h3-c1-s0",
+      "sex": "f",
+      "hair": 3,
+      "outfit": 1,
+      "shoes": 0,
+      "front": "front/f-h3-c1-s0.png",
+      "pixel": "pixel/f-h3-c1-s0.png",
+      "high": "high/f-h3-c1-s0.png",
+      "test": "test/f-h3-c1-s0.png",
+      "atlas": [
+        96,
+        224,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "f-h3-c1-s1",
+      "sex": "f",
+      "hair": 3,
+      "outfit": 1,
+      "shoes": 1,
+      "front": "front/f-h3-c1-s1.png",
+      "pixel": "pixel/f-h3-c1-s1.png",
+      "high": "high/f-h3-c1-s1.png",
+      "test": "test/f-h3-c1-s1.png",
+      "atlas": [
+        128,
+        224,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "f-h3-c1-s2",
+      "sex": "f",
+      "hair": 3,
+      "outfit": 1,
+      "shoes": 2,
+      "front": "front/f-h3-c1-s2.png",
+      "pixel": "pixel/f-h3-c1-s2.png",
+      "high": "high/f-h3-c1-s2.png",
+      "test": "test/f-h3-c1-s2.png",
+      "atlas": [
+        160,
+        224,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "f-h3-c2-s0",
+      "sex": "f",
+      "hair": 3,
+      "outfit": 2,
+      "shoes": 0,
+      "front": "front/f-h3-c2-s0.png",
+      "pixel": "pixel/f-h3-c2-s0.png",
+      "high": "high/f-h3-c2-s0.png",
+      "test": "test/f-h3-c2-s0.png",
+      "atlas": [
+        192,
+        224,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "f-h3-c2-s1",
+      "sex": "f",
+      "hair": 3,
+      "outfit": 2,
+      "shoes": 1,
+      "front": "front/f-h3-c2-s1.png",
+      "pixel": "pixel/f-h3-c2-s1.png",
+      "high": "high/f-h3-c2-s1.png",
+      "test": "test/f-h3-c2-s1.png",
+      "atlas": [
+        224,
+        224,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "f-h3-c2-s2",
+      "sex": "f",
+      "hair": 3,
+      "outfit": 2,
+      "shoes": 2,
+      "front": "front/f-h3-c2-s2.png",
+      "pixel": "pixel/f-h3-c2-s2.png",
+      "high": "high/f-h3-c2-s2.png",
+      "test": "test/f-h3-c2-s2.png",
+      "atlas": [
+        256,
+        224,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "f-h3-c3-s0",
+      "sex": "f",
+      "hair": 3,
+      "outfit": 3,
+      "shoes": 0,
+      "front": "front/f-h3-c3-s0.png",
+      "pixel": "pixel/f-h3-c3-s0.png",
+      "high": "high/f-h3-c3-s0.png",
+      "test": "test/f-h3-c3-s0.png",
+      "atlas": [
+        288,
+        224,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "f-h3-c3-s1",
+      "sex": "f",
+      "hair": 3,
+      "outfit": 3,
+      "shoes": 1,
+      "front": "front/f-h3-c3-s1.png",
+      "pixel": "pixel/f-h3-c3-s1.png",
+      "high": "high/f-h3-c3-s1.png",
+      "test": "test/f-h3-c3-s1.png",
+      "atlas": [
+        320,
+        224,
+        32,
+        32
+      ]
+    },
+    {
+      "id": "f-h3-c3-s2",
+      "sex": "f",
+      "hair": 3,
+      "outfit": 3,
+      "shoes": 2,
+      "front": "front/f-h3-c3-s2.png",
+      "pixel": "pixel/f-h3-c3-s2.png",
+      "high": "high/f-h3-c3-s2.png",
+      "test": "test/f-h3-c3-s2.png",
+      "atlas": [
+        352,
+        224,
+        32,
+        32
+      ]
+    }
+  ],
+  "sprites": {
+    "pixel": {
+      "cell": [
+        24,
+        32
+      ],
+      "size": [
+        96,
+        128
+      ]
+    },
+    "high": {
+      "cell": [
+        72,
+        112
+      ],
+      "size": [
+        216,
+        448
+      ]
+    },
+    "test": {
+      "cell": [
+        112,
+        144
+      ],
+      "size": [
+        448,
+        576
+      ]
+    }
+  },
+  "rows": [
+    "down",
+    "left",
+    "right",
+    "up"
+  ],
+  "columns": [
+    "idle",
+    "stepA",
+    "stepB",
+    "sit"
+  ],
+  "walk": [
+    0,
+    1,
+    0,
+    2
+  ],
+  "fps": 8,
+  "atlas": "front-96.png"
+}

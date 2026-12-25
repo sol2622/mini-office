@@ -1,0 +1,1463 @@
+{
+  "id": "office",
+  "furniture": [
+    {
+      "id": "l001-platform",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l002-peach-maple-floor",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l003-west-wall",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l004-east-wall",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l005-window-89",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l006-window-176",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l007-rose-clock",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l008-sconce-217",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l009-sconce-86",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l010-sconce-60",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l011-sconce-227",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l012-wall-print-211",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l013-wall-print-146",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l014-wall-print-95",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l015-wall-print-35",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l016-wall-print-71",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l017-wall-print-162",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l018-herb-shelf",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l019-shelf-herb-20",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l020-shelf-herb-35",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l021-shelf-herb-50",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l022-shelf-herb-65",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l023-hanging-shelf",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l024-trailing-ivy",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l025-coffee-cabinets",
+      "kind": "counter",
+      "x": 1,
+      "y": 2,
+      "w": 3,
+      "h": 1,
+      "solid": true
+    },
+    {
+      "id": "l026-corner-cabinets",
+      "kind": "counter",
+      "x": 1,
+      "y": 3,
+      "w": 1,
+      "h": 1,
+      "solid": true
+    },
+    {
+      "id": "coffee-machine",
+      "kind": "coffeeMachine",
+      "x": 2,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false,
+      "interactive": "coffee",
+      "facing": "S"
+    },
+    {
+      "id": "l028-cappuccino",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l029-coffee-menu",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l030-coffee-beans",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l031-sink-20",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l032-preparation-counter",
+      "kind": "counter",
+      "x": 1,
+      "y": 4,
+      "w": 1,
+      "h": 5,
+      "solid": true
+    },
+    {
+      "id": "l033-sink-55",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l034-counter-tulips",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l035-pastry-display",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l036-checker-mat",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l037-bar-stool-1",
+      "kind": "stool",
+      "x": 2,
+      "y": 8,
+      "w": 1,
+      "h": 1,
+      "solid": false,
+      "seat": "chat",
+      "facing": "S"
+    },
+    {
+      "id": "l038-bar-stool-2",
+      "kind": "stool",
+      "x": 3,
+      "y": 8,
+      "w": 1,
+      "h": 1,
+      "solid": false,
+      "seat": "chat",
+      "facing": "S"
+    },
+    {
+      "id": "l039-service-counter",
+      "kind": "counter",
+      "x": 1,
+      "y": 9,
+      "w": 3,
+      "h": 1,
+      "solid": true
+    },
+    {
+      "id": "l040-till-plant",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l041-walnut-bookcase",
+      "kind": "bookshelf",
+      "x": 1,
+      "y": 12,
+      "w": 1,
+      "h": 3,
+      "solid": true
+    },
+    {
+      "id": "l042-bookcase-fern",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l043-novels",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l044-potted-fern",
+      "kind": "plant",
+      "x": 1,
+      "y": 11,
+      "w": 1,
+      "h": 1,
+      "solid": true
+    },
+    {
+      "id": "l045-potted-ficus",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l046-drawer-unit-01",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l047-computer-desk-01",
+      "kind": "desk",
+      "x": 5,
+      "y": 2,
+      "w": 2,
+      "h": 1,
+      "solid": true
+    },
+    {
+      "id": "l048-monitor-01",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l049-keyboard-01",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l050-pen-cup-01",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l051-desk-succulent",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l052-globe-lamp-01",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l053-office-chair-01",
+      "kind": "chair",
+      "x": 5,
+      "y": 3,
+      "w": 1,
+      "h": 1,
+      "solid": false,
+      "seat": "focus",
+      "facing": "N"
+    },
+    {
+      "id": "l054-drawer-unit-02",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l055-computer-desk-02",
+      "kind": "desk",
+      "x": 8,
+      "y": 2,
+      "w": 2,
+      "h": 1,
+      "solid": true
+    },
+    {
+      "id": "l056-monitor-02",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l057-keyboard-02",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l058-pen-cup-02",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l059-globe-lamp-02",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l060-office-chair-02",
+      "kind": "chair",
+      "x": 8,
+      "y": 3,
+      "w": 1,
+      "h": 1,
+      "solid": false,
+      "seat": "focus",
+      "facing": "N"
+    },
+    {
+      "id": "l061-drawer-unit-03",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l062-computer-desk-03",
+      "kind": "desk",
+      "x": 11,
+      "y": 2,
+      "w": 2,
+      "h": 1,
+      "solid": true
+    },
+    {
+      "id": "l063-monitor-03",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l064-keyboard-03",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l065-pen-cup-03",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l066-globe-lamp-03",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l067-office-chair-03",
+      "kind": "chair",
+      "x": 11,
+      "y": 3,
+      "w": 1,
+      "h": 1,
+      "solid": false,
+      "seat": "focus",
+      "facing": "N"
+    },
+    {
+      "id": "l068-drawer-unit-04",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l069-computer-desk-04",
+      "kind": "desk",
+      "x": 14,
+      "y": 2,
+      "w": 2,
+      "h": 1,
+      "solid": true
+    },
+    {
+      "id": "l070-monitor-04",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l071-keyboard-04",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l072-pen-cup-04",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l073-globe-lamp-04",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l074-office-chair-04",
+      "kind": "chair",
+      "x": 14,
+      "y": 3,
+      "w": 1,
+      "h": 1,
+      "solid": false,
+      "seat": "focus",
+      "facing": "N"
+    },
+    {
+      "id": "l075-library-rug",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l076-library-table",
+      "kind": "coffeeTable",
+      "x": 3,
+      "y": 12,
+      "w": 1,
+      "h": 2,
+      "solid": true
+    },
+    {
+      "id": "l077-library-book",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l078-library-flowers",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l079-library-armchair-168",
+      "kind": "armchair",
+      "x": 4,
+      "y": 12,
+      "w": 1,
+      "h": 1,
+      "solid": false,
+      "seat": "chat",
+      "facing": "W"
+    },
+    {
+      "id": "l080-library-armchair-186",
+      "kind": "armchair",
+      "x": 4,
+      "y": 13,
+      "w": 1,
+      "h": 1,
+      "solid": false,
+      "seat": "chat",
+      "facing": "W"
+    },
+    {
+      "id": "l081-library-lamp",
+      "kind": "floorLamp",
+      "x": 3,
+      "y": 14,
+      "w": 1,
+      "h": 1,
+      "solid": true
+    },
+    {
+      "id": "l082-pink-meeting-rug",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l083-meeting-sofa",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l084-workshop-rug",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l085-workshop-chair-back-161",
+      "kind": "diningChair",
+      "x": 10,
+      "y": 5,
+      "w": 1,
+      "h": 1,
+      "solid": false,
+      "seat": "chat",
+      "facing": "S"
+    },
+    {
+      "id": "l086-workshop-chair-back-179",
+      "kind": "diningChair",
+      "x": 11,
+      "y": 5,
+      "w": 1,
+      "h": 1,
+      "solid": false,
+      "seat": "chat",
+      "facing": "S"
+    },
+    {
+      "id": "l087-workshop-chair-back-197",
+      "kind": "diningChair",
+      "x": 12,
+      "y": 5,
+      "w": 1,
+      "h": 1,
+      "solid": false,
+      "seat": "chat",
+      "facing": "S"
+    },
+    {
+      "id": "l088-meeting-table",
+      "kind": "meetingTable",
+      "x": 5,
+      "y": 6,
+      "w": 3,
+      "h": 2,
+      "solid": true
+    },
+    {
+      "id": "l089-meeting-notebook",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l090-meeting-doily",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l091-meeting-tulips",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l092-meeting-chair-1",
+      "kind": "diningChair",
+      "x": 5,
+      "y": 8,
+      "w": 1,
+      "h": 1,
+      "solid": false,
+      "seat": "focus",
+      "facing": "N"
+    },
+    {
+      "id": "l093-meeting-chair-2",
+      "kind": "diningChair",
+      "x": 6,
+      "y": 8,
+      "w": 1,
+      "h": 1,
+      "solid": false,
+      "seat": "focus",
+      "facing": "N"
+    },
+    {
+      "id": "l094-meeting-chair-3",
+      "kind": "diningChair",
+      "x": 7,
+      "y": 8,
+      "w": 1,
+      "h": 1,
+      "solid": false,
+      "seat": "focus",
+      "facing": "N"
+    },
+    {
+      "id": "l095-workshop-table",
+      "kind": "meetingTable",
+      "x": 10,
+      "y": 6,
+      "w": 3,
+      "h": 2,
+      "solid": true
+    },
+    {
+      "id": "l096-workshop-notebook",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l097-workshop-doily",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l098-workshop-tulips",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l099-workshop-chair-1",
+      "kind": "diningChair",
+      "x": 10,
+      "y": 8,
+      "w": 1,
+      "h": 1,
+      "solid": false,
+      "seat": "focus",
+      "facing": "N"
+    },
+    {
+      "id": "l100-workshop-chair-2",
+      "kind": "diningChair",
+      "x": 11,
+      "y": 8,
+      "w": 1,
+      "h": 1,
+      "solid": false,
+      "seat": "focus",
+      "facing": "N"
+    },
+    {
+      "id": "l101-workshop-chair-3",
+      "kind": "diningChair",
+      "x": 12,
+      "y": 8,
+      "w": 1,
+      "h": 1,
+      "solid": false,
+      "seat": "focus",
+      "facing": "N"
+    },
+    {
+      "id": "l102-tall-tulips",
+      "kind": "plant",
+      "x": 15,
+      "y": 8,
+      "w": 1,
+      "h": 2,
+      "solid": true
+    },
+    {
+      "id": "l103-ficus",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l104-lounge-rug",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l105-lounge-sofa",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l106-lounge-lamp",
+      "kind": "floorLamp",
+      "x": 10,
+      "y": 13,
+      "w": 1,
+      "h": 1,
+      "solid": true
+    },
+    {
+      "id": "l107-tea-table",
+      "kind": "coffeeTable",
+      "x": 11,
+      "y": 13,
+      "w": 2,
+      "h": 1,
+      "solid": true
+    },
+    {
+      "id": "l108-table-linen",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l109-tea-cup",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l110-pocket-book",
+      "kind": "rug",
+      "x": 1,
+      "y": 2,
+      "w": 1,
+      "h": 1,
+      "solid": false
+    },
+    {
+      "id": "l111-velvet-pouf",
+      "kind": "sofa",
+      "x": 14,
+      "y": 13,
+      "w": 1,
+      "h": 1,
+      "solid": false,
+      "seat": "chat",
+      "facing": "S"
+    },
+    {
+      "id": "seat-09",
+      "kind": "sofa",
+      "x": 5,
+      "y": 5,
+      "w": 1,
+      "h": 1,
+      "solid": false,
+      "seat": "chat",
+      "facing": "S"
+    },
+    {
+      "id": "seat-11",
+      "kind": "sofa",
+      "x": 6,
+      "y": 5,
+      "w": 1,
+      "h": 1,
+      "solid": false,
+      "seat": "chat",
+      "facing": "S"
+    },
+    {
+      "id": "seat-13",
+      "kind": "sofa",
+      "x": 7,
+      "y": 5,
+      "w": 1,
+      "h": 1,
+      "solid": false,
+      "seat": "chat",
+      "facing": "S"
+    },
+    {
+      "id": "seat-21",
+      "kind": "sofa",
+      "x": 10,
+      "y": 11,
+      "w": 1,
+      "h": 1,
+      "solid": false,
+      "seat": "chat",
+      "facing": "S"
+    },
+    {
+      "id": "seat-22",
+      "kind": "sofa",
+      "x": 11,
+      "y": 11,
+      "w": 1,
+      "h": 1,
+      "solid": false,
+      "seat": "chat",
+      "facing": "S"
+    },
+    {
+      "id": "seat-23",
+      "kind": "sofa",
+      "x": 12,
+      "y": 11,
+      "w": 1,
+      "h": 1,
+      "solid": false,
+      "seat": "chat",
+      "facing": "S"
+    },
+    {
+      "id": "seat-24",
+      "kind": "sofa",
+      "x": 13,
+      "y": 11,
+      "w": 1,
+      "h": 1,
+      "solid": false,
+      "seat": "chat",
+      "facing": "S"
+    }
+  ],
+  "blocked": [
+    [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+    ],
+    [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+    ],
+    [
+      1,
+      1,
+      1,
+      1,
+      0,
+      1,
+      1,
+      0,
+      1,
+      1,
+      0,
+      1,
+      1,
+      0,
+      1,
+      1,
+      1
+    ],
+    [
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1
+    ],
+    [
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1
+    ],
+    [
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1
+    ],
+    [
+      1,
+      1,
+      0,
+      0,
+      0,
+      1,
+      1,
+      1,
+      0,
+      0,
+      1,
+      1,
+      1,
+      0,
+      0,
+      0,
+      1
+    ],
+    [
+      1,
+      1,
+      0,
+      0,
+      0,
+      1,
+      1,
+      1,
+      0,
+      0,
+      1,
+      1,
+      1,
+      0,
+      0,
+      0,
+      1
+    ],
+    [
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      1
+    ],
+    [
+      1,
+      1,
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      1
+    ],
+    [
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1
+    ],
+    [
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1
+    ],
+    [
+      1,
+      1,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1
+    ],
+    [
+      1,
+      1,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      1,
+      1,
+      0,
+      0,
+      0,
+      1
+    ],
+    [
+      1,
+      1,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1
+    ],
+    [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+    ]
+  ],
+  "spawns": [
+    [
+      272,
+      304
+    ],
+    [
+      304,
+      304
+    ],
+    [
+      208,
+      336
+    ],
+    [
+      176,
+      368
+    ],
+    [
+      432,
+      176
+    ],
+    [
+      272,
+      144
+    ],
+    [
+      144,
+      208
+    ],
+    [
+      432,
+      400
+    ]
+  ],
+  "portalSpawn": [
+    272,
+    304
+  ]
+}

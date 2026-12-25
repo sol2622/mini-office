@@ -17,6 +17,8 @@ export type ShoeStyle = (typeof SHOE_STYLES)[number];
 export type Accessory = (typeof ACCESSORIES)[number];
 
 export interface AvatarConfig {
+  /** 모여작업실 에셋 조합 ID. 없으면 기존 미니미 설정을 유지합니다. */
+  studioId?: string;
   /** /test에서 사용하는 원본 일러스트 캐릭터. 운영 미니미에는 영향을 주지 않아요. */
   testCharacter?: "brown" | "rose" | "phones";
   skin: number; // SKIN_TONES 인덱스
@@ -41,12 +43,14 @@ export function parseAvatar(input: unknown): AvatarConfig | null {
   if (!input || typeof input !== "object") return null;
   const a = input as Record<string, unknown>;
   if (typeof a.skin !== "number" || !Number.isInteger(a.skin) || a.skin < 0 || a.skin >= SKIN_TONES.length) return null;
+  if (a.studioId !== undefined && (typeof a.studioId !== "string" || !/^[mf]-h[0-3]-c[0-3]-s[0-2]$/.test(a.studioId))) return null;
   for (const k of ["hairColor", "topColor", "bottomColor", "shoeColor"]) {
     if (typeof a[k] !== "string" || !HEX.test(a[k] as string)) return null;
   }
   if (!oneOf(HAIR_STYLES, a.hair) || !oneOf(EYE_STYLES, a.eyes) || !oneOf(TOP_STYLES, a.top)) return null;
   if (!oneOf(BOTTOM_STYLES, a.bottom) || !oneOf(SHOE_STYLES, a.shoes) || !oneOf(ACCESSORIES, a.accessory)) return null;
   return {
+    ...(typeof a.studioId === "string" && /^[mf]-h[0-3]-c[0-3]-s[0-2]$/.test(a.studioId) ? { studioId: a.studioId } : {}),
     ...(a.testCharacter === "brown" || a.testCharacter === "rose" || a.testCharacter === "phones" ? { testCharacter: a.testCharacter } : {}),
     skin: a.skin,
     hair: a.hair,

@@ -1,1639 +1,1651 @@
 [
   {
-    "id": "floor",
-    "z": -1100,
+    "id": "l001-platform",
+    "z": -1499.9,
     "x": 33,
-    "y": 308,
-    "w": 1468,
-    "h": 715,
-    "original": 158920,
-    "restored": 427170,
-    "order": 4
+    "y": 227,
+    "w": 1439,
+    "h": 742,
+    "order": 1,
+    "source": false
   },
   {
-    "id": "contact-window",
-    "z": -1090,
-    "contact": true,
-    "x": 776,
-    "y": 287,
-    "w": 594,
-    "h": 323,
-    "original": 13679,
-    "restored": 0,
-    "order": 5
-  },
-  {
-    "id": "contact-cafe",
-    "z": -1090,
-    "contact": true,
-    "x": 43,
-    "y": 306,
-    "w": 748,
-    "h": 390,
-    "original": 10886,
-    "restored": 0,
-    "order": 6
-  },
-  {
-    "id": "contact-left",
-    "z": -1090,
-    "contact": true,
-    "x": 177,
-    "y": 581,
-    "w": 449,
-    "h": 308,
-    "original": 8845,
-    "restored": 0,
-    "order": 7
-  },
-  {
-    "id": "contact-meeting",
-    "z": -1090,
-    "contact": true,
-    "x": 470,
-    "y": 441,
-    "w": 609,
-    "h": 351,
-    "original": 415,
-    "restored": 0,
-    "order": 8
-  },
-  {
-    "id": "contact-right",
-    "z": -1090,
-    "contact": true,
-    "x": 1117,
-    "y": 527,
-    "w": 364,
-    "h": 275,
-    "original": 8910,
-    "restored": 0,
-    "order": 9
-  },
-  {
-    "id": "contact-lounge",
-    "z": -1090,
-    "contact": true,
-    "x": 585,
-    "y": 653,
-    "w": 621,
-    "h": 332,
-    "original": 2133,
-    "restored": 0,
-    "order": 10
-  },
-  {
-    "id": "floor-step",
-    "z": -1089,
-    "x": 33,
-    "y": 650,
-    "w": 1468,
-    "h": 373,
-    "original": 32771,
-    "restored": 245,
-    "order": 11
-  },
-  {
-    "id": "wall-west",
-    "z": -1088,
-    "x": 33,
-    "y": 0,
-    "w": 737,
-    "h": 662,
-    "original": 85907,
-    "restored": 138597,
-    "order": 12
-  },
-  {
-    "id": "wall-east",
-    "z": -1088,
-    "x": 757,
-    "y": 0,
-    "w": 744,
-    "h": 673,
-    "original": 54901,
-    "restored": 154718,
-    "order": 13
-  },
-  {
-    "id": "wall-cap",
-    "z": -1087,
-    "x": 32,
-    "y": 0,
-    "w": 1469,
-    "h": 401,
-    "original": 45883,
-    "restored": 789,
-    "order": 14
-  },
-  {
-    "id": "window",
-    "z": -990,
-    "x": 919,
-    "y": 132,
-    "w": 385,
-    "h": 358,
-    "original": 43116,
-    "restored": 17342,
-    "order": 15
-  },
-  {
-    "id": "curtain-west",
-    "z": -978,
-    "x": 854,
-    "y": 100,
-    "w": 83,
-    "h": 208,
-    "original": 10763,
-    "restored": 1425,
-    "order": 16
-  },
-  {
-    "id": "curtain-east",
-    "z": -978,
-    "x": 1265,
-    "y": 311,
-    "w": 80,
-    "h": 237,
-    "original": 12100,
-    "restored": 100,
-    "order": 17
-  },
-  {
-    "id": "shelf-upper",
-    "z": -972,
-    "x": 81,
-    "y": 365,
-    "w": 182,
-    "h": 86,
-    "original": 2086,
-    "restored": 3171,
-    "order": 18
-  },
-  {
-    "id": "shelf-lower",
-    "z": -972,
-    "x": 102,
-    "y": 422,
-    "w": 158,
-    "h": 76,
-    "original": 2195,
-    "restored": 3641,
-    "order": 19
-  },
-  {
-    "id": "corner-shelf",
-    "z": -968,
-    "x": 614,
-    "y": 137,
-    "w": 142,
-    "h": 91,
-    "original": 2304,
-    "restored": 2303,
-    "order": 20
-  },
-  {
-    "id": "menu",
-    "z": -950,
-    "x": 388,
+    "id": "l002-peach-maple-floor",
+    "z": -1499.8,
+    "x": 36,
     "y": 230,
-    "w": 66,
-    "h": 123,
-    "original": 6160,
-    "restored": 0,
-    "order": 21
+    "w": 1433,
+    "h": 718,
+    "order": 2,
+    "source": false
   },
   {
-    "id": "frame-a",
-    "z": -950,
-    "x": 607,
-    "y": 237,
-    "w": 52,
-    "h": 88,
-    "original": 3340,
-    "restored": 0,
-    "order": 22
+    "id": "l003-west-wall",
+    "z": -1499.7,
+    "x": 18,
+    "y": 22,
+    "w": 707,
+    "h": 548,
+    "order": 3,
+    "source": false
   },
   {
-    "id": "frame-b",
-    "z": -950,
-    "x": 665,
-    "y": 205,
-    "w": 49,
-    "h": 90,
-    "original": 3245,
-    "restored": 0,
-    "order": 23
+    "id": "l004-east-wall",
+    "z": -1499.6,
+    "x": 701,
+    "y": 28,
+    "w": 785,
+    "h": 589,
+    "order": 4,
+    "source": false
   },
   {
-    "id": "frame-east",
-    "z": -950,
-    "x": 1403,
-    "y": 398,
-    "w": 56,
-    "h": 98,
-    "original": 3927,
-    "restored": 0,
-    "order": 24
+    "id": "l005-window-89",
+    "z": -1300,
+    "x": 944,
+    "y": 175,
+    "w": 144,
+    "h": 205,
+    "order": 5,
+    "source": false
   },
   {
-    "id": "shelf-books",
-    "z": -950,
-    "x": 142,
-    "y": 431,
-    "w": 49,
-    "h": 54,
-    "original": 1642,
-    "restored": 138,
-    "order": 25
+    "id": "l006-window-176",
+    "z": -1299.9,
+    "x": 1199,
+    "y": 304,
+    "w": 144,
+    "h": 202,
+    "order": 6,
+    "source": false
   },
   {
-    "id": "shelf-jars",
-    "z": -950,
-    "x": 185,
-    "y": 405,
-    "w": 60,
-    "h": 58,
-    "original": 1667,
-    "restored": 0,
-    "order": 26
-  },
-  {
-    "id": "corner-jars",
-    "z": -950,
-    "x": 626,
-    "y": 150,
-    "w": 48,
-    "h": 49,
-    "original": 1364,
-    "restored": 324,
-    "order": 27
-  },
-  {
-    "id": "lamp-rail",
-    "z": -942,
-    "x": 275,
-    "y": 265,
-    "w": 83,
-    "h": 48,
-    "original": 668,
-    "restored": 243,
-    "order": 28
-  },
-  {
-    "id": "pendant-1",
-    "z": -940,
-    "x": 482,
-    "y": 127,
-    "w": 46,
-    "h": 147,
-    "original": 2872,
-    "restored": 0,
-    "order": 29
-  },
-  {
-    "id": "pendant-2",
-    "z": -940,
-    "x": 546,
-    "y": 96,
-    "w": 46,
-    "h": 155,
-    "original": 2960,
-    "restored": 0,
-    "order": 30
-  },
-  {
-    "id": "pendant-3",
-    "z": -940,
-    "x": 585,
-    "y": 141,
-    "w": 46,
-    "h": 66,
-    "original": 1981,
-    "restored": 0,
-    "order": 31
-  },
-  {
-    "id": "pendant-4",
-    "z": -940,
-    "x": 798,
-    "y": 84,
-    "w": 46,
-    "h": 91,
-    "original": 2256,
-    "restored": 0,
-    "order": 32
-  },
-  {
-    "id": "pendant-5",
-    "z": -940,
-    "x": 1352,
-    "y": 361,
-    "w": 46,
+    "id": "l007-rose-clock",
+    "z": -1299.8,
+    "x": 1108,
+    "y": 277,
+    "w": 65,
     "h": 71,
-    "original": 2036,
-    "restored": 0,
-    "order": 33
+    "order": 7,
+    "source": false
   },
   {
-    "id": "pendant-6",
-    "z": -940,
-    "x": 266,
-    "y": 295,
-    "w": 46,
-    "h": 78,
-    "original": 2113,
-    "restored": 0,
-    "order": 34
+    "id": "l008-sconce-217",
+    "z": -1299.7,
+    "x": 27,
+    "y": 362,
+    "w": 85,
+    "h": 103,
+    "order": 8,
+    "source": false
   },
   {
-    "id": "pendant-7",
-    "z": -940,
-    "x": 326,
-    "y": 266,
-    "w": 46,
-    "h": 80,
-    "original": 2135,
-    "restored": 0,
-    "order": 35
+    "id": "l009-sconce-86",
+    "z": -1299.6,
+    "x": 411,
+    "y": 172,
+    "w": 85,
+    "h": 102,
+    "order": 9,
+    "source": false
   },
   {
-    "id": "corner-vine",
-    "z": -928,
-    "x": 651,
-    "y": 101,
-    "w": 112,
-    "h": 133,
-    "original": 7649,
-    "restored": 0,
-    "order": 36
+    "id": "l010-sconce-60",
+    "z": -1299.5,
+    "x": 839,
+    "y": 134,
+    "w": 85,
+    "h": 102,
+    "order": 10,
+    "source": false
   },
   {
-    "id": "shelf-pots",
-    "z": -926,
-    "x": 162,
-    "y": 351,
-    "w": 67,
-    "h": 65,
-    "original": 2389,
-    "restored": 92,
-    "order": 37
+    "id": "l011-sconce-227",
+    "z": -1299.4,
+    "x": 1328,
+    "y": 377,
+    "w": 85,
+    "h": 102,
+    "order": 11,
+    "source": false
   },
   {
-    "id": "shelf-vine",
-    "z": -925,
-    "x": 88,
-    "y": 375,
-    "w": 84,
-    "h": 127,
-    "original": 5827,
-    "restored": 0,
-    "order": 38
+    "id": "l012-wall-print-211",
+    "z": -1299.3,
+    "x": 54,
+    "y": 438,
+    "w": 38,
+    "h": 53,
+    "order": 12,
+    "source": false
   },
   {
-    "id": "lounge-rug",
-    "z": -810,
-    "x": 732,
-    "y": 741,
-    "w": 465,
-    "h": 231,
-    "original": 17475,
-    "restored": 40029,
-    "order": 39
+    "id": "l013-wall-print-146",
+    "z": -1299.2,
+    "x": 247,
+    "y": 359,
+    "w": 35,
+    "h": 50,
+    "order": 13,
+    "source": false
   },
   {
-    "id": "center-rug",
-    "z": -800,
-    "x": 492,
-    "y": 472,
-    "w": 571,
-    "h": 300,
-    "original": 36025,
-    "restored": 53188,
-    "order": 40
-  },
-  {
-    "id": "fern-corner",
-    "z": 153,
-    "tile": [
-      1,
-      2,
-      1,
-      1
-    ],
-    "solid": true,
-    "x": 753,
-    "y": 199,
-    "w": 114,
-    "h": 162,
-    "original": 10132,
-    "restored": 0,
-    "order": 41
-  },
-  {
-    "id": "bar-legs",
-    "z": 256,
-    "x": 859,
-    "y": 305,
-    "w": 419,
-    "h": 259,
-    "original": 2438,
-    "restored": 1895,
-    "order": 42
-  },
-  {
-    "id": "cafe-counter",
-    "z": 258,
-    "tile": [
-      1,
-      6,
-      2,
-      3
-    ],
-    "solid": true,
+    "id": "l014-wall-print-95",
+    "z": -1299.1,
     "x": 396,
-    "y": 322,
-    "w": 223,
-    "h": 169,
-    "original": 13704,
-    "restored": 9626,
-    "order": 43
+    "y": 204,
+    "w": 36,
+    "h": 50,
+    "order": 14,
+    "source": false
   },
   {
-    "id": "bar-top",
-    "z": 260,
-    "tile": [
-      3,
-      2,
-      9,
-      1
-    ],
-    "solid": true,
-    "front": true,
-    "x": 849,
-    "y": 272,
-    "w": 434,
-    "h": 237,
-    "original": 11103,
-    "restored": 18413,
-    "order": 44
+    "id": "l015-wall-print-35",
+    "z": -1299,
+    "x": 804,
+    "y": 137,
+    "w": 38,
+    "h": 55,
+    "order": 15,
+    "source": false
   },
   {
-    "id": "bar-apron",
-    "z": 261,
+    "id": "l016-wall-print-71",
+    "z": -1298.9,
+    "x": 909,
+    "y": 184,
+    "w": 35,
+    "h": 58,
+    "order": 16,
+    "source": false
+  },
+  {
+    "id": "l017-wall-print-162",
+    "z": -1298.8,
+    "x": 1176,
+    "y": 324,
+    "w": 38,
+    "h": 59,
+    "order": 17,
+    "source": false
+  },
+  {
+    "id": "l018-herb-shelf",
+    "z": -1298.7,
+    "x": 487,
+    "y": 140,
+    "w": 205,
+    "h": 117,
+    "order": 18,
+    "source": false
+  },
+  {
+    "id": "l019-shelf-herb-20",
+    "z": -1298.6,
+    "x": 634,
+    "y": 116,
+    "w": 49,
+    "h": 53,
+    "order": 19,
+    "source": false
+  },
+  {
+    "id": "l020-shelf-herb-35",
+    "z": -1298.5,
+    "x": 590,
+    "y": 137,
+    "w": 50,
+    "h": 52,
+    "order": 20,
+    "source": false
+  },
+  {
+    "id": "l021-shelf-herb-50",
+    "z": -1298.4,
+    "x": 546,
+    "y": 160,
+    "w": 50,
+    "h": 53,
+    "order": 21,
+    "source": false
+  },
+  {
+    "id": "l022-shelf-herb-65",
+    "z": -1298.3,
+    "x": 502,
+    "y": 181,
+    "w": 50,
+    "h": 52,
+    "order": 22,
+    "source": false
+  },
+  {
+    "id": "l023-hanging-shelf",
+    "z": -1298.2,
+    "x": 1393,
+    "y": 438,
+    "w": 73,
+    "h": 47,
+    "order": 23,
+    "source": false
+  },
+  {
+    "id": "l024-trailing-ivy",
+    "z": -1298.1,
+    "x": 1398,
+    "y": 400,
+    "w": 62,
+    "h": 97,
+    "order": 24,
+    "source": false
+  },
+  {
+    "id": "l025-coffee-cabinets",
+    "z": 213,
+    "x": 640,
+    "y": 154,
+    "w": 225,
+    "h": 191,
+    "order": 25,
+    "source": false,
     "block": true,
-    "front": true,
-    "x": 849,
-    "y": 302,
-    "w": 433,
-    "h": 208,
-    "original": 6062,
-    "restored": 1250,
-    "order": 45
+    "tile": [
+      1,
+      2,
+      3,
+      1
+    ]
+  },
+  {
+    "id": "l026-corner-cabinets",
+    "z": 213.1,
+    "x": 587,
+    "y": 181,
+    "w": 123,
+    "h": 140,
+    "order": 26,
+    "source": false,
+    "block": true,
+    "tile": [
+      1,
+      3,
+      1,
+      1
+    ]
   },
   {
     "id": "coffee-machine",
-    "z": 263,
-    "block": true,
-    "x": 473,
-    "y": 290,
-    "w": 84,
-    "h": 100,
-    "original": 5286,
-    "restored": 947,
-    "order": 46
-  },
-  {
-    "id": "machine-cups",
-    "z": 265,
-    "x": 489,
-    "y": 286,
-    "w": 43,
-    "h": 36,
-    "original": 1167,
-    "restored": 0,
-    "order": 47
-  },
-  {
-    "id": "counter-jars-a",
-    "z": 265,
-    "x": 432,
-    "y": 351,
-    "w": 57,
-    "h": 58,
-    "original": 2418,
-    "restored": 39,
-    "order": 48
-  },
-  {
-    "id": "counter-jars-b",
-    "z": 265,
-    "x": 555,
-    "y": 301,
-    "w": 44,
-    "h": 50,
-    "original": 1684,
-    "restored": 0,
-    "order": 49
-  },
-  {
-    "id": "bar-plant-0",
-    "z": 267,
-    "x": 883,
-    "y": 249,
-    "w": 52,
-    "h": 59,
-    "original": 1998,
-    "restored": 0,
-    "order": 50
-  },
-  {
-    "id": "bar-plant-1",
-    "z": 267,
-    "x": 1018,
-    "y": 304,
-    "w": 52,
-    "h": 59,
-    "original": 1876,
-    "restored": 122,
-    "order": 51
-  },
-  {
-    "id": "bar-plant-2",
-    "z": 267,
-    "x": 1212,
-    "y": 412,
-    "w": 52,
-    "h": 59,
-    "original": 1998,
-    "restored": 0,
-    "order": 52
-  },
-  {
-    "id": "bar-laptop-0",
-    "z": 270,
-    "block": true,
-    "x": 919,
-    "y": 266,
-    "w": 83,
-    "h": 79,
-    "original": 3623,
-    "restored": 0,
-    "order": 53
-  },
-  {
-    "id": "bar-laptop-1",
-    "z": 270,
-    "block": true,
-    "x": 1098,
-    "y": 359,
+    "z": 213.2,
+    "x": 716,
+    "y": 122,
     "w": 82,
-    "h": 79,
-    "original": 2997,
-    "restored": 594,
-    "order": 54
+    "h": 105,
+    "order": 27,
+    "source": false,
+    "block": true,
+    "tile": [
+      2,
+      2,
+      1,
+      1
+    ]
   },
   {
-    "id": "pastry-cabinet",
-    "z": 308,
+    "id": "l028-cappuccino",
+    "z": 213.3,
+    "x": 733,
+    "y": 181,
+    "w": 33,
+    "h": 29,
+    "order": 28,
+    "source": false
+  },
+  {
+    "id": "l029-coffee-menu",
+    "z": 213.4,
+    "x": 766,
+    "y": 207,
+    "w": 64,
+    "h": 44,
+    "order": 29,
+    "source": false
+  },
+  {
+    "id": "l030-coffee-beans",
+    "z": 213.5,
+    "x": 669,
+    "y": 122,
+    "w": 58,
+    "h": 70,
+    "order": 30,
+    "source": false
+  },
+  {
+    "id": "l031-sink-20",
+    "z": 213.6,
+    "x": 628,
+    "y": 175,
+    "w": 64,
+    "h": 52,
+    "order": 31,
+    "source": false
+  },
+  {
+    "id": "l032-preparation-counter",
+    "z": 306,
+    "x": 344,
+    "y": 219,
+    "w": 290,
+    "h": 225,
+    "order": 32,
+    "source": false,
+    "block": true,
     "tile": [
       1,
-      9,
-      2,
-      2
-    ],
-    "solid": true,
-    "x": 278,
-    "y": 409,
-    "w": 176,
-    "h": 137,
-    "original": 8568,
-    "restored": 7186,
-    "order": 55
-  },
-  {
-    "id": "pastry-glass",
-    "z": 312,
-    "block": true,
-    "x": 288,
-    "y": 355,
-    "w": 156,
-    "h": 142,
-    "original": 7869,
-    "restored": 7313,
-    "order": 56
-  },
-  {
-    "id": "pastries",
-    "z": 314,
-    "x": 301,
-    "y": 369,
-    "w": 131,
-    "h": 110,
-    "original": 7313,
-    "restored": 0,
-    "order": 57
-  },
-  {
-    "id": "window-chair-0",
-    "z": 320,
-    "tile": [
       4,
-      3,
       1,
-      1
-    ],
-    "facing": "N",
-    "sit": [
-      912,
-      383
-    ],
-    "seat": true,
-    "sz": 307,
-    "front": true,
-    "x": 872,
-    "y": 335,
-    "w": 80,
-    "h": 99,
-    "original": 3892,
-    "restored": 0,
-    "order": 58
-  },
-  {
-    "id": "window-chair-1",
-    "z": 321,
-    "tile": [
-      6,
-      3,
-      1,
-      1
-    ],
-    "facing": "N",
-    "sit": [
-      992,
-      426
-    ],
-    "seat": true,
-    "sz": 307,
-    "front": true,
-    "x": 952,
-    "y": 378,
-    "w": 80,
-    "h": 99,
-    "original": 3892,
-    "restored": 0,
-    "order": 59
-  },
-  {
-    "id": "window-chair-2",
-    "z": 322,
-    "tile": [
-      8,
-      3,
-      1,
-      1
-    ],
-    "facing": "N",
-    "sit": [
-      1081,
-      473
-    ],
-    "seat": true,
-    "sz": 307,
-    "front": true,
-    "x": 1041,
-    "y": 425,
-    "w": 80,
-    "h": 99,
-    "original": 3640,
-    "restored": 252,
-    "order": 60
-  },
-  {
-    "id": "window-chair-3",
-    "z": 323,
-    "tile": [
-      10,
-      3,
-      1,
-      1
-    ],
-    "facing": "N",
-    "sit": [
-      1170,
-      517
-    ],
-    "seat": true,
-    "sz": 307,
-    "front": true,
-    "x": 1130,
-    "y": 469,
-    "w": 80,
-    "h": 99,
-    "original": 3892,
-    "restored": 0,
-    "order": 61
-  },
-  {
-    "id": "cafe-drawers",
-    "z": 379,
-    "tile": [
-      1,
-      12,
-      1,
-      3
-    ],
-    "solid": true,
-    "x": 113,
-    "y": 467,
-    "w": 176,
-    "h": 161,
-    "original": 13239,
-    "restored": 5912,
-    "order": 62
-  },
-  {
-    "id": "drawer-pot",
-    "z": 385,
-    "x": 188,
-    "y": 483,
-    "w": 36,
-    "h": 45,
-    "original": 1096,
-    "restored": 20,
-    "order": 63
-  },
-  {
-    "id": "drawer-jars",
-    "z": 386,
-    "x": 144,
-    "y": 453,
-    "w": 114,
-    "h": 92,
-    "original": 2794,
-    "restored": 0,
-    "order": 64
-  },
-  {
-    "id": "fern-west",
-    "z": 430,
-    "tile": [
-      1,
-      15,
-      1,
-      1
-    ],
-    "solid": true,
-    "x": 59,
-    "y": 530,
-    "w": 106,
-    "h": 147,
-    "original": 8862,
-    "restored": 0,
-    "order": 65
-  },
-  {
-    "id": "fern-east",
-    "z": 469,
-    "tile": [
-      14,
-      2,
-      1,
-      1
-    ],
-    "solid": true,
-    "x": 1390,
-    "y": 515,
-    "w": 91,
-    "h": 132,
-    "original": 6934,
-    "restored": 34,
-    "order": 66
-  },
-  {
-    "id": "side-legs",
-    "z": 510,
-    "x": 1157,
-    "y": 608,
-    "w": 236,
-    "h": 152,
-    "original": 1857,
-    "restored": 1941,
-    "order": 67
-  },
-  {
-    "id": "side-desk",
-    "z": 520,
-    "tile": [
-      12,
-      3,
-      2,
-      3
-    ],
-    "solid": true,
-    "front": true,
-    "x": 1147,
-    "y": 551,
-    "w": 260,
-    "h": 154,
-    "original": 16221,
-    "restored": 6231,
-    "order": 68
-  },
-  {
-    "id": "side-lamp",
-    "z": 522,
-    "block": true,
-    "x": 1300,
-    "y": 541,
-    "w": 52,
-    "h": 75,
-    "original": 2580,
-    "restored": 0,
-    "order": 69
-  },
-  {
-    "id": "side-laptop",
-    "z": 523,
-    "block": true,
-    "x": 1234,
-    "y": 585,
-    "w": 83,
-    "h": 78,
-    "original": 3633,
-    "restored": 0,
-    "order": 70
-  },
-  {
-    "id": "center-back-0",
-    "z": 538,
-    "tile": [
-      5,
-      9,
-      1,
-      1
-    ],
-    "facing": "E",
-    "sit": [
-      622,
-      605
-    ],
-    "seat": true,
-    "sz": 545,
-    "x": 575,
-    "y": 522,
-    "w": 68,
-    "h": 125,
-    "original": 1701,
-    "restored": 3612,
-    "order": 71
-  },
-  {
-    "id": "center-back-1",
-    "z": 539,
-    "tile": [
-      5,
-      7,
-      1,
-      1
-    ],
-    "facing": "E",
-    "sit": [
-      701,
-      563
-    ],
-    "seat": true,
-    "sz": 545,
-    "x": 670,
-    "y": 482,
-    "w": 65,
-    "h": 111,
-    "original": 1781,
-    "restored": 3789,
-    "order": 72
-  },
-  {
-    "id": "center-back-2",
-    "z": 540,
-    "tile": [
-      5,
-      6,
-      1,
-      1
-    ],
-    "facing": "E",
-    "sit": [
-      774,
-      525
-    ],
-    "seat": true,
-    "sz": 545,
-    "x": 741,
-    "y": 445,
-    "w": 63,
-    "h": 103,
-    "original": 1732,
-    "restored": 3243,
-    "order": 73
-  },
-  {
-    "id": "center-legs",
-    "z": 554,
-    "x": 605,
-    "y": 530,
-    "w": 352,
-    "h": 187,
-    "original": 1737,
-    "restored": 1585,
-    "order": 74
-  },
-  {
-    "id": "center-top",
-    "z": 555,
-    "tile": [
-      6,
-      5,
-      2,
       5
-    ],
-    "solid": true,
-    "front": true,
-    "x": 591,
-    "y": 455,
-    "w": 373,
-    "h": 213,
-    "original": 25232,
-    "restored": 17329,
-    "order": 75
+    ]
   },
   {
-    "id": "center-apron",
-    "z": 556,
-    "front": true,
-    "block": true,
-    "x": 591,
-    "y": 525,
-    "w": 373,
-    "h": 143,
-    "original": 5143,
-    "restored": 1004,
-    "order": 76
-  },
-  {
-    "id": "center-lamp",
-    "z": 559,
-    "block": true,
-    "x": 829,
-    "y": 465,
-    "w": 54,
-    "h": 80,
-    "original": 2821,
-    "restored": 0,
-    "order": 77
-  },
-  {
-    "id": "center-books",
-    "z": 559,
-    "block": true,
-    "x": 710,
-    "y": 552,
-    "w": 73,
-    "h": 56,
-    "original": 2699,
-    "restored": 0,
-    "order": 78
-  },
-  {
-    "id": "center-flowers",
-    "z": 559,
-    "block": true,
-    "x": 768,
-    "y": 488,
-    "w": 61,
-    "h": 85,
-    "original": 3021,
-    "restored": 0,
-    "order": 79
-  },
-  {
-    "id": "center-laptop",
-    "z": 560,
-    "block": true,
-    "x": 614,
-    "y": 521,
-    "w": 85,
-    "h": 72,
-    "original": 2731,
-    "restored": 415,
-    "order": 80
-  },
-  {
-    "id": "round-ivory-1",
-    "z": 565,
-    "tile": [
-      3,
-      12,
-      1,
-      1
-    ],
-    "facing": "S",
-    "sit": [
-      357,
-      669
-    ],
-    "seat": true,
-    "sz": 570,
-    "x": 316,
-    "y": 585,
-    "w": 71,
-    "h": 120,
-    "original": 3608,
-    "restored": 1549,
-    "order": 81
-  },
-  {
-    "id": "center-front-0",
-    "z": 570,
-    "tile": [
-      8,
-      9,
-      1,
-      1
-    ],
-    "facing": "W",
-    "sit": [
-      790,
-      685
-    ],
-    "seat": true,
-    "sz": 567,
-    "front": true,
-    "x": 746,
-    "y": 613,
-    "w": 85,
-    "h": 106,
-    "original": 4315,
-    "restored": 289,
-    "order": 82
-  },
-  {
-    "id": "center-front-1",
-    "z": 571,
-    "tile": [
-      8,
-      7,
-      1,
-      1
-    ],
-    "facing": "W",
-    "sit": [
-      864,
-      646
-    ],
-    "seat": true,
-    "sz": 567,
-    "front": true,
-    "x": 819,
-    "y": 576,
-    "w": 83,
-    "h": 103,
-    "original": 4285,
-    "restored": 183,
-    "order": 83
-  },
-  {
-    "id": "center-front-2",
-    "z": 572,
-    "tile": [
-      8,
-      6,
-      1,
-      1
-    ],
-    "facing": "W",
-    "sit": [
-      938,
-      609
-    ],
-    "seat": true,
-    "sz": 567,
-    "front": true,
-    "x": 893,
-    "y": 539,
-    "w": 83,
-    "h": 105,
-    "original": 4768,
-    "restored": 0,
-    "order": 84
-  },
-  {
-    "id": "round-base-1",
-    "z": 579,
-    "x": 272,
-    "y": 650,
-    "w": 56,
-    "h": 68,
-    "original": 1290,
-    "restored": 510,
-    "order": 85
-  },
-  {
-    "id": "round-top-1",
-    "z": 580,
-    "tile": [
-      3,
-      13,
-      1,
-      1
-    ],
-    "solid": true,
-    "front": true,
-    "x": 243,
-    "y": 601,
-    "w": 114,
-    "h": 68,
-    "original": 4652,
-    "restored": 1420,
-    "order": 86
-  },
-  {
-    "id": "round-flowers-1",
-    "z": 583,
-    "block": true,
-    "x": 269,
-    "y": 555,
-    "w": 61,
-    "h": 85,
-    "original": 3021,
-    "restored": 0,
-    "order": 87
-  },
-  {
-    "id": "side-chair-0",
-    "z": 585,
-    "tile": [
-      14,
-      5,
-      1,
-      1
-    ],
-    "facing": "W",
-    "sit": [
-      1294,
-      733
-    ],
-    "seat": true,
-    "sz": 579,
-    "front": true,
-    "x": 1257,
-    "y": 656,
-    "w": 81,
-    "h": 105,
-    "original": 4004,
-    "restored": 550,
-    "order": 88
-  },
-  {
-    "id": "side-chair-1",
-    "z": 586,
-    "tile": [
-      14,
-      3,
-      1,
-      1
-    ],
-    "facing": "W",
-    "sit": [
-      1356,
-      702
-    ],
-    "seat": true,
-    "sz": 579,
-    "front": true,
-    "x": 1319,
-    "y": 625,
-    "w": 81,
-    "h": 105,
-    "original": 4554,
-    "restored": 0,
-    "order": 89
-  },
-  {
-    "id": "round-pink-1",
-    "z": 595,
-    "tile": [
-      3,
-      14,
-      1,
-      1
-    ],
-    "facing": "N",
-    "sit": [
-      247,
-      698
-    ],
-    "seat": true,
-    "sz": 591,
-    "front": true,
-    "x": 202,
-    "y": 620,
-    "w": 91,
-    "h": 113,
-    "original": 5124,
-    "restored": 0,
-    "order": 90
-  },
-  {
-    "id": "floor-lamp",
-    "z": 681,
-    "tile": [
-      13,
-      7,
-      1,
-      1
-    ],
-    "solid": true,
-    "x": 1039,
-    "y": 618,
-    "w": 134,
-    "h": 199,
-    "original": 6946,
-    "restored": 0,
-    "order": 91
-  },
-  {
-    "id": "round-pink-2",
-    "z": 689,
-    "tile": [
-      7,
-      12,
-      1,
-      1
-    ],
-    "facing": "S",
-    "sit": [
-      565,
-      774
-    ],
-    "seat": true,
-    "sz": 694,
+    "id": "l033-sink-55",
+    "z": 306.1,
     "x": 525,
-    "y": 696,
-    "w": 82,
-    "h": 118,
-    "original": 4809,
-    "restored": 1122,
-    "order": 92
+    "y": 227,
+    "w": 65,
+    "h": 50,
+    "order": 33,
+    "source": false
   },
   {
-    "id": "sofa",
-    "z": 699,
+    "id": "l034-counter-tulips",
+    "z": 306.2,
+    "x": 575,
+    "y": 186,
+    "w": 44,
+    "h": 68,
+    "order": 34,
+    "source": false
+  },
+  {
+    "id": "l035-pastry-display",
+    "z": 306.3,
+    "x": 385,
+    "y": 233,
+    "w": 143,
+    "h": 115,
+    "order": 35,
+    "source": false
+  },
+  {
+    "id": "l036-checker-mat",
+    "z": -990,
+    "x": 464,
+    "y": 342,
+    "w": 184,
+    "h": 96,
+    "order": 36,
+    "source": false
+  },
+  {
+    "id": "l037-bar-stool-1",
+    "z": 334,
+    "x": 399,
+    "y": 336,
+    "w": 97,
+    "h": 129,
+    "order": 37,
+    "source": false,
     "tile": [
-      12,
+      2,
+      8,
+      1,
+      1
+    ],
+    "seat": true,
+    "facing": "S",
+    "front": false,
+    "sit": [
+      449,
+      419
+    ],
+    "sz": 369
+  },
+  {
+    "id": "l038-bar-stool-2",
+    "z": 362,
+    "x": 446,
+    "y": 359,
+    "w": 97,
+    "h": 129,
+    "order": 38,
+    "source": false,
+    "tile": [
+      3,
+      8,
+      1,
+      1
+    ],
+    "seat": true,
+    "facing": "S",
+    "front": false,
+    "sit": [
+      496,
+      443
+    ],
+    "sz": 371
+  },
+  {
+    "id": "l039-service-counter",
+    "z": 392,
+    "x": 288,
+    "y": 330,
+    "w": 220,
+    "h": 188,
+    "order": 39,
+    "source": false,
+    "block": true,
+    "tile": [
+      1,
       9,
+      3,
+      1
+    ]
+  },
+  {
+    "id": "l040-till-plant",
+    "z": 392.1,
+    "x": 323,
+    "y": 321,
+    "w": 50,
+    "h": 53,
+    "order": 40,
+    "source": false
+  },
+  {
+    "id": "l041-walnut-bookcase",
+    "z": 465,
+    "x": 59,
+    "y": 353,
+    "w": 206,
+    "h": 232,
+    "order": 41,
+    "source": false,
+    "block": true,
+    "tile": [
+      1,
+      12,
       1,
       3
-    ],
-    "facing": "E",
-    "sit": [
-      970,
-      829
-    ],
-    "seat": true,
-    "sz": 710,
-    "x": 815,
-    "y": 687,
-    "w": 302,
-    "h": 212,
-    "original": 7044,
-    "restored": 32750,
-    "order": 93
+    ]
   },
   {
-    "id": "sofa-seat",
-    "z": 700,
-    "x": 864,
-    "y": 749,
-    "w": 232,
-    "h": 143,
-    "original": 6319,
-    "restored": 9951,
-    "order": 94
-  },
-  {
-    "id": "sofa-cushion",
-    "z": 701,
-    "x": 889,
-    "y": 783,
-    "w": 68,
-    "h": 51,
-    "original": 1443,
-    "restored": 339,
-    "order": 95
-  },
-  {
-    "id": "round-base-2",
-    "z": 703,
-    "x": 480,
-    "y": 755,
-    "w": 56,
-    "h": 68,
-    "original": 1438,
-    "restored": 362,
-    "order": 96
-  },
-  {
-    "id": "round-top-2",
-    "z": 704,
-    "tile": [
-      7,
-      13,
-      1,
-      1
-    ],
-    "solid": true,
-    "front": true,
-    "x": 451,
-    "y": 706,
-    "w": 114,
-    "h": 68,
-    "original": 4705,
-    "restored": 1367,
-    "order": 97
-  },
-  {
-    "id": "round-flowers-2",
-    "z": 707,
-    "block": true,
-    "x": 477,
-    "y": 660,
-    "w": 61,
-    "h": 85,
-    "original": 3021,
-    "restored": 0,
-    "order": 98
-  },
-  {
-    "id": "sofa-laptop",
-    "z": 715,
-    "block": true,
-    "x": 954,
-    "y": 768,
-    "w": 78,
-    "h": 55,
-    "original": 1058,
-    "restored": 1023,
-    "order": 99
-  },
-  {
-    "id": "round-ivory-2",
-    "z": 719,
-    "tile": [
-      7,
-      14,
-      1,
-      1
-    ],
-    "facing": "N",
-    "sit": [
-      455,
-      803
-    ],
-    "seat": true,
-    "sz": 715,
-    "front": true,
-    "x": 399,
-    "y": 725,
-    "w": 93,
-    "h": 113,
-    "original": 5164,
-    "restored": 0,
-    "order": 100
-  },
-  {
-    "id": "sofa-arm-left",
-    "z": 725,
-    "front": true,
-    "block": true,
-    "x": 815,
-    "y": 777,
-    "w": 102,
-    "h": 123,
-    "original": 9050,
-    "restored": 0,
-    "order": 101
-  },
-  {
-    "id": "sofa-arm-right",
-    "z": 725,
-    "front": true,
-    "block": true,
-    "x": 1049,
-    "y": 703,
-    "w": 68,
-    "h": 111,
-    "original": 3833,
-    "restored": 8,
-    "order": 102
-  },
-  {
-    "id": "lounge-coffee",
-    "z": 755,
-    "tile": [
-      14,
-      9,
-      1,
-      1
-    ],
-    "solid": true,
-    "x": 987,
-    "y": 800,
-    "w": 128,
-    "h": 99,
-    "original": 6730,
-    "restored": 1886,
-    "order": 103
-  },
-  {
-    "id": "lounge-drink",
-    "z": 758,
-    "x": 1046,
-    "y": 798,
-    "w": 34,
-    "h": 54,
-    "original": 1240,
-    "restored": 0,
-    "order": 104
-  },
-  {
-    "id": "lounge-cup",
-    "z": 758,
-    "x": 1015,
-    "y": 821,
-    "w": 30,
-    "h": 28,
-    "original": 666,
-    "restored": 0,
-    "order": 105
-  },
-  {
-    "id": "ottoman",
-    "z": 790,
-    "tile": [
-      13,
-      12,
-      1,
-      1
-    ],
-    "solid": true,
-    "x": 932,
-    "y": 872,
-    "w": 76,
-    "h": 62,
-    "original": 3727,
-    "restored": 0,
-    "order": 106
-  },
-  {
-    "id": "bookcase",
-    "z": 808,
-    "tile": [
-      11,
-      14,
-      2,
-      1
-    ],
-    "solid": true,
-    "x": 619,
-    "y": 780,
-    "w": 168,
-    "h": 200,
-    "original": 20337,
-    "restored": 4519,
-    "order": 107
-  },
-  {
-    "id": "bookcase-potted",
-    "z": 811,
-    "x": 687,
-    "y": 781,
-    "w": 67,
-    "h": 63,
-    "original": 2507,
-    "restored": 402,
-    "order": 108
-  },
-  {
-    "id": "bookcase-vine",
-    "z": 812,
-    "x": 715,
-    "y": 806,
-    "w": 82,
-    "h": 100,
-    "original": 3971,
-    "restored": 7,
-    "order": 109
-  },
-  {
-    "id": "fern-front",
-    "z": 825,
-    "tile": [
-      13,
-      14,
-      1,
-      1
-    ],
-    "solid": true,
-    "x": 773,
-    "y": 861,
-    "w": 69,
-    "h": 116,
-    "original": 4880,
-    "restored": 0,
-    "order": 110
-  },
-  {
-    "id": "source-brown-body",
-    "z": 900,
-    "source": true,
-    "x": 602,
-    "y": 541,
-    "w": 43,
-    "h": 37,
-    "original": 1229,
-    "restored": 0,
-    "order": 111
-  },
-  {
-    "id": "source-rose-body",
-    "z": 900,
-    "source": true,
-    "x": 408,
-    "y": 645,
+    "id": "l042-bookcase-fern",
+    "z": 465.1,
+    "x": 150,
+    "y": 333,
     "w": 62,
     "h": 64,
-    "original": 2736,
-    "restored": 0,
-    "order": 112
+    "order": 42,
+    "source": false
   },
   {
-    "id": "source-phones-body",
-    "z": 900,
-    "source": true,
-    "x": 950,
-    "y": 768,
-    "w": 51,
-    "h": 50,
-    "original": 1929,
-    "restored": 0,
-    "order": 113
+    "id": "l043-novels",
+    "z": 465.2,
+    "x": 97,
+    "y": 389,
+    "w": 65,
+    "h": 44,
+    "order": 43,
+    "source": false
   },
   {
-    "id": "source-phones-back",
-    "z": 900,
-    "source": true,
-    "x": 1044,
-    "y": 340,
-    "w": 92,
+    "id": "l044-potted-fern",
+    "z": 475,
+    "x": 226,
+    "y": 421,
+    "w": 74,
+    "h": 79,
+    "order": 44,
+    "source": false,
+    "block": true,
+    "tile": [
+      1,
+      11,
+      1,
+      1
+    ]
+  },
+  {
+    "id": "l045-potted-ficus",
+    "z": 532,
+    "x": 68,
+    "y": 506,
+    "w": 73,
+    "h": 79,
+    "order": 45,
+    "source": false
+  },
+  {
+    "id": "l046-drawer-unit-01",
+    "z": 277,
+    "x": 915,
+    "y": 318,
+    "w": 94,
+    "h": 97,
+    "order": 46,
+    "source": false
+  },
+  {
+    "id": "l047-computer-desk-01",
+    "z": 277.1,
+    "x": 839,
+    "y": 274,
+    "w": 176,
+    "h": 150,
+    "order": 47,
+    "source": false,
+    "block": true,
+    "tile": [
+      5,
+      2,
+      2,
+      1
+    ]
+  },
+  {
+    "id": "l048-monitor-01",
+    "z": 277.2,
+    "x": 906,
+    "y": 245,
+    "w": 56,
+    "h": 76,
+    "order": 48,
+    "source": false
+  },
+  {
+    "id": "l049-keyboard-01",
+    "z": 277.3,
+    "x": 877,
+    "y": 295,
+    "w": 58,
+    "h": 38,
+    "order": 49,
+    "source": false
+  },
+  {
+    "id": "l050-pen-cup-01",
+    "z": 277.4,
+    "x": 918,
+    "y": 301,
+    "w": 32,
+    "h": 41,
+    "order": 50,
+    "source": false
+  },
+  {
+    "id": "l051-desk-succulent",
+    "z": 277.5,
+    "x": 865,
+    "y": 251,
+    "w": 50,
+    "h": 53,
+    "order": 51,
+    "source": false
+  },
+  {
+    "id": "l052-globe-lamp-01",
+    "z": 277.6,
+    "x": 935,
+    "y": 263,
+    "w": 74,
+    "h": 90,
+    "order": 52,
+    "source": false
+  },
+  {
+    "id": "l053-office-chair-01",
+    "z": 320,
+    "x": 812,
+    "y": 312,
+    "w": 97,
+    "h": 115,
+    "order": 53,
+    "source": false,
+    "tile": [
+      5,
+      3,
+      1,
+      1
+    ],
+    "seat": true,
+    "facing": "N",
+    "front": true,
+    "sit": [
+      862,
+      372
+    ],
+    "sz": 317
+  },
+  {
+    "id": "l054-drawer-unit-02",
+    "z": 372,
+    "x": 1064,
+    "y": 392,
+    "w": 94,
+    "h": 99,
+    "order": 54,
+    "source": false
+  },
+  {
+    "id": "l055-computer-desk-02",
+    "z": 372.1,
+    "x": 988,
+    "y": 348,
+    "w": 176,
+    "h": 149,
+    "order": 55,
+    "source": false,
+    "block": true,
+    "tile": [
+      8,
+      2,
+      2,
+      1
+    ]
+  },
+  {
+    "id": "l056-monitor-02",
+    "z": 372.2,
+    "x": 1056,
+    "y": 318,
+    "w": 55,
+    "h": 76,
+    "order": 56,
+    "source": false
+  },
+  {
+    "id": "l057-keyboard-02",
+    "z": 372.3,
+    "x": 1026,
+    "y": 371,
+    "w": 59,
+    "h": 35,
+    "order": 57,
+    "source": false
+  },
+  {
+    "id": "l058-pen-cup-02",
+    "z": 372.4,
+    "x": 1067,
+    "y": 377,
+    "w": 33,
+    "h": 38,
+    "order": 58,
+    "source": false
+  },
+  {
+    "id": "l059-globe-lamp-02",
+    "z": 372.5,
+    "x": 1085,
+    "y": 339,
+    "w": 73,
+    "h": 91,
+    "order": 59,
+    "source": false
+  },
+  {
+    "id": "l060-office-chair-02",
+    "z": 415,
+    "x": 962,
+    "y": 389,
+    "w": 97,
+    "h": 114,
+    "order": 60,
+    "source": false,
+    "tile": [
+      8,
+      3,
+      1,
+      1
+    ],
+    "seat": true,
+    "facing": "N",
+    "front": true,
+    "sit": [
+      1012,
+      449
+    ],
+    "sz": 412
+  },
+  {
+    "id": "l061-drawer-unit-03",
+    "z": 467,
+    "x": 1214,
+    "y": 468,
+    "w": 94,
+    "h": 96,
+    "order": 61,
+    "source": false
+  },
+  {
+    "id": "l062-computer-desk-03",
+    "z": 467.1,
+    "x": 1138,
+    "y": 424,
+    "w": 175,
+    "h": 149,
+    "order": 62,
+    "source": false,
+    "block": true,
+    "tile": [
+      11,
+      2,
+      2,
+      1
+    ]
+  },
+  {
+    "id": "l063-monitor-03",
+    "z": 467.2,
+    "x": 1205,
+    "y": 394,
+    "w": 56,
+    "h": 77,
+    "order": 63,
+    "source": false
+  },
+  {
+    "id": "l064-keyboard-03",
+    "z": 467.3,
+    "x": 1176,
+    "y": 444,
+    "w": 58,
+    "h": 38,
+    "order": 64,
+    "source": false
+  },
+  {
+    "id": "l065-pen-cup-03",
+    "z": 467.4,
+    "x": 1217,
+    "y": 450,
+    "w": 32,
+    "h": 41,
+    "order": 65,
+    "source": false
+  },
+  {
+    "id": "l066-globe-lamp-03",
+    "z": 467.5,
+    "x": 1234,
+    "y": 412,
+    "w": 74,
+    "h": 91,
+    "order": 66,
+    "source": false
+  },
+  {
+    "id": "l067-office-chair-03",
+    "z": 510,
+    "x": 1111,
+    "y": 462,
+    "w": 97,
+    "h": 114,
+    "order": 67,
+    "source": false,
+    "tile": [
+      11,
+      3,
+      1,
+      1
+    ],
+    "seat": true,
+    "facing": "N",
+    "front": true,
+    "sit": [
+      1161,
+      522
+    ],
+    "sz": 507
+  },
+  {
+    "id": "l068-drawer-unit-04",
+    "z": 562,
+    "x": 1363,
+    "y": 541,
+    "w": 94,
+    "h": 100,
+    "order": 68,
+    "source": false
+  },
+  {
+    "id": "l069-computer-desk-04",
+    "z": 562.1,
+    "x": 1287,
+    "y": 497,
+    "w": 176,
+    "h": 149,
+    "order": 69,
+    "source": false,
+    "block": true,
+    "tile": [
+      14,
+      2,
+      2,
+      1
+    ]
+  },
+  {
+    "id": "l070-monitor-04",
+    "z": 562.2,
+    "x": 1354,
+    "y": 468,
+    "w": 56,
+    "h": 76,
+    "order": 70,
+    "source": false
+  },
+  {
+    "id": "l071-keyboard-04",
+    "z": 562.3,
+    "x": 1325,
+    "y": 520,
+    "w": 59,
+    "h": 36,
+    "order": 71,
+    "source": false
+  },
+  {
+    "id": "l072-pen-cup-04",
+    "z": 562.4,
+    "x": 1366,
+    "y": 526,
+    "w": 32,
+    "h": 38,
+    "order": 72,
+    "source": false
+  },
+  {
+    "id": "l073-globe-lamp-04",
+    "z": 562.5,
+    "x": 1384,
+    "y": 488,
+    "w": 73,
+    "h": 91,
+    "order": 73,
+    "source": false
+  },
+  {
+    "id": "l074-office-chair-04",
+    "z": 605,
+    "x": 1261,
+    "y": 538,
+    "w": 96,
+    "h": 114,
+    "order": 74,
+    "source": false,
+    "tile": [
+      14,
+      3,
+      1,
+      1
+    ],
+    "seat": true,
+    "facing": "N",
+    "front": true,
+    "sit": [
+      1311,
+      598
+    ],
+    "sz": 602
+  },
+  {
+    "id": "l075-library-rug",
+    "z": -981,
+    "x": 153,
+    "y": 506,
+    "w": 258,
+    "h": 135,
+    "order": 75,
+    "source": false
+  },
+  {
+    "id": "l076-library-table",
+    "z": 520,
+    "x": 171,
+    "y": 488,
+    "w": 170,
+    "h": 120,
+    "order": 76,
+    "source": false,
+    "block": true,
+    "tile": [
+      3,
+      12,
+      1,
+      2
+    ]
+  },
+  {
+    "id": "l077-library-book",
+    "z": 520.1,
+    "x": 206,
+    "y": 509,
+    "w": 64,
+    "h": 47,
+    "order": 77,
+    "source": false
+  },
+  {
+    "id": "l078-library-flowers",
+    "z": 520.2,
+    "x": 265,
+    "y": 453,
+    "w": 43,
+    "h": 67,
+    "order": 78,
+    "source": false
+  },
+  {
+    "id": "l079-library-armchair-168",
+    "z": 540,
+    "x": 285,
+    "y": 485,
+    "w": 126,
+    "h": 123,
+    "order": 79,
+    "source": false,
+    "tile": [
+      4,
+      12,
+      1,
+      1
+    ],
+    "seat": true,
+    "facing": "W",
+    "front": true,
+    "sit": [
+      347,
+      542
+    ],
+    "sz": 537
+  },
+  {
+    "id": "l080-library-armchair-186",
+    "z": 574,
+    "x": 232,
+    "y": 512,
+    "w": 126,
+    "h": 123,
+    "order": 80,
+    "source": false,
+    "tile": [
+      4,
+      13,
+      1,
+      1
+    ],
+    "seat": true,
+    "facing": "W",
+    "front": true,
+    "sit": [
+      294,
+      569
+    ],
+    "sz": 571
+  },
+  {
+    "id": "l081-library-lamp",
+    "z": 565,
+    "x": 130,
+    "y": 453,
+    "w": 114,
+    "h": 167,
+    "order": 81,
+    "source": false,
+    "block": true,
+    "tile": [
+      3,
+      14,
+      1,
+      1
+    ]
+  },
+  {
+    "id": "l082-pink-meeting-rug",
+    "z": -979,
+    "x": 537,
+    "y": 397,
+    "w": 404,
+    "h": 208,
+    "order": 82,
+    "source": false
+  },
+  {
+    "id": "l083-meeting-sofa",
+    "z": 370,
+    "x": 689,
+    "y": 327,
+    "w": 264,
+    "h": 208,
+    "order": 83,
+    "source": false
+  },
+  {
+    "id": "l084-workshop-rug",
+    "z": -969,
+    "x": 783,
+    "y": 518,
+    "w": 440,
+    "h": 225,
+    "order": 84,
+    "source": false
+  },
+  {
+    "id": "l085-workshop-chair-back-161",
+    "z": 507,
+    "x": 965,
+    "y": 465,
+    "w": 96,
     "h": 129,
-    "original": 7323,
-    "restored": 0,
-    "order": 114
+    "order": 85,
+    "source": false,
+    "tile": [
+      10,
+      5,
+      1,
+      1
+    ],
+    "seat": true,
+    "facing": "S",
+    "front": false,
+    "sit": [
+      1015,
+      548
+    ],
+    "sz": 580
   },
   {
-    "id": "source-brown-head",
-    "z": 901,
-    "source": true,
-    "x": 583,
-    "y": 477,
-    "w": 77,
-    "h": 71,
-    "original": 4276,
-    "restored": 0,
-    "order": 115
+    "id": "l086-workshop-chair-back-179",
+    "z": 539,
+    "x": 1018,
+    "y": 491,
+    "w": 96,
+    "h": 129,
+    "order": 86,
+    "source": false,
+    "tile": [
+      11,
+      5,
+      1,
+      1
+    ],
+    "seat": true,
+    "facing": "S",
+    "front": false,
+    "sit": [
+      1067,
+      574
+    ],
+    "sz": 582
   },
   {
-    "id": "source-rose-head",
-    "z": 901,
-    "source": true,
-    "x": 402,
-    "y": 580,
-    "w": 79,
+    "id": "l087-workshop-chair-back-197",
+    "z": 571,
+    "x": 1070,
+    "y": 518,
+    "w": 97,
+    "h": 128,
+    "order": 87,
+    "source": false,
+    "tile": [
+      12,
+      5,
+      1,
+      1
+    ],
+    "seat": true,
+    "facing": "S",
+    "front": false,
+    "sit": [
+      1120,
+      601
+    ],
+    "sz": 584
+  },
+  {
+    "id": "l088-meeting-table",
+    "z": 445,
+    "x": 599,
+    "y": 389,
+    "w": 263,
+    "h": 187,
+    "order": 88,
+    "source": false,
+    "block": true,
+    "tile": [
+      5,
+      6,
+      3,
+      2
+    ]
+  },
+  {
+    "id": "l089-meeting-notebook",
+    "z": 445.1,
+    "x": 675,
+    "y": 412,
+    "w": 64,
+    "h": 47,
+    "order": 89,
+    "source": false
+  },
+  {
+    "id": "l090-meeting-doily",
+    "z": 445.2,
+    "x": 725,
+    "y": 447,
+    "w": 55,
+    "h": 32,
+    "order": 90,
+    "source": false
+  },
+  {
+    "id": "l091-meeting-tulips",
+    "z": 445.3,
+    "x": 725,
+    "y": 389,
+    "w": 55,
+    "h": 82,
+    "order": 91,
+    "source": false
+  },
+  {
+    "id": "l092-meeting-chair-1",
+    "z": 460,
+    "x": 558,
+    "y": 433,
+    "w": 96,
+    "h": 114,
+    "order": 92,
+    "source": false,
+    "tile": [
+      5,
+      8,
+      1,
+      1
+    ],
+    "seat": true,
+    "facing": "N",
+    "front": true,
+    "sit": [
+      607,
+      492
+    ],
+    "sz": 457
+  },
+  {
+    "id": "l093-meeting-chair-2",
+    "z": 492,
+    "x": 607,
+    "y": 459,
+    "w": 97,
+    "h": 111,
+    "order": 93,
+    "source": false,
+    "tile": [
+      6,
+      8,
+      1,
+      1
+    ],
+    "seat": true,
+    "facing": "N",
+    "front": true,
+    "sit": [
+      657,
+      516
+    ],
+    "sz": 489
+  },
+  {
+    "id": "l094-meeting-chair-3",
+    "z": 524,
+    "x": 657,
+    "y": 482,
+    "w": 97,
+    "h": 115,
+    "order": 94,
+    "source": false,
+    "tile": [
+      7,
+      8,
+      1,
+      1
+    ],
+    "seat": true,
+    "facing": "N",
+    "front": true,
+    "sit": [
+      707,
+      542
+    ],
+    "sz": 521
+  },
+  {
+    "id": "l095-workshop-table",
+    "z": 605,
+    "x": 856,
+    "y": 518,
+    "w": 264,
+    "h": 187,
+    "order": 95,
+    "source": false,
+    "block": true,
+    "tile": [
+      10,
+      6,
+      3,
+      2
+    ]
+  },
+  {
+    "id": "l096-workshop-notebook",
+    "z": 605.1,
+    "x": 933,
+    "y": 541,
+    "w": 64,
+    "h": 47,
+    "order": 96,
+    "source": false
+  },
+  {
+    "id": "l097-workshop-doily",
+    "z": 605.2,
+    "x": 982,
+    "y": 576,
+    "w": 56,
+    "h": 32,
+    "order": 97,
+    "source": false
+  },
+  {
+    "id": "l098-workshop-tulips",
+    "z": 605.3,
+    "x": 982,
+    "y": 518,
+    "w": 56,
+    "h": 82,
+    "order": 98,
+    "source": false
+  },
+  {
+    "id": "l099-workshop-chair-1",
+    "z": 620,
+    "x": 815,
+    "y": 561,
+    "w": 97,
+    "h": 115,
+    "order": 99,
+    "source": false,
+    "tile": [
+      10,
+      8,
+      1,
+      1
+    ],
+    "seat": true,
+    "facing": "N",
+    "front": true,
+    "sit": [
+      865,
+      621
+    ],
+    "sz": 617
+  },
+  {
+    "id": "l100-workshop-chair-2",
+    "z": 652,
+    "x": 865,
+    "y": 588,
+    "w": 97,
+    "h": 111,
+    "order": 100,
+    "source": false,
+    "tile": [
+      11,
+      8,
+      1,
+      1
+    ],
+    "seat": true,
+    "facing": "N",
+    "front": true,
+    "sit": [
+      915,
+      645
+    ],
+    "sz": 649
+  },
+  {
+    "id": "l101-workshop-chair-3",
+    "z": 684,
+    "x": 915,
+    "y": 611,
+    "w": 97,
+    "h": 115,
+    "order": 101,
+    "source": false,
+    "tile": [
+      12,
+      8,
+      1,
+      1
+    ],
+    "seat": true,
+    "facing": "N",
+    "front": true,
+    "sit": [
+      965,
+      671
+    ],
+    "sz": 681
+  },
+  {
+    "id": "l102-tall-tulips",
+    "z": 771,
+    "x": 1073,
+    "y": 638,
+    "w": 91,
+    "h": 132,
+    "order": 102,
+    "source": false,
+    "block": true,
+    "tile": [
+      15,
+      8,
+      1,
+      2
+    ]
+  },
+  {
+    "id": "l103-ficus",
+    "z": 794,
+    "x": 1026,
+    "y": 702,
+    "w": 85,
+    "h": 91,
+    "order": 103,
+    "source": false
+  },
+  {
+    "id": "l104-lounge-rug",
+    "z": -960,
+    "x": 505,
+    "y": 667,
+    "w": 515,
+    "h": 264,
+    "order": 104,
+    "source": false
+  },
+  {
+    "id": "l105-lounge-sofa",
+    "z": 753,
+    "x": 666,
+    "y": 608,
+    "w": 310,
+    "h": 232,
+    "order": 105,
+    "source": false
+  },
+  {
+    "id": "l106-lounge-lamp",
+    "z": 750,
+    "x": 546,
+    "y": 600,
+    "w": 114,
+    "h": 167,
+    "order": 106,
+    "source": false,
+    "block": true,
+    "tile": [
+      10,
+      13,
+      1,
+      1
+    ]
+  },
+  {
+    "id": "l107-tea-table",
+    "z": 822,
+    "x": 622,
+    "y": 734,
+    "w": 167,
+    "h": 120,
+    "order": 107,
+    "source": false,
+    "block": true,
+    "tile": [
+      11,
+      13,
+      2,
+      1
+    ]
+  },
+  {
+    "id": "l108-table-linen",
+    "z": 822.1,
+    "x": 657,
+    "y": 746,
+    "w": 103,
+    "h": 56,
+    "order": 108,
+    "source": false
+  },
+  {
+    "id": "l109-tea-cup",
+    "z": 822.2,
+    "x": 678,
+    "y": 743,
+    "w": 32,
+    "h": 29,
+    "order": 109,
+    "source": false
+  },
+  {
+    "id": "l110-pocket-book",
+    "z": 822.3,
+    "x": 692,
+    "y": 755,
+    "w": 65,
+    "h": 47,
+    "order": 110,
+    "source": false
+  },
+  {
+    "id": "l111-velvet-pouf",
+    "z": 879,
+    "x": 768,
+    "y": 813,
+    "w": 80,
     "h": 74,
-    "original": 4730,
-    "restored": 0,
-    "order": 116
+    "order": 111,
+    "source": false,
+    "tile": [
+      14,
+      13,
+      1,
+      1
+    ],
+    "seat": true,
+    "facing": "S",
+    "front": false,
+    "sit": [
+      807,
+      856
+    ],
+    "sz": 887
   },
   {
-    "id": "source-phones-head",
-    "z": 901,
-    "source": true,
-    "x": 929,
-    "y": 704,
-    "w": 83,
-    "h": 88,
-    "original": 5491,
-    "restored": 0,
-    "order": 117
+    "id": "seat-09",
+    "tile": [
+      5,
+      5,
+      1,
+      1
+    ],
+    "facing": "S",
+    "seat": true,
+    "z": 370.5,
+    "sit": [
+      763,
+      425
+    ],
+    "sz": 394,
+    "order": 112,
+    "x": 740,
+    "y": 368,
+    "w": 46,
+    "h": 52,
+    "source": false
+  },
+  {
+    "id": "seat-11",
+    "tile": [
+      6,
+      5,
+      1,
+      1
+    ],
+    "facing": "S",
+    "seat": true,
+    "z": 370.5,
+    "sit": [
+      809,
+      449
+    ],
+    "sz": 394,
+    "order": 113,
+    "x": 786,
+    "y": 392,
+    "w": 46,
+    "h": 52,
+    "source": false
+  },
+  {
+    "id": "seat-13",
+    "tile": [
+      7,
+      5,
+      1,
+      1
+    ],
+    "facing": "S",
+    "seat": true,
+    "z": 370.5,
+    "sit": [
+      856,
+      472
+    ],
+    "sz": 394,
+    "order": 114,
+    "x": 833,
+    "y": 415,
+    "w": 46,
+    "h": 52,
+    "source": false
+  },
+  {
+    "id": "seat-21",
+    "tile": [
+      10,
+      11,
+      1,
+      1
+    ],
+    "facing": "S",
+    "seat": true,
+    "z": 753.5,
+    "sit": [
+      739,
+      706
+    ],
+    "sz": 778,
+    "order": 115,
+    "x": 716,
+    "y": 649,
+    "w": 46,
+    "h": 52,
+    "source": false
+  },
+  {
+    "id": "seat-22",
+    "tile": [
+      11,
+      11,
+      1,
+      1
+    ],
+    "facing": "S",
+    "seat": true,
+    "z": 753.5,
+    "sit": [
+      786,
+      730
+    ],
+    "sz": 778,
+    "order": 116,
+    "x": 763,
+    "y": 673,
+    "w": 46,
+    "h": 52,
+    "source": false
+  },
+  {
+    "id": "seat-23",
+    "tile": [
+      12,
+      11,
+      1,
+      1
+    ],
+    "facing": "S",
+    "seat": true,
+    "z": 753.5,
+    "sit": [
+      833,
+      753
+    ],
+    "sz": 778,
+    "order": 117,
+    "x": 810,
+    "y": 696,
+    "w": 46,
+    "h": 52,
+    "source": false
+  },
+  {
+    "id": "seat-24",
+    "tile": [
+      13,
+      11,
+      1,
+      1
+    ],
+    "facing": "S",
+    "seat": true,
+    "z": 753.5,
+    "sit": [
+      880,
+      777
+    ],
+    "sz": 778,
+    "order": 118,
+    "x": 857,
+    "y": 720,
+    "w": 46,
+    "h": 52,
+    "source": false
   }
 ]
