@@ -27,7 +27,7 @@ import {
 import { VIEW_H, VIEW_W, depthOf, toFloor, toScreen } from "./iso";
 import { ANGER_SCALE, CLAP_FRAME_SEC, CLAP_SCALE, SWEAR_SCALE, clapFrames, emoteCanvas, swearFrames } from "./emotes";
 import { canvasMeasure, wrapWords } from "./textwrap";
-import { avatars as testAvatars, loadReferenceArt, specs as testSpecs, scale as testScale } from "./testArt/referenceArt";
+import { avatars as testAvatars, loadReferenceArt, loadTestAvatar, specs as testSpecs, scale as testScale } from "./testArt/referenceArt";
 import { testCharacterOf } from "./testArt/characters";
 
 const isTestArt = typeof location !== "undefined" && location.pathname.startsWith("/test");
@@ -772,6 +772,7 @@ export class OfficeScene {
       this.setStatus(u.id, u.status);
       this.applyTimer(existing, u.timer);
       this.redrawAvatar(existing, u.avatar);
+      this.ensureTestAvatar(u.id, u.avatar);
       this.setHeld(u.id, u.held ?? null);
       this.setRide(u.id, u.ride ?? null);
       this.syncAvatarVisibility();
@@ -833,6 +834,7 @@ export class OfficeScene {
       ride: null,
     };
     this.avatars.set(u.id, a);
+    this.ensureTestAvatar(u.id, u.avatar);
     this.addShadow(a);
     this.applyTimer(a, u.timer);
     this.setHeld(u.id, u.held ?? null);
@@ -842,6 +844,17 @@ export class OfficeScene {
       this.mapId = a.mapId;
       this.lastSent = { x: a.x, y: a.y, dir: a.dir, moving: false, at: 0 };
     }
+  }
+
+  private ensureTestAvatar(id: string, cfg: AvatarConfig) {
+    if (!isTestArt) return;
+    const studioId = testCharacterOf(cfg);
+    if (testAvatars.has(studioId)) return;
+    const key = JSON.stringify(cfg);
+    loadTestAvatar(studioId).then(() => {
+      const a = this.avatars.get(id);
+      if (!this.destroyed && a?.avatarKey === key) this.redrawAvatar(a, cfg, true);
+    }).catch(() => this.cb.onNotice?.("캐릭터 그림을 불러오지 못했어요."));
   }
 
   /** 서버 warped: 같은 맵이면 위치만, 내 워프면 맵 전환 */
@@ -1012,7 +1025,7 @@ export class OfficeScene {
   }
 
   private avatarScale() {
-    if (isTestArt) return testScale;
+    if (isTestArt) return 0.458;
     // HQ 프레임이 커서 스케일만 줄여, 화면上 비율은 중(CHAR_SCALE)과 같게 맞춰요
     return this.quality === "high" ? CHAR_SCALE * (FRAME_H / FRAME_H_HQ) : CHAR_SCALE;
   }
@@ -1027,7 +1040,7 @@ export class OfficeScene {
       const atlas = testAvatars.get(testCharacterOf(cfg));
       if (atlas) {
         const sheet = ownTex(atlas);
-        sheet.source.scaleMode = "linear";
+        sheet.source.scaleMode = "nearest";
         this.sheetsMade++;
         return { sheet, frames: DIR_ROWS.map((_, row) => [0, 1, 2, 3].map(f => new Texture({ source: sheet.source, frame: new Rectangle(f * 112, row * 144, 112, 144) }))) };
       }
@@ -1068,9 +1081,9 @@ export class OfficeScene {
   }
 
   /** 모양(파츠)이 바뀐 사람은 새 시트로 다시 그리고 예전 텍스처를 해제해요. */
-  private redrawAvatar(a: Avatar, cfg: AvatarConfig) {
+  private redrawAvatar(a: Avatar, cfg: AvatarConfig, force = false) {
     const key = JSON.stringify(cfg);
-    if (key === a.avatarKey) return;
+    if (!force && key === a.avatarKey) return;
     const old = { sheet: a.sheet, frames: a.frames };
     const next = this.makeFrames(cfg);
     a.frames = next.frames;
@@ -1464,8 +1477,8 @@ export class OfficeScene {
   /** 다른 사람의 그림 위를 눌렀는지 */
   private personAt(pos: { x: number; y: number }): Avatar | null {
     const scale = this.avatarScale();
-    const w = FRAME_W * scale * 0.72;
-    const h = FRAME_H * scale * 0.92;
+    const w = (isTestArt ? 112 : FRAME_W) * scale * 0.72;
+    const h = this.avatarFrameH() * scale * 0.92;
     let best: Avatar | null = null;
     let bestY = -Infinity;
     for (const a of this.avatars.values()) {
@@ -1608,23 +1621,33 @@ export class OfficeScene {
     const me = this.me();
     if (!me) return;
     const pos = e.getLocalPosition(this.app.stage);
-    // Three clickable couch cushion zones. Handle before front arm/cushion overlays that are marked blocking.
+    // 좌석 중심 클릭 판정은 등받이·상판 그림보다 먼저 처리합니다.
     if (isTestArt && !this.editMode) {
-      const couch = this.mapFurniture().find(it => it.id === "sofa" && it.seat);
-      const art = testSpecs.get("sofa");
-      if (couch && art) {
-        const px = pos.x / testScale, py = pos.y / testScale;
-        if (px >= art.x + 38 && px <= art.x + art.w - 24 && py >= art.y + 58 && py <= art.y + art.h - 12) {
-          const fraction = Math.max(0, Math.min(.999, (px - art.x - 38) / (art.w - 62)));
-          this.approachSeat(couch, couch.x, couch.y + 2 - Math.floor(fraction * 3));
-          return;
-        }
+      const hit = this.mapFurniture().filter(it => it.seat).map(it => {
+        const sit = testSpecs.get(it.id)?.sit;
+        return sit ? { it, d: Math.hypot(pos.x - sit[0] * testScale, pos.y - (sit[1] * testScale - 8)) } : null;
+      }).filter((v): v is { it: Furniture; d: number } => v !== null).sort((a, b) => a.d - b.d)[0];
+      if (hit && hit.d <= 16) {
+        this.approachSeat(hit.it, hit.it.x, hit.it.y);
+        return;
       }
     }
     if (isTestArt) {
+      // 커피 그림 뒤의 카운터는 막힌 가구지만 머신 자체 클릭은 허용합니다.
+      if (this.coffeeSprite && this.hitOpaque(this.coffeeSprite, this.spriteOwner.get(this.coffeeSprite)?.canvas, pos)) {
+        const c = this.coffee;
+        if (c) {
+          const fd = FACING_DELTA[c.facing ?? "S"];
+          this.beginUse(c.x + fd[0], c.y + fd[1], {
+            cx: c.x * TILE + TILE / 2, cy: c.y * TILE + TILE / 2,
+            reach: TILE * 3.4, face: FACING_DIR[OPPOSITE[c.facing ?? "S"]], kind: "coffee",
+          });
+          return;
+        }
+      }
       const top = [...this.spriteOwner.entries()].sort(([a], [b]) => b.zIndex - a.zIndex)
         .find(([sp, own]) => own.it.kind !== "rug" && (own.it.seat || own.it.solid || testSpecs.get(own.it.id)?.block) && this.hitOpaque(sp, own.canvas, pos));
-      if (top && top[1].it.id !== "coffee-machine" && (top[1].it.solid || testSpecs.get(top[1].it.id)?.block)) return;
+      if (top && top[1].it.interactive !== "coffee" && (top[1].it.solid || testSpecs.get(top[1].it.id)?.block)) return;
     }
     if (!this.editMode) {
       const person = this.personAt(pos);
@@ -1650,8 +1673,8 @@ export class OfficeScene {
     if (c && cs && this.hitOpaque(cs, this.spriteOwner.get(cs)?.canvas, pos)) {
       const fd = FACING_DELTA[c.facing ?? "S"];
       // The illustration machine sits on the solid cafe counter. Approach from the aisle, never the counter tile.
-      const targetX = isTestArt ? c.x + 1 : c.x + fd[0];
-      const targetY = isTestArt ? c.y : c.y + fd[1];
+      const targetX = c.x + fd[0];
+      const targetY = c.y + fd[1];
       this.beginUse(targetX, targetY, {
         cx: c.x * TILE + TILE / 2,
         cy: c.y * TILE + TILE / 2,
@@ -1707,14 +1730,7 @@ export class OfficeScene {
     // 의자·벤치·소파: 그림(등받이)이나 자리 칸을 누르면 그 칸으로 걸어가요. 도착해서 멈추면 앉기가 확정돼요.
     const drawnSeat = this.seatSpriteAt(pos);
     if (drawnSeat) {
-      if (isTestArt && drawnSeat.id === "sofa") {
-        const art = testSpecs.get("sofa");
-        // This couch has three seats along its long screen-space axis, not a single center hotspot.
-        const fraction = art ? Math.max(0, Math.min(.999, (pos.x / testScale - art.x - 40) / (art.w - 80))) : .5;
-        this.approachSeat(drawnSeat, drawnSeat.x, drawnSeat.y + 2 - Math.floor(fraction * 3));
-        return;
-      }
-      this.approachSeat(drawnSeat, tx, ty);
+      this.approachSeat(drawnSeat, isTestArt ? drawnSeat.x : tx, isTestArt ? drawnSeat.y : ty);
       return;
     }
     const seatHere = this.mapFurniture().find(
@@ -2020,9 +2036,8 @@ export class OfficeScene {
       const seatItem = sitting && isTestArt ? this.mapFurniture().find(it => it.seat && Math.floor(a.x / TILE) >= it.x && Math.floor(a.x / TILE) < it.x + it.w && Math.floor(a.y / TILE) >= it.y && Math.floor(a.y / TILE) < it.y + it.h) : undefined;
       const seatArt = seatItem && testSpecs.get(seatItem.id);
       if (seatArt?.sit) {
-        const offset = seatItem?.id === "sofa" ? Math.floor(a.y / TILE) - 10 : 0;
-        sp.x = (seatArt.sit[0] - offset * 72) * testScale;
-        sp.y = (seatArt.sit[1] + offset * 23) * testScale - 11;
+        sp.x = seatArt.sit[0] * testScale;
+        sp.y = seatArt.sit[1] * testScale - 11;
       }
       // 중·상: 서 있을 때 숨쉬기, 걸을 때 위아래 통통 + 좌우 기울기
       let bob = 0;

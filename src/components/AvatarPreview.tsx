@@ -12,7 +12,7 @@ export function AvatarPreview({ avatar, scale = 4, walk = true, dir = "down" }: 
   useEffect(() => {
     const c = ref.current!;
     const ctx = c.getContext("2d")!;
-    ctx.imageSmoothingEnabled = isTestArt;
+    ctx.imageSmoothingEnabled = false;
     const sheet = isTestArt ? new Image() : buildAvatarSheet(avatar);
     let raf = 0;
     const start = performance.now();

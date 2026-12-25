@@ -1,15 +1,15 @@
 import type { AvatarConfig } from "../../shared/avatar";
+import catalog from "../../shared/studioCharacters.json";
 
-export const TEST_CHARACTERS = [
-  { id: "brown", label: "갈색 머리" },
-  { id: "rose", label: "분홍 머리" },
-  { id: "phones", label: "헤드폰" },
-] as const;
+export type TestCharacter = string;
 
-export type TestCharacter = (typeof TEST_CHARACTERS)[number]["id"];
+export const STUDIO_PARTS = catalog.parts;
+
+/** Old /test profiles still resolve to the same three bundled characters. */
+const aliases = { brown: "m-h0-c0-s0", rose: "f-h2-c2-s2", phones: "f-h3-c3-s1" };
 
 export function testCharacterOf(avatar: AvatarConfig): TestCharacter {
-  return avatar.testCharacter ?? (avatar.accessory === "headphones" ? "phones" : avatar.hair === "bob" ? "rose" : "brown");
+  return avatar.studioId ?? aliases[avatar.testCharacter ?? (avatar.accessory === "headphones" ? "phones" : avatar.hair === "bob" ? "rose" : "brown")];
 }
 
 export function testCharacterUrl(avatar: AvatarConfig): string {

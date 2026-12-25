@@ -12,7 +12,7 @@ import {
 import { PRESETS } from "../avatar/presets";
 import { PART_LABELS, SWATCHES } from "../assets/manifest";
 import { AvatarPreview } from "./AvatarPreview";
-import { TEST_CHARACTERS, testCharacterOf } from "../game/testArt/characters";
+import { STUDIO_PARTS, testCharacterOf } from "../game/testArt/characters";
 import type { GuestProfile } from "../storage";
 
 const isTestArt = typeof location !== "undefined" && location.pathname.startsWith("/test");
@@ -69,6 +69,26 @@ export function CharacterCreator({
   };
 
   if (isTestArt) {
+    const selected = testCharacterOf(avatar);
+    const match = /^([mf])-h([0-3])-c([0-3])-s([0-2])$/.exec(selected)!;
+    const sex = match[1] as "m" | "f";
+    const changeStudio = (part: "sex" | "hair" | "outfit" | "shoes", n: string) => {
+      const next = { sex, hair: match[2], outfit: match[3], shoes: match[4], [part]: n };
+      set("studioId", `${next.sex}-h${next.hair}-c${next.outfit}-s${next.shoes}`);
+    };
+    const choices = (label: string, part: "hair" | "outfit" | "shoes", value: string) => (
+      <div className="opt-row" role="radiogroup" aria-label={label}>
+        <span className="opt-label">{label}</span>
+        <div className="chips">
+          {STUDIO_PARTS[sex][part].map(option => (
+            <button key={option.id} type="button" role="radio" aria-checked={value === String(option.id)}
+              className={value === String(option.id) ? "chip on" : "chip"} onClick={() => changeStudio(part, String(option.id))}>
+              {option.name}
+            </button>
+          ))}
+        </div>
+      </div>
+    );
     return (
       <main className="creator">
         <header className="creator-head">
@@ -76,23 +96,6 @@ export function CharacterCreator({
           <h1>{editing ? "캐릭터 바꾸기" : "캐릭터 선택"}</h1>
           <span className="who">{name}</span>
         </header>
-        <section className="presets" aria-label="일러스트 캐릭터">
-          <h2>캐릭터 고르기</h2>
-          <div className="preset-grid">
-            {TEST_CHARACTERS.map((character) => (
-              <button
-                key={character.id}
-                type="button"
-                className={testCharacterOf(avatar) === character.id ? "preset on" : "preset"}
-                aria-pressed={testCharacterOf(avatar) === character.id}
-                onClick={() => setAvatar((current) => ({ ...current, testCharacter: character.id }))}
-              >
-                <AvatarPreview avatar={{ ...avatar, testCharacter: character.id }} scale={2} walk={false} />
-                <span>{character.label}</span>
-              </button>
-            ))}
-          </div>
-        </section>
         <div className="creator-body">
           <section className="card preview-card" aria-label="미리보기">
             <div className="stage"><AvatarPreview avatar={avatar} scale={6} /></div>
@@ -100,6 +103,19 @@ export function CharacterCreator({
             <button className="btn btn-primary" data-testid="save-avatar" onClick={() => onSave({ name, avatar })}>
               {editing ? "저장하고 돌아가기" : "저장하고 입장하기"}
             </button>
+          </section>
+          <section className="card custom-card" aria-label="캐릭터 꾸미기">
+            <h2>캐릭터 꾸미기</h2>
+            <div className="opt-row" role="radiogroup" aria-label="캐릭터 기본형">
+              <span className="opt-label">기본형</span>
+              <div className="chips">
+                {(["m", "f"] as const).map(value => <button key={value} type="button" role="radio" aria-checked={sex === value}
+                  className={sex === value ? "chip on" : "chip"} onClick={() => changeStudio("sex", value)}>{value === "m" ? "남자" : "여자"}</button>)}
+              </div>
+            </div>
+            {choices("헤어", "hair", match[2])}
+            {choices("의상", "outfit", match[3])}
+            {choices("신발", "shoes", match[4])}
           </section>
         </div>
       </main>
